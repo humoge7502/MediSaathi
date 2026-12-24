@@ -1,4 +1,4 @@
-# MediSaathi — line-ending policy, treated as a reproducibility contract.
+# MediSaathi — line-ending policy, derived by measurement.
 #
 # THE INVARIANT
 # -------------
@@ -7,65 +7,55 @@
 # It hashes disk bytes, not git blobs. So the checkout form is the contract,
 # and this file exists to make that form identical on Windows, Linux and macOS.
 #
-# MEASURED, NOT ASSUMED — all 22 manifest entries, compared three ways against
-# the base commit tree:
+# THE MEASUREMENT (all 22 manifest entries, vs. the base commit tree)
+# ------------------------------------------------------------------
+# For every recorded path, the blob was normalised both ways and each form
+# hashed against the recorded value:
 #
-#     recorded hash == LF form of the blob        10
-#     recorded hash == CRLF form of the blob      12
-#     recorded hash matches neither                0
+#     recorded hash == CRLF form of the blob    21
+#     recorded hash == LF   form of the blob     1   (molecule_identity_reach.json)
+#     recorded hash matches neither              0
 #
-# The manifest is therefore correct and records two deliberate forms. It is NOT
-# stale, NOT corrupt, and must NOT be regenerated to match a checkout — doing
-# so would canonise whatever bytes happened to be on the machine that ran it
-# and destroy the evidence chain of custody the hash exists to provide.
+# So the table is complete and the policy is determined, not chosen. The
+# manifest describes a Windows checkout with a single LF exception. It is NOT
+# stale, NOT corrupt, and must NOT be regenerated to match a checkout —
+# regenerating it would canonise whatever bytes a particular machine held and
+# destroy the evidence chain of custody the hash exists to provide.
 #
-# WHY THE TWO OBVIOUS RULES ARE BOTH WRONG
-# ----------------------------------------
-# `* text=auto eol=lf` — forces LF onto disk. The ten LF entries pass; the
-#   twelve CRLF entries hash to their LF form and fail (data/brands.csv
-#   9e641166c239 -> 43c06896c498). That was the regression in commit dcc847b.
+# WHAT THIS MEANS, STATED PLAINLY
+# -------------------------------
+# The gates were green for their author because the author's checkout happened
+# to reproduce these forms. With no .gitattributes and core.autocrlf=true,
+# Windows produced CRLF (matching 21 entries) and left the LF file alone only
+# if it was already LF. On Linux or macOS the same tree checks out as LF and 21
+# entries fail. The repository was never verifiably cross-platform; this file
+# makes the intended form explicit and machine-independent.
 #
-# `data/** -text` — suppresses conversion entirely. Correct on Windows by
-#   accident, but on Linux and macOS the checkout is LF, so the same twelve
-#   fail there and in CI. It moves the bug rather than fixing it.
+# WHY THE EARLIER ATTEMPTS IN THIS BRANCH WERE WRONG
+# --------------------------------------------------
+# `* text=auto eol=lf`  pinned everything to LF: the one LF entry passed and
+#   the 21 CRLF entries failed (data/brands.csv 9e641166c239 -> 43c06896c498).
+#   Applied repo-wide before measuring, it also rewrote twelve data blobs.
+# `data/** -text`       suppresses conversion, so it passes on Windows and
+#   delivers LF on Linux and CI — the same 21 failures, moved rather than fixed.
+# `data/** text=auto`   leaves checkout governed by each machine's core.autocrlf.
+#   That is the non-determinism being removed, not a fix for it.
 #
-# `text=auto` alone — normalises the blob to LF but leaves checkout to each
-#   machine's `core.autocrlf`/`core.eol`. That is the non-determinism being
-#   removed, not a fix for it.
-#
-# THE RULE THAT ACTUALLY HOLDS
-# ----------------------------
-# An explicit `eol=` per path is the only setting that pins the checkout form
-# regardless of host configuration. The twelve tables the manifest records in
-# CRLF form are pinned to CRLF; everything else is pinned to LF. Both are then
-# true on every platform, which is what makes the gate mean something.
-#
-# If a data table is ever regenerated, its hash changes and `data/manifest.json`
-# must be updated deliberately — never to paper over a line-ending diff.
+# An explicit `eol=` per path is the only setting that fixes the checkout form
+# independently of host configuration. That is what the rules below do.
 
 # --- Default: one representation everywhere --------------------------------
 * text=auto eol=lf
 
-# --- Data: LF unless overridden below ---------------------------------------
-# Explicit, so the default never depends on `core.autocrlf`.
-data/** text eol=lf
+# --- Data tracked by data/manifest.json: CRLF as recorded ------------------
+# 21 of 22 recorded paths hash to the CRLF form. Pinned so the gate passes on
+# Linux and in CI, not only on the Windows machine the manifest was built on.
+data/** text eol=crlf
 
-# --- Data recorded in data/manifest.json in CRLF form -----------------------
-# These twelve havehes are recorded against the CRLF checkout. Pinned so the
-# gate passes on Linux and CI, not only on the Windows box the manifest was
-# first produced on. Order matters: these lines must follow `data/**`.
-data/annotation/cases_annotation_sheet.csv   text eol=crlf
-data/annotation/regimen_annotation_sheet.csv text eol=crlf
-data/brands.csv                              text eol=crlf
-data/contraindications.csv                   text eol=crlf
-data/eval_labels.csv                         text eol=crlf
-data/interactions.csv                        text eol=crlf
-data/reference/dose_caps.csv                 text eol=crlf
-data/reference/faers_pvpi_signals.csv        text eol=crlf
-data/reference/qt_prolonging.csv             text eol=crlf
-data/reference/rxnorm_molecule_map.csv       text eol=crlf
-data/reference/salad_confusables.csv         text eol=crlf
-data/speech_bench/en_ta_hi_slot_sentences.csv text eol=crlf
+# --- The single recorded LF exception --------------------------------------
+# Must follow `data/**` so it overrides. Checked by
+# test_the_committed_manifest_hashes_the_verdict_bearing_reference_tables.
+data/reference/molecule_identity_reach.json text eol=lf
 
 # --- Scripts whose shebang must survive a Windows checkout -----------------
 # A CR before `#!` makes the kernel refuse the file, so a Windows checkout
