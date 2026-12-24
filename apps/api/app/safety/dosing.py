@@ -14,7 +14,7 @@ import os
 import re
 from dataclasses import dataclass
 
-from medisaathi_contracts import ExtractionField
+from medisaathi_contracts import ExtractionField, context_satisfies
 
 from .frequency import Frequency, parse_frequency
 
@@ -115,7 +115,7 @@ def effective_cap(molecule: str,
         return (float("inf"), None)
     active = None
     for code, limit in CAP_LOWERED_BY.get(mol, {}).items():
-        if not (contexts or {}).get(code):
+        if not context_satisfies(contexts, code):
             continue
         if active is None or limit < active[0]:
             active = (limit, code)

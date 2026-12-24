@@ -15,6 +15,7 @@ import {
   INTERACTIONS,
   MOLECULE_GROUPS,
   SNAPSHOT,
+  contextReaches,
   type BrandRow,
   type InteractionRow,
 } from "./dataset";
@@ -220,7 +221,7 @@ export function effectiveCap(
   if (!standing) return { limit: Infinity, lowering: null };
   let best: { limit: number; lowering: string } | null = null;
   for (const [code, limit] of Object.entries(CAP_LOWERED_BY[mol] ?? {})) {
-    if (!contexts.includes(code)) continue;
+    if (!contextReaches(contexts, code)) continue;
     if (!best || limit < best.limit) best = { limit, lowering: code };
   }
   if (best && best.limit < standing) return best;
@@ -695,7 +696,7 @@ export function runSafetyPlane(input: EngineInput): SafetyReport {
   for (const idents of identities) {
     for (const mol of idents) {
       for (const rule of contraByMolecule.get(mol) ?? []) {
-        if (!input.contexts.includes(rule.condition)) continue;
+        if (!contextReaches(input.contexts, rule.condition)) continue;
         const key = `${mol}|${rule.condition}`;
         if (seenContras.has(key)) continue;
         seenContras.add(key);

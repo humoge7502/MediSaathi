@@ -48,6 +48,7 @@ import {
   CONTRAINDICATIONS,
   INTERACTIONS,
   MOLECULE_GROUPS,
+  contextReaches,
   type InteractionRow,
 } from "./dataset";
 import { DEFAULT_THRESHOLD_SET_ID, getThresholdSet } from "./gate";
@@ -400,7 +401,7 @@ function screenUnion(
     for (const mol of moleculeIdentities(c.molecules)) {
       const rules = contraByMolecule.get(mol) ?? [];
       for (const rule of rules) {
-        if (contexts.includes(rule.condition)) {
+        if (contextReaches(contexts, rule.condition)) {
           findings.push({
             kind: "contraindication",
             molecules: [mol],
