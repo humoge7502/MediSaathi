@@ -1,5 +1,5 @@
 {
-  "created_at": "2026-12-24T14:53:58+00:00",
+  "created_at": "2026-12-24T16:19:52+00:00",
   "files": {
     "data/brands.csv": {
       "bytes": 332236,
@@ -38,8 +38,8 @@
       "sha256": "aa4248ad3d0fe3aa8630f1251719911642265a37f249e35bab2a269aa88f8bbd"
     },
     "data/interactions.csv": {
-      "bytes": 2409253,
-      "sha256": "59daf9d88088ed771a852cf056c4a8843857764558f37c24ac4cb719b7ad683b"
+      "bytes": 2409269,
+      "sha256": "354053d5738ff07fe1c6956f48ad573158d25acecac638ea277451382ddc9f20"
     },
     "data/reference/adherence_studies.json": {
       "bytes": 4501,
@@ -106,5 +106,5 @@
       "incoming_harm": 15
     }
   },
-  "snapshot_id": "15eb2d1595a88f7d"
+  "snapshot_id": "fe38cf3f446d01d9"
 }

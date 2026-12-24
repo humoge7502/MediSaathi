@@ -180,9 +180,9 @@
     "test_split_n": 44,
     "within_review_target_15pct": []
   },
-  "dataset_snapshot": "15eb2d1595a88f7d",
-  "engine_git_sha": "2f3a35d-dirty",
-  "generated_at": "2026-12-24T15:35:58+00:00",
+  "dataset_snapshot": "fe38cf3f446d01d9",
+  "engine_git_sha": "46940c7-dirty",
+  "generated_at": "2026-12-24T16:22:56+00:00",
   "hitl": {
     "acceptance": {
       "queue_automates_at_least_as_much_as_refusal": true,

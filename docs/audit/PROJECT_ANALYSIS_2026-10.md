@@ -29,7 +29,7 @@ Measured identity of the thing (all re-run 2026-10-29, except the API suite and 
 |---|---|
 | Web suite | **519 tests / 27 files / 10 875 assertions**, 0 fail; `tsc` and `eslint` clean |
 | Browser E2E | **64 tests in 6 files**; **47/47** deterministic (17 product journeys + 7 accessibility gates, 5 of them axe scans + 9 theme gates, 3 of them dark axe scans over 8 surfaces + 14 WCAG 2.2 geometry gates); the other 17 need a real clock, a registered worker or a headed window |
-| API suite | **509 passed**, 26.5–34.3 s over three runs (band, not a pinned figure) |
+| API suite | **518 passed**, 26.5–34.3 s over three runs (band, not a pinned figure) |
 | Cross-engine parity | **164/164** golden cases agree between TS and Python at corpus law v12 |
 | Sealed benchmark | brand recall 1.00 · frequency recall 0.9938 · verdict agreement **0.973** · refusal precision 1.00 (n=111) |
 | Counterfactual | verdict agreement **0.973 with the gate → 0.072 without it** (A1 vs A4) — the plane, not the model, carries safety |

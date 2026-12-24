@@ -274,7 +274,7 @@ export function Landing({ onLaunch, metrics }: Props) {
             <p className="vy-eyebrow">Engine</p>
             <ul className="vy-numeral mt-3 space-y-2 text-xs text-muted-foreground">
               <li>snapshot {metrics?.dataset?.snapshot ?? "2026-09"}</li>
-              <li>{metrics?.dataset?.interactions ?? "—"} DDInter/Stockley/FDA-derived rules</li>
+              <li>{metrics?.dataset?.interactions ?? "—"} DDInter/FDA-derived rules</li>
               <li>{metrics?.dataset?.brands ?? "—"}-brand formulary</li>
             </ul>
           </div>

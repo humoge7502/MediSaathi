@@ -503,7 +503,7 @@ function combinationRules(
       molecules: mols,
       severity: "severe",
       mechanism: "SSRI with multiple serotonergic agents — serotonin syndrome risk",
-      source: "FDA/Stockley",
+      source: "FDA",
       crossing: crossing(mols),
       mass: 1.0,
     });

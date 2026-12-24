@@ -898,7 +898,7 @@ function combinationRules(molecules: string[]): Finding[] {
       molecules: [...ssri, ...seroton],
       severity: "severe",
       mechanism: "SSRI with multiple serotonergic agents — serotonin syndrome risk",
-      source: "FDA/Stockley",
+      source: "FDA",
     });
   }
 

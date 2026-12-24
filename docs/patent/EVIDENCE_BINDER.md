@@ -8,10 +8,10 @@ that reads as a legal conclusion requires review by a registered patent professi
 
 ## 0. Provenance of this binder
 
-- engine git SHA: `2f3a35d-dirty`
-- dataset snapshot id: `15eb2d1595a88f7d`
+- engine git SHA: `46940c7-dirty`
+- dataset snapshot id: `fe38cf3f446d01d9`
 - cross-engine parity corpus `eval/parity/golden.json` sha256: `bcb1b1c6cddf6ba8601da683f7e575592bbdb27ec59c11e4ae288d3321f53b3d`
-- generated: 2026-12-24T15:36:19+00:00
+- generated: 2026-12-24T16:23:09+00:00
 - archived runs referenced: 83
 
 All eight experiments have an archived run; no gaps.
@@ -29,7 +29,7 @@ All eight experiments have an archived run; no gaps.
 | `data/corpus/regimen.jsonl` | `cc4d42556262904d8c26a0431f0962bfcd469b57ba408be52b734098028dbd91` |
 | `data/corpus/splits.json` | `91dbb0999eeb3bff6e216b692ac3bd23b0954b1385b8da2fd10f1ef8d54a5cf5` |
 | `data/eval_labels.csv` | `aa4248ad3d0fe3aa8630f1251719911642265a37f249e35bab2a269aa88f8bbd` |
-| `data/interactions.csv` | `59daf9d88088ed771a852cf056c4a8843857764558f37c24ac4cb719b7ad683b` |
+| `data/interactions.csv` | `354053d5738ff07fe1c6956f48ad573158d25acecac638ea277451382ddc9f20` |
 | `data/reference/adherence_studies.json` | `d17d56941c679f8ae0dc132c50fa83e9eb157aed18be4f2b49df17cd8fbbf339` |
 | `data/reference/dose_caps.csv` | `4ca1976300bb37e508fe991457df411fbe82df450c8acb188073d48d490fcd2c` |
 | `data/reference/faers_pvpi_signals.csv` | `cd53be066a9931c7f2031cffb02a0e77bfdd34f28a847abe66d4c5af068f5e97` |

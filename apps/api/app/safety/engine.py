@@ -600,7 +600,7 @@ def _combination_rules(molecules: list[str]) -> list[InteractionFinding]:
             molecule_a=ssri[0], molecule_b=" + ".join(seroton),
             severity=Severity.severe,
             mechanism="SSRI with multiple serotonergic agents - serotonin syndrome risk",
-            source="FDA/Stockley"))
+            source="FDA"))
     if blood and ssri and nsaid:
         out.append(InteractionFinding(
             molecule_a=blood[0], molecule_b=" + ".join([ssri[0], nsaid[0]]),
