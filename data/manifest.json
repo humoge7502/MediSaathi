@@ -1,5 +1,5 @@
 {
-  "created_at": "2026-11-02T03:19:55+00:00",
+  "created_at": "2026-12-24T14:53:58+00:00",
   "files": {
     "data/brands.csv": {
       "bytes": 332236,
@@ -86,8 +86,8 @@
       "sha256": "23293d17aff45aace760ca020fe900901fefd0791f2bc1dfd68f99d6b6b8b59f"
     },
     "data/sources.json": {
-      "bytes": 3987,
-      "sha256": "b405d40713729cd2eaac50a68ac0f8f87b80b638cfcee3fb37adbc52e906818a"
+      "bytes": 11544,
+      "sha256": "0bacbb2646c36c763d2bdc59340223744af2293208311fbb3c0de9fb592dea07"
     }
   },
   "manifest_version": 1,
@@ -106,5 +106,5 @@
       "incoming_harm": 15
     }
   },
-  "snapshot_id": "cbcbc470c439ffd9"
+  "snapshot_id": "15eb2d1595a88f7d"
 }

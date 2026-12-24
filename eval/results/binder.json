@@ -11,13 +11,24 @@
     "data/corpus/splits.json": "91dbb0999eeb3bff6e216b692ac3bd23b0954b1385b8da2fd10f1ef8d54a5cf5",
     "data/eval_labels.csv": "aa4248ad3d0fe3aa8630f1251719911642265a37f249e35bab2a269aa88f8bbd",
     "data/interactions.csv": "59daf9d88088ed771a852cf056c4a8843857764558f37c24ac4cb719b7ad683b",
-    "data/sources.json": "b405d40713729cd2eaac50a68ac0f8f87b80b638cfcee3fb37adbc52e906818a"
+    "data/reference/adherence_studies.json": "d17d56941c679f8ae0dc132c50fa83e9eb157aed18be4f2b49df17cd8fbbf339",
+    "data/reference/dose_caps.csv": "4ca1976300bb37e508fe991457df411fbe82df450c8acb188073d48d490fcd2c",
+    "data/reference/faers_pvpi_signals.csv": "cd53be066a9931c7f2031cffb02a0e77bfdd34f28a847abe66d4c5af068f5e97",
+    "data/reference/molecule_aliases.csv": "a96d3278c4ca53147a3533db1502d3f05633c26e3f3a30b8fe4a7b5fb02af110",
+    "data/reference/molecule_identity_reach.json": "6d8623e30797d382c410c1b6623414461a41adee5cbfdbea8a982e4617199c24",
+    "data/reference/molecule_merges.csv": "e1c62afa942174a1734ebcd7c64017d594a6ae79a2b60384b003ec5e177667c5",
+    "data/reference/pmbjp_molecule_repairs.csv": "5bf3117e63aad1d0c5d62fa9f75782fc7c04c5232d6becda34218ac83919fbc4",
+    "data/reference/pmbjp_repair_reach.json": "044302dbf7c0d7c8d48a4185c994ae1ab62fce4c026bc47dea215fabbe80d9ab",
+    "data/reference/qt_prolonging.csv": "08d714a2a1e022f8e52c0f2d858b69e4e5b5d56ea4c041b07e0bf0649876b0f9",
+    "data/reference/rxnorm_molecule_map.csv": "4f11a7b328ffd88f4aa3acb053d5a190f2110a0160aded4d897fb3200b35eeff",
+    "data/reference/salad_confusables.csv": "23293d17aff45aace760ca020fe900901fefd0791f2bc1dfd68f99d6b6b8b59f",
+    "data/sources.json": "0bacbb2646c36c763d2bdc59340223744af2293208311fbb3c0de9fb592dea07"
   },
-  "dataset_snapshot": "efa012dcfd17d32b",
-  "engine_git_sha": "e2ff7ef-dirty",
+  "dataset_snapshot": "15eb2d1595a88f7d",
+  "engine_git_sha": "2f3a35d-dirty",
   "gaps": [],
-  "generated_at": "2026-10-26T19:12:18+00:00",
-  "parity_corpus_sha256": "48a134f9a70e864dd5716871bf71d95494d4bbf92cd62d0575a6bb4d74aa818e",
+  "generated_at": "2026-12-24T15:36:19+00:00",
+  "parity_corpus_sha256": "bcb1b1c6cddf6ba8601da683f7e575592bbdb27ec59c11e4ae288d3321f53b3d",
   "results": {
     "E-A": {
       "arms": {
@@ -6745,6 +6756,17 @@
       "engine_git_sha": "e2ff7ef-dirty",
       "experiment": "E-H-regimen-longitudinal",
       "run_id": "20261026T185353Z-E-H-regimen-longitudinal-daec17"
+    },
+    {
+      "config": {
+        "quick": true,
+        "requests_per_endpoint": 60
+      },
+      "created_at": "2026-10-27T20:21:49+00:00",
+      "dataset_snapshot": "efa012dcfd17d32b",
+      "engine_git_sha": "e2ff7ef-dirty",
+      "experiment": "E-F-latency-availability",
+      "run_id": "20261027T202149Z-E-F-latency-availability-05d963"
     }
   ]
 }

@@ -3,6 +3,37 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - the provenance record got honest
+
+The dataset manifest was believed rather than measured. Read line by line against the
+files it cites, `data/sources.json` was wrong five times and fabricated once:
+interactions were 9 660 not 9 673, contraindications 1 267 not 1 272, dose caps 305
+not 306, adherence rows 6 not 8 — and a `who_aware_classification.csv` with a
+"67 antibiotics" count that has never existed in this repository. The AWaRe data lives
+in `data/brands.csv`, in the `aware` column, on 2 836 rows across 583 molecules.
+
+`LICENSE` granted CC-BY 4.0 over everything in `data/`. That grant was broader than the
+rights held: DDInter is CC BY-NC-SA 4.0 and WHO AWaRe is CC BY-NC-SA 3.0 IGO, both
+NonCommercial, and CredibleMeds needs a production licence. A grant wider than the
+rights you hold is not a licence, it is a liability, so it was retracted rather than
+narrowed quietly. `NOTICE` records attribution per source and marks revenue-generating
+use **No** until those commercial licences exist.
+
+The safety plane matched declared conditions by exact string while
+`data/contraindications.csv` files one condition under two spellings. `sotalol`,
+`erythromycin` and `haloperidol` were reachable only through `long_qt_history`; a
+prescriber recording `qt_prolongation_history` got no warning at all. A clinical alias
+law now closes it in both engines — 84 QT rows under one condition, 10 G6PD rows, and a
+one-way implication from `alcohol_use_disorder` to `alcohol` where the severity differs.
+
+### Gates
+`bun run test` **519 tests / 27 files / 10 875 assertions, 0 fail** — up from 509 / 26 /
+10 845, the ten new cases being the alias law on the web tier. API `pytest` is **509
+passed**, up from 468: twelve alias cases and twenty-nine manifest cases, the latter
+reproducing every defect above so a green run cannot be vacuous. Dataset snapshot
+`cbcbc470c439ffd9` → `15eb2d1595a88f7d`. No decision-bearing byte moved in that snapshot
+— the counts on disk were always the counts above; only the record of them changed.
+
 ## [Unreleased] - the content guard stopped looking at a volume
 
 The `container` job's three image-contents assertions ran through a compose *service*,

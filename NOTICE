@@ -1,0 +1,127 @@
+# NOTICE
+
+MediSaathi is a medication-safety tool built on a deterministic rule engine over
+curated reference data. This file records what that data is, where it came from,
+and what may be done with it. The MIT grant in `LICENSE` covers the source code
+only; the contents of `data/` carry the licences listed here and are **not**
+uniformly redistributable.
+
+Every count below was read from the file it names on 2026-12-24. The
+machine-readable record is `data/sources.json`; where the two disagree, that file
+is authoritative and this one is stale.
+
+---
+
+## Attribution by source
+
+### DDInter 2.0 — interaction corpus
+**Used in** `data/interactions.csv` (9,660 pairs)
+**Licence** CC BY-NC-SA 4.0 — <https://creativecommons.org/licenses/by-nc-sa/4.0/>
+**Source** DDInter 2.0, <https://ddinter2.scbdd.com/>
+
+**NonCommercial.** These rows may not be used in a deployment that generates
+revenue. **ShareAlike** propagates: a derivative interaction corpus built from
+them must carry the same licence. Commercial use requires a separate licence from
+the DDInter rights holders.
+
+Severity mapping: DDInter `Minor` → `mild`, `Moderate` → `moderate`, `Major` →
+`severe`.
+
+### WHO AWaRe — antibiotic classification
+**Used in** the `aware_class` column of `data/brands.csv` (2,836 brand rows across
+583 molecules)
+**Licence** CC BY-NC-SA 3.0 IGO — <https://creativecommons.org/licenses/by-nc-sa/3.0/igo/>
+**Source** WHO AWaRe antibiotic book 2023, ISBN 978-92-4-006238-2
+
+**NonCommercial** and **ShareAlike**, as above. AWaRe is an antibiotic-specific
+scheme, so non-antibiotic catalogue rows carry no class.
+
+### CredibleMeds — QT prolongation
+**Used in** `apps/api/app/safety/engine.py` (`MOLECULE_GROUPS.qt_prolonging`, 27
+in-plane molecules) and `data/reference/qt_prolonging.csv` (47 reference rows:
+13 Known, 32 Possible, 2 Conditional)
+**Licence** CredibleMeds category data requires a production licence for
+commercial use — <https://crediblemeds.org/>
+**Status** No production licence is held. The in-plane set is a
+category-equivalent compilation, not a redistributed CredibleMeds table. Verify at
+crediblemeds.org before making any clinical claim.
+
+### FDA SPL / DailyMed — labelling
+**Used in** `data/contraindications.csv`, `data/reference/dose_caps.csv`
+**Licence** US Government work, not subject to domestic copyright
+**Source** DailyMed and openFDA
+
+### EMC SPC — labelling
+**Used in** `data/contraindications.csv`
+**Licence** Publisher copyright. Short factual excerpts only; no SPC text is
+redistributed in bulk.
+
+### RxNorm (NLM) — molecule-to-RxCUI resolution
+**Used in** `data/reference/rxnorm_molecule_map.csv` (386 molecules)
+**Licence** UMLS licence, free with registration
+**Source** RxNav REST — <https://www.nlm.nih.gov/research/umls/>
+
+### openFDA FAERS / Indian PvPI — pharmacovigilance
+**Used in** `data/reference/faers_pvpi_signals.csv` (148 signal pointers)
+**Licence** US Government work (openFDA)
+**Note** Pointer rows only. No FAERS case narratives are redistributed.
+
+### FDA / ISMP — look-alike, sound-alike pairs
+**Used in** `data/reference/salad_confusables.csv` (318 pairs)
+**Licence** ISMP lists are publisher copyright; the edit-distance stratum is
+repo-authored.
+
+### MedlinePlus (NIH) and NHS — knowledge base
+**Used in** `data/kb/knowledge_chunks.jsonl` and
+`apps/web/src/lib/ai/knowledge.ts` (2,395 chunks: 30 curated kept verbatim, 2,365
+source-tagged paraphrases)
+**Licence** MedlinePlus is NIH content; NHS content is Crown copyright under the
+Open Government Licence where stated.
+**Note** Pack chunks are original paraphrases carrying a source tag, not verbatim
+extracts. No statistics are invented.
+
+### Jan Aushadhi (PMBJP) — brand catalogue
+**Used in** `data/brands.csv`
+**Licence** No explicit open licence is published for the catalogue. Recorded as
+`unverified` in `data/sources.json`; do not redistribute the catalogue standalone
+without written permission from PMBJP.
+
+### Synthetic data
+`data/longitudinal/refill_timelines.jsonl` (150 patients) and
+`data/speech_bench/en_ta_hi_slot_sentences.csv` (250 sentences) are
+repo-authored synthetic seeds. They contain no patient data. Real cohorts would
+require an ICMR data-sharing arrangement and real speech capture would require a
+hospital memorandum of understanding.
+
+---
+
+## Excluded sources
+
+No CIMS, MIMS, Stockley or BNF text is reproduced anywhere in this repository.
+
+## No patient data
+
+No patient data is present in this repository. Every clinical scenario is
+synthetic or hand-authored.
+
+## No regulatory or clinical claim
+
+Nothing in this repository constitutes regulatory approval, certification, or
+clinical validation. No dataset here has been approved by CDSCO, the FDA, the
+MHRA, the European Commission, or the Health Sciences Authority. No pharmacist
+adjudication of the annotation set is complete, and no inter-annotator kappa is
+claimed.
+
+---
+
+## What this means for deployment
+
+| Deployment | Permitted under the licences above |
+|---|---|
+| Local evaluation, research, teaching | Yes, with the attribution above |
+| Non-commercial pilot | Yes, with the attribution above |
+| Revenue-generating product | **No** — blocked by the DDInter and AWaRe NonCommercial terms until a commercial licence is obtained for each |
+
+Removing those two sources restores commercial freedom for the remainder; it does
+not make the product clinically equivalent, because the interaction corpus is the
+substance of the safety plane.
