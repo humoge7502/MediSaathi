@@ -1,0 +1,98 @@
+# MediSaathi — line-ending policy, treated as a reproducibility contract.
+#
+# THE INVARIANT
+# -------------
+# `apps/api/tests/test_dataset_manifest.py` (and `make data-check`) calls
+# `sha256_file()` on the WORKING TREE and compares it to `data/manifest.json`.
+# It hashes disk bytes, not git blobs. So the checkout form is the contract,
+# and this file exists to make that form identical on Windows, Linux and macOS.
+#
+# MEASURED, NOT ASSUMED — all 22 manifest entries, compared three ways against
+# the base commit tree:
+#
+#     recorded hash == LF form of the blob        10
+#     recorded hash == CRLF form of the blob      12
+#     recorded hash matches neither                0
+#
+# The manifest is therefore correct and records two deliberate forms. It is NOT
+# stale, NOT corrupt, and must NOT be regenerated to match a checkout — doing
+# so would canonise whatever bytes happened to be on the machine that ran it
+# and destroy the evidence chain of custody the hash exists to provide.
+#
+# WHY THE TWO OBVIOUS RULES ARE BOTH WRONG
+# ----------------------------------------
+# `* text=auto eol=lf` — forces LF onto disk. The ten LF entries pass; the
+#   twelve CRLF entries hash to their LF form and fail (data/brands.csv
+#   9e641166c239 -> 43c06896c498). That was the regression in commit dcc847b.
+#
+# `data/** -text` — suppresses conversion entirely. Correct on Windows by
+#   accident, but on Linux and macOS the checkout is LF, so the same twelve
+#   fail there and in CI. It moves the bug rather than fixing it.
+#
+# `text=auto` alone — normalises the blob to LF but leaves checkout to each
+#   machine's `core.autocrlf`/`core.eol`. That is the non-determinism being
+#   removed, not a fix for it.
+#
+# THE RULE THAT ACTUALLY HOLDS
+# ----------------------------
+# An explicit `eol=` per path is the only setting that pins the checkout form
+# regardless of host configuration. The twelve tables the manifest records in
+# CRLF form are pinned to CRLF; everything else is pinned to LF. Both are then
+# true on every platform, which is what makes the gate mean something.
+#
+# If a data table is ever regenerated, its hash changes and `data/manifest.json`
+# must be updated deliberately — never to paper over a line-ending diff.
+
+# --- Default: one representation everywhere --------------------------------
+* text=auto eol=lf
+
+# --- Data: LF unless overridden below ---------------------------------------
+# Explicit, so the default never depends on `core.autocrlf`.
+data/** text eol=lf
+
+# --- Data recorded in data/manifest.json in CRLF form -----------------------
+# These twelve havehes are recorded against the CRLF checkout. Pinned so the
+# gate passes on Linux and CI, not only on the Windows box the manifest was
+# first produced on. Order matters: these lines must follow `data/**`.
+data/annotation/cases_annotation_sheet.csv   text eol=crlf
+data/annotation/regimen_annotation_sheet.csv text eol=crlf
+data/brands.csv                              text eol=crlf
+data/contraindications.csv                   text eol=crlf
+data/eval_labels.csv                         text eol=crlf
+data/interactions.csv                        text eol=crlf
+data/reference/dose_caps.csv                 text eol=crlf
+data/reference/faers_pvpi_signals.csv        text eol=crlf
+data/reference/qt_prolonging.csv             text eol=crlf
+data/reference/rxnorm_molecule_map.csv       text eol=crlf
+data/reference/salad_confusables.csv         text eol=crlf
+data/speech_bench/en_ta_hi_slot_sentences.csv text eol=crlf
+
+# --- Scripts whose shebang must survive a Windows checkout -----------------
+# A CR before `#!` makes the kernel refuse the file, so a Windows checkout
+# must not be allowed to break a Linux or CI execution path.
+*.sh     text eol=lf
+Makefile text eol=lf
+
+# --- Windows-only scripts keep CRLF so cmd.exe batch files still execute ----
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# --- Binary: never normalise, never diff as text ----------------------------
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.webp  binary
+*.ico   binary
+*.woff  binary
+*.woff2 binary
+*.ttf   binary
+*.otf   binary
+*.pdf   binary
+*.zip   binary
+*.gz    binary
+*.sqlite  binary
+*.sqlite3 binary
+*.db    binary
+*.pyc   binary
