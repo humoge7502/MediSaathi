@@ -232,7 +232,7 @@ Ordered by risk removed per unit of work. This is the Phase 1 → Phase 2 backbo
 |---|---|---|---|
 | 1 | Rule provenance metadata on every safety rule | Cheap to add, and the precondition for every clinical claim. Without it no rule can ever be signed off, and the review workspace has nothing to review. | CLINICAL |
 | 2 | Principal + session + organisation model | Unblocks tenancy, audit attribution, billing and every enterprise conversation. | SECURITY |
-| 3 | `prescriptionInScope` fail-closed | One-line change plus a test; closes a latent cross-tenant read before tenancy exists to make it dangerous. | SECURITY |
+| 3 | `prescriptionInScope` fail-closed | **Landed 2026-12-25** — `claimedAt` models the unclaimed state, the predicate fails closed, `/api/plans` is the one claim path, and verify stamps ownership at creation. | SECURITY |
 | 4 | Untrack `.env.development`; ship `.env.example` only | Removes a shipped destructive-reset opt-in. | SECURITY |
 | 5 | Reviewer attribution on `ConfirmQueueItem` and `QueueTransition` | Completes the architecture law's third clause. | CLINICAL |
 | 6 | PostgreSQL migration | Required for concurrency, row-level isolation and any real deployment. | ARCHITECTURE |

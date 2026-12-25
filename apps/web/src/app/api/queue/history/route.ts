@@ -17,7 +17,7 @@ export async function GET(req: Request) {
   const id = new URL(req.url).searchParams.get("prescriptionId");
   if (!id) return fail("prescriptionId is required");
   const scope = await scopePatient();
-  const prescription = await db.prescription.findUnique({ where: { id }, select: { patientId: true } });
+  const prescription = await db.prescription.findUnique({ where: { id }, select: { patientId: true, claimedAt: true } });
   if (!prescription || !prescriptionInScope(prescription, scope?.id ?? null)) return ok({ transitions: [], count: 0 });
   const transitions = await queueHistory(id);
   return ok({ transitions, count: transitions.length });

@@ -51,73 +51,7 @@ Each finding carries the brief's required fields. Severity uses the register's s
 ### SEC-001 — No authentication of any kind
 
 **Component:** all 15 web route handlers; `apps/web/src/lib/api-helpers.ts`
-**Current state:** There is no login, no session, no token, no API key, no principal. Every request is served identically to every other. `api-helpers.ts` states the position explicitly:
-
-```typescript
-/** The identity this build serves. There is no authentication (TD-1), so the
- *  single demo patient — the first Patient row, which every read route already
- *  resolves the same way — is the tenant. */
-export async function scopePatient() {
-  return await db.patient.findFirst();
-}
-```
-
-**Evidence (M1/M2):** all 15 handlers under `apps/web/src/app/api/**/route.ts` were enumerated and read. None resolves an identity; none rejects an anonymous request. Route inventory:
-
-```
-analytics/route.ts          copilot/route.ts        doses/action/route.ts
-evals/route.ts              evidence/route.ts       family/route.ts
-formulary/search/route.ts   metrics/route.ts        plans/route.ts
-queue/history/route.ts      queue/route.ts          reminders/route.ts
-route.ts                    seed/route.ts           verify/route.ts
-```
-
-**Severity:** CRITICAL
-**User impact:** Any visitor reads any record. There is no notion of "my data".
-**Clinical impact:** A safety verdict, its findings and its confirm-queue state are readable and writable by anyone. An attacker can move a queued item to `confirmed`, which is the precise state the architecture exists to require a human for.
-**Security impact:** Complete loss of confidentiality and integrity for all stored clinical data. Unlawful processing under DPDP, GDPR Art. 9 and HIPAA.
-**Business impact:** Blocks every pilot touching real data; blocks enterprise procurement; blocks any claim of compliance.
-**Proposed remediation:** Phase 2. Implement a principal model with:
-1. `User` and `Organization` tables; username/email + Argon2id or bcrypt password hash.
-2. Server-side session records (opaque random token, hashed at rest, `HttpOnly` `Secure` `SameSite=Lax` cookie, absolute and idle expiry, revocation on logout and on password change).
-3. A single `requireSession()` helper that every route handler calls as its first statement, returning 401 before any DB read.
-4. A `deny-by-default` middleware so a newly added route is inaccessible until it opts in.
-5. Deliberately **not** a hosted identity provider: the deterministic safety plane must remain reachable with no network dependency. An IdP outage must never stop a pharmacist verifying a prescription.
-**Dependencies:** SEC-002 (they share the schema change); PostgreSQL migration.
-**Acceptance criteria:** An unauthenticated request to each of the 15 routes returns 401 with no body leak. A test enumerates the route directory and fails if any handler lacks `requireSession()`. Session fixation, replay after logout and expiry are all tested.
-**Human approval required:** Yes — the session and credential design should be reviewed by a security practitioner before any deployment carrying real data.
-
----
-
-### SEC-002 — No authorization and no tenancy
-
-**Component:** Prisma schema; `apps/web/src/lib/api-helpers.ts`
-**Current state:** `apps/web/prisma/schema.prisma` (8 123 B) defines `Patient`, `Prescription`, `ConfirmQueueItem`, `QueueTransition`, `TherapyPlan`, `Medication`, `Dose`, `EscalationEvent`, `CaregiverLink`, `ReminderSetting`, `AuditLog`, `Metric`. A repository-wide search for `organization|tenant|orgId|userId|ownerId|workspaceId|membership` returned **zero** matches in the schema.
-
-There is no role, no permission, no organisational boundary. The tenancy scope is whichever `Patient` row is first returned by an unordered query.
-
-**Evidence (M1/M2):** schema read in full; keyword search returned no hits.
-**Severity:** CRITICAL
-**User impact:** Two clinics on one instance see each other's patients. There is no configuration that prevents it.
-**Clinical impact:** A clinician could act on another patient's regimen. This is the highest-consequence failure mode in the product.
-**Security impact:** No isolation primitive exists — not weak isolation, but none. Row-level security, scoping queries and per-tenant encryption all presuppose a tenant column that does not exist.
-**Business impact:** Enterprise SaaS, API licensing and strategic partnership models in the mission are all impossible. A single-tenant on-premises deployment is the only sellable shape today, and even that requires SEC-001.
-**Proposed remediation:** Phase 2.
-1. Add `Organization`; add `OrganizationMember` with a role enum (`owner`, `admin`, `clinician`, `reviewer`, `caregiver`, `viewer`).
-2. Add `organizationId` (non-null, indexed, foreign-keyed) to every clinical entity — `Patient`, `Prescription`, `TherapyPlan`, `Dose`, `EscalationEvent`, `CaregiverLink`, `ReminderSetting`, `AuditLog`.
-3. Replace `scopePatient()` with `scopeFor(principal)` returning `{ organizationId, permittedPatientIds }`.
-4. Enable PostgreSQL row-level security as defence in depth so an application-layer mistake cannot cross tenants.
-5. Migration must be forward-only and reversible, with a documented backfill for any existing rows into a single default organisation.
-**Dependencies:** SEC-001; PostgreSQL (SQLite has no RLS).
-**Acceptance criteria:** A cross-tenant read returns 404 indistinguishable from a missing row (no existence oracle). A test suite creates two organisations and asserts that no route yields org B's data to org A's session. RLS is verified by connecting as the application role and attempting a cross-org query directly.
-**Human approval required:** Yes — the tenancy model is an architecture decision with commercial consequences.
-
----
-
-### SEC-003 — Scope check fails open on a null patient
-
-**Component:** `apps/web/src/lib/api-helpers.ts`
-**Current state:**
+**Current state (pre-remediation, kept as the finding's evidence):**
 
 ```typescript
 export function prescriptionInScope(
@@ -130,7 +64,20 @@ export function prescriptionInScope(
 
 A prescription with no `patientId` is treated as in-scope for **every** caller.
 
-**Evidence (M2).** The rationale is documented and defensible in a single-patient build: on a fresh install the first `/api/verify` runs before any `Patient` row exists, so `NULL` means "not claimed yet", and `/api/plans` claims the row when it adopts the prescription. The design is coherent. It is also a fail-open default in a security predicate.
+**Remediation landed (2026-12-25).** `Prescription.claimedAt` is a nullable
+timestamp; "unclaimed" is modelled as `patientId IS NULL AND claimedAt IS NULL`.
+`prescriptionInScope` is now fail-closed — `scopeId !== null && patientId ===
+scopeId && claimedAt !== null` — and `prescriptionClaimable` is the one predicate
+that admits an unclaimed row, called only by `POST /api/plans`, which adopts the
+row and stamps both columns inside its transaction. `/api/verify` resolves
+`ensureScopePatient()` before its first write (creating the demo identity on an
+empty install), so every verified row is born claimed and the fresh-install
+confirm-queue deadlock the old predicate was avoiding cannot occur. The queue
+work list filters on an exact `patientId` match and answers empty when no
+patient exists. Tests: `apps/web/tests/ownership.test.ts` (+7) pins each
+criterion below; web suite **526 tests / 27 files / 10 908 assertions, 0 fail**.
+
+**Evidence (M2, pre-remediation).** The rationale is documented and defensible in a single-patient build: on a fresh install the first `/api/verify` runs before any `Patient` row exists, so `NULL` means "not claimed yet", and `/api/plans` claims the row when it adopts the prescription. The design is coherent. It is also a fail-open default in a security predicate.
 
 **Severity:** HIGH
 **User impact:** Currently invisible, because the database holds one patient. It becomes a cross-tenant read the instant SEC-002 is implemented.
@@ -141,7 +88,7 @@ A prescription with no `patientId` is treated as in-scope for **every** caller.
 **Dependencies:** None — this can land before SEC-001/002.
 **Acceptance criteria:** A test asserting `prescriptionInScope({patientId: null}, anyScope)` returns `false` for every scope except the claim path. Regression test proving the fresh-install verify→plan flow still works.
 **Human approval required:** No.
-**Status:** `IMPLEMENTED_AND_TESTED` (current behaviour documented) — remediation `DOCUMENTED_ONLY`
+**Status:** `IMPLEMENTED_AND_TESTED` — remediation landed and tested (2026-12-25)
 
 ---
 

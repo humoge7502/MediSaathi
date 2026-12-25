@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import {
   ok, fail, bumpMetric, audit, parseStored, UnreadableRecordError, readJson, bodyError,
-  scopePatient, prescriptionInScope,
+  scopePatient, prescriptionInScope, prescriptionClaimable,
 } from "@/lib/api-helpers";
 import { scheduleFor, slotDates } from "@/lib/safety/adherence";
 import { PlanBlockedError, assertPlanAllowed, blockedReason } from "@/lib/queue";
@@ -30,11 +30,23 @@ export async function POST(req: Request) {
   if (!prescription) return fail("Prescription not found", 404);
   // A prescriptionId arrives from the client, so it is checked against the
   // patient this build serves before anything is read or written (TD-1
-  // progress). Answered exactly like a prescription that does not exist, so the
+  // progress; fail-closed since SEC-003). This route is the ONE explicit claim
+  // path: it may adopt an unclaimed row (patientId === null, claimedAt === null)
+  // — the single state a record written before SEC-003 can be in — and stamp
+  // it; every other route requires an exact owned match. A row owned by another
+  // patient is answered exactly like a prescription that does not exist, so the
   // route cannot be used to discover which ids are real rows — or whose.
   const scope = await scopePatient();
-  if (!prescriptionInScope(prescription, scope?.id ?? null)) return fail("Prescription not found", 404);
+  const scopeId = scope?.id ?? null;
+  if (!prescriptionInScope(prescription, scopeId) && !prescriptionClaimable(prescription, scopeId)) {
+    return fail("Prescription not found", 404);
+  }
   if (prescription.verdict === "refused") return fail("This prescription was refused and cannot become a plan");
+
+  // A row already owned by this patient whose claim stamp is missing (legacy
+  // pre-SEC-003 write) is re-stamped by the claim write below. A foreign owner
+  // can never reach this point.
+  const needsClaim = prescription.patientId === null || prescription.claimedAt === null;
 
   // Persisted-queue block (MED-002): uncertainty deterministically halts
   // downstream automation. Checked here for a precise message AND again inside
@@ -128,13 +140,20 @@ export async function POST(req: Request) {
       },
     });
 
-    // Claim the visit (Prescription.patientId). A prescription verified on a
-    // fresh install predates the first Patient row and is therefore unowned;
-    // the plan that adopts it ends that, so every later ownership check treats
-    // it as this patient's. Conditional on NULL so an already-stamped row is
-    // never re-owned by whoever starts a plan next.
-    if (prescription.patientId === null) {
-      await tx.prescription.update({ where: { id: prescription.id }, data: { patientId: patient.id } });
+    // Claim the visit (SEC-003: patientId + claimedAt). An unclaimed row is the
+    // record written before this column existed; the plan that adopts it stamps
+    // both columns so every later ownership check treats it as this patient's.
+    // Conditional on the row still being unowned/undeclared so a row already
+    // owned by this patient is never re-owned, and the updateMany guard makes
+    // the claim atomic against a concurrent writer.
+    if (needsClaim) {
+      await tx.prescription.updateMany({
+        where: {
+          id: prescription.id,
+          OR: [{ patientId: null }, { patientId: patient.id, claimedAt: null }],
+        },
+        data: { patientId: patient.id, claimedAt: new Date() },
+      });
     }
 
     let slotCount = 0;

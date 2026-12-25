@@ -3,6 +3,44 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - the scope check stopped trusting an absence
+
+`prescriptionInScope` read a NULL `patientId` as "in scope for everyone". The
+reasoning was real — on a fresh install the first `/api/verify` runs before any
+`Patient` row exists — but a predicate that treats "no owner" as "owned by the
+caller" is a fail-open default, and the queue read, the reviewer's work list, the
+history and the queue write all sat behind it. Today the database holds one
+patient, so nothing was disclosed. The next schema with two tenants would have
+turned it into a cross-tenant read on the day it shipped.
+
+So the predicate is inverted and "unclaimed" is now a modelled state rather than
+an absence. `Prescription.claimedAt` records when a row became a patient's, and a
+row is in scope only on an exact `patientId === scopeId` with a claim stamp; a
+NULL scope owns nothing. `prescriptionClaimable` is the one predicate that admits
+an unclaimed row, and `POST /api/plans` is the one route that calls it — it adopts
+the row and stamps both columns in the same transaction that writes the plan.
+
+The fresh-install deadlock the old predicate was avoiding is closed at the source
+instead: `/api/verify` resolves the served patient before its first write, and on
+an empty install creates the demo identity, so every verified row is born claimed.
+A first visit that lands in the confirm queue is therefore resolvable — under the
+old arrangement a strict predicate plus a provider-less install would have queued
+a field no route would show and no plan could bypass.
+
+`tests/ownership.test.ts` pins it from both sides: the predicate refuses an
+unclaimed row for every scope including another patient's; an unclaimed row is
+invisible to the queue read, work list and history and unresolvable through the
+queue write; the claim path adopts it and stamps `claimedAt`; a legacy row owned
+by this patient with no stamp is adopted rather than stranded; and a row owned by
+another patient is still answered exactly like an id that does not exist.
+
+### Gates
+`bun run test` **526 tests / 27 files / 10 908 assertions, 0 fail** — up from
+519 / 27 / 10 875, the seven new cases being the ownership law. `tsc --noEmit`
+clean; Prisma client regenerated for the new column. API `pytest` is unchanged at
+**509 passed** on this branch's last API run; `tools/check_claims.py --tier all`
+re-derives every figure and reports all registered doc sites OK.
+
 ## [Unreleased] - the provenance record got honest
 
 The dataset manifest was believed rather than measured. Read line by line against the

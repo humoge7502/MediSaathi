@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { ok, fail, bumpMetric, audit, readJson, bodyError, scopePatient } from "@/lib/api-helpers";
+import { ok, fail, bumpMetric, audit, readJson, bodyError, ensureScopePatient } from "@/lib/api-helpers";
 import { runSafetyPlane, overallConfidence } from "@/lib/safety/engine";
 import { DEFAULT_THRESHOLD_SET_ID } from "@/lib/safety/gate";
 import { applyRegimenEscalation } from "@/lib/regimen-state";
@@ -35,13 +35,15 @@ export async function POST(req: Request) {
 
   // 1. Perception plane (LLM proposes; never decides)
   //
-  // Ownership (TD-1 progress) is resolved before the first write: the visit is
-  // stamped with the patient this build serves, so a later route can tell a
-  // foreign prescription id from a local one instead of trusting the caller. On
-  // a fresh install the very first verify runs before any Patient row exists —
-  // NULL there means "not claimed yet", and /api/plans claims the row when it
-  // adopts the prescription.
-  const scope = await scopePatient();
+  // Ownership (SEC-003): every verified row is born CLAIMED. The served patient
+  // is resolved before the first write, and on a fresh install (no Patient row
+  // yet) the demo identity is created here, so patientId and claimedAt are
+  // always stamped and the row is never unclaimed. Without this, a fresh-install
+  // verify that lands in the confirm queue would be invisible to every queue
+  // route under the fail-closed predicate — and a plan cannot start until the
+  // queue is resolved, so the install would deadlock on its own first visit.
+  // The claim path in /api/plans remains for rows written before SEC-003.
+  const scope = await ensureScopePatient();
   let extraction;
   try {
     extraction = await extractPrescriptionLines(text);
@@ -61,7 +63,8 @@ export async function POST(req: Request) {
           findingsJson: "[]",
           engineSnapshot: "n/a",
           contextsJson: JSON.stringify(contexts),
-          patientId: scope?.id ?? null,
+          patientId: scope.id,
+          claimedAt: new Date(),
         },
       }),
       bumpMetric("verifications"),
@@ -122,7 +125,8 @@ export async function POST(req: Request) {
       findingsJson: JSON.stringify(report.findings),
       engineSnapshot: report.snapshot,
       contextsJson: JSON.stringify(contexts),
-      patientId: scope?.id ?? null,
+      patientId: scope.id,
+      claimedAt: new Date(),
       // Gate-law provenance (MED-003): threshold set + fused score per verdict.
       thresholdSetId: report.gate?.thresholdSetId ?? DEFAULT_THRESHOLD_SET_ID,
       prescriptionFused: report.gate?.prescriptionFused ?? confidence,

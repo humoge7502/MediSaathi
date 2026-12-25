@@ -21,13 +21,14 @@ export const dynamic = "force-dynamic";
  * Without a prescriptionId, returns every open (pending) item: the pharmacist
  * console's work list.
  *
- * Both branches are scoped to the patient this build serves (TD-1 progress):
- * a queued field is a fragment of someone's clinical record — the raw reading
- * of their prescription — and there is no authentication in front of it, so the
- * only boundary left is that a row is shown when it belongs to the served
- * identity (or is not yet claimed by anyone). A foreign or invented
- * `prescriptionId` answers as an EMPTY queue rather than a fresh status code,
- * because a 404 here is a oracle that confirms which ids exist.
+ * Both branches are scoped to the patient this build serves (TD-1 progress;
+ * fail-closed since SEC-003): a queued field is a fragment of someone's
+ * clinical record — the raw reading of their prescription — and there is no
+ * authentication in front of it, so the only boundary left is an exact
+ * ownership match against the served identity. An unclaimed row (patientId
+ * null) is NOT shown here; only POST /api/plans may adopt one. A foreign or
+ * invented `prescriptionId` answers as an EMPTY queue rather than a fresh
+ * status code, because a 404 here is a oracle that confirms which ids exist.
  *
  * Handlers are typed `Request` (not `NextRequest`): they only read the URL and
  * the JSON body, and the narrower signature keeps them drivable from the
@@ -40,17 +41,22 @@ export async function GET(req: Request) {
   const scopeId = scope?.id ?? null;
   const id = new URL(req.url).searchParams.get("prescriptionId");
   if (id) {
-    const prescription = await db.prescription.findUnique({ where: { id }, select: { patientId: true } });
+    const prescription = await db.prescription.findUnique({ where: { id }, select: { patientId: true, claimedAt: true } });
     if (!prescription || !prescriptionInScope(prescription, scopeId)) {
       return ok({ prescriptionId: id, pending: 0, confirmed: 0, rejected: 0, blocked: false, items: [], blockedReason: null });
     }
     const status = await queueStatus(id);
     return ok({ ...status, blockedReason: await blockedReason(id) });
   }
+  // No served patient → no work list. The query below is an exact match on
+  // patientId, so there is nothing a null scope could legitimately see; guard
+  // rather than let a null `scopeId` reach Prisma's `patientId: null` (which
+  // would match unclaimed rows — the hole this pass closes).
+  if (!scopeId) return ok({ open: [], count: 0 });
   const open = await db.confirmQueueItem.findMany({
     where: {
       state: "pending",
-      prescription: scopeId ? { OR: [{ patientId: scopeId }, { patientId: null }] } : { patientId: null },
+      prescription: { patientId: scopeId },
     },
     orderBy: { createdAt: "asc" },
     take: 100,
@@ -120,10 +126,11 @@ export async function POST(req: Request) {
   const prescription = await db.prescription.findUnique({ where: { id: prescriptionId } });
   if (!prescription) return fail("Prescription not found", 404);
 
-  // Ownership (TD-1 progress): a queue row is a fragment of someone's clinical
-  // record, so a foreign (prescriptionId, fieldIndex) pair is answered with the
-  // SAME text a missing row gets — a reviewer resolving the wrong patient's
-  // uncertain reading would be worse than the bug this route started as.
+  // Ownership (TD-1 progress; fail-closed since SEC-003): a queue row is a
+  // fragment of someone's clinical record, so a foreign or unclaimed
+  // (prescriptionId, fieldIndex) pair is answered with the SAME text a missing
+  // row gets — a reviewer resolving the wrong patient's uncertain reading would
+  // be worse than the bug this route started as.
   const scope = await scopePatient();
   if (!prescriptionInScope(prescription, scope?.id ?? null)) return fail("No queue row for that field", 404);
 

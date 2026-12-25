@@ -49,15 +49,58 @@ export async function scopePatient() {
   return await db.patient.findFirst();
 }
 
-/** Whether a prescription row may be used by `scopeId`. NULL is not a hole in
- *  the predicate, it is a state: a prescription verified on a fresh install
- *  predates the first Patient row, and the plan that adopts it stamps the
- *  column (see /api/plans). A NON-NULL id that names someone else is foreign. */
+/** The ownership shape both predicates read. Structural so a caller can pass a
+ *  full Prisma row or a narrow `select`. */
+export interface PrescriptionOwnership {
+  patientId: string | null;
+  claimedAt: Date | null;
+}
+
+/** Whether a prescription row belongs to `scopeId` and may be read or written
+ *  by that scope.
+ *
+ *  FAIL-CLOSED (SEC-003). A row is in scope only when it names exactly this
+ *  patient AND was claimed — `patientId === scopeId` with a non-null
+ *  `claimedAt`. A NULL patientId (unclaimed) is NOT in scope for anyone: the
+ *  previous predicate treated it as a wildcard, so a row verified before the
+ *  first Patient existed was readable and resolvable through every queue route
+ *  by whoever happened to call. A NULL scope claims nothing. An unclaimed row
+ *  has exactly one way in — `prescriptionClaimable` below, honoured only by
+ *  POST /api/plans, which adopts the row and stamps both columns. */
 export function prescriptionInScope(
-  prescription: { patientId: string | null },
+  prescription: PrescriptionOwnership,
   scopeId: string | null,
 ): boolean {
-  return prescription.patientId === null || prescription.patientId === scopeId;
+  if (scopeId === null) return false;
+  return prescription.patientId === scopeId && prescription.claimedAt !== null;
+}
+
+/** Whether `scopeId` may adopt this row on the explicit claim path
+ *  (POST /api/plans): an unclaimed row (no owner, no claim time), OR a row the
+ *  same patient already owns whose claim stamp is missing — the two states a
+ *  record written before SEC-003 can be in. A row owned by another patient is
+ *  NEVER claimable. This is the only predicate that admits an unclaimed row. */
+export function prescriptionClaimable(
+  prescription: PrescriptionOwnership,
+  scopeId: string | null,
+): boolean {
+  if (scopeId === null) return false;
+  if (prescription.patientId === null && prescription.claimedAt === null) return true;
+  return prescription.patientId === scopeId;
+}
+
+/** The patient identity a write should attach to. There is no authentication
+ *  (TD-1), so the served patient is the first Patient row; on a fresh install
+ *  there is none yet, and creating the demo identity here — not at the first
+ *  plan or the first page load — ensures a verified prescription is never born
+ *  unclaimed (SEC-003). Every verify therefore has an owner to stamp, and the
+ *  confirm queue on a fresh install is resolvable. */
+export async function ensureScopePatient() {
+  const existing = await scopePatient();
+  if (existing) return existing;
+  return await db.patient.create({
+    data: { name: "Asha (demo patient)", ageYears: 67, sex: "female", contexts: "heart_failure" },
+  });
 }
 
 /** A stored JSON column is a system boundary: rows outlive the build that wrote

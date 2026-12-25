@@ -51,14 +51,19 @@ model Prescription {
   createdAt      DateTime @default(now())
   plans          TherapyPlan[]
   queueItems     ConfirmQueueItem[]
-  // Ownership (TD-1 progress): the patient whose visit produced this row —
-  // stamped at verify time when a patient already exists, and claimed by the
-  // plan that adopts the prescription otherwise. Nullable for exactly that
-  // first-run order (verify on a fresh install precedes the first Patient row),
-  // so NULL means "not claimed yet" and the plan write resolves it. A NON-NULL
-  // value naming someone else is a foreign row, and every route that takes a
-  // prescription id refuses it before it reads or writes anything.
+  // Ownership (SEC-003): the patient whose visit produced this row, and WHEN
+  // the row was claimed by that patient. "Unclaimed" is a modelled state —
+  // patientId IS NULL and claimedAt IS NULL — not an absence the predicate has
+  // to guess about. /api/verify stamps both at creation (it resolves the served
+  // patient first, creating the demo identity on a fresh install, so a verified
+  // row is never born unowned). The only way a row reaches the table unclaimed
+  // is a record written before this column existed, and the single route that
+  // may adopt one is POST /api/plans (see prescriptionClaimable in
+  // src/lib/api-helpers.ts), which stamps both columns in its transaction.
+  // Every other read and write requires an exact patientId === scopeId match;
+  // NULL on either side is out of scope (fail-closed).
   patientId String?
+  claimedAt DateTime?
   patient   Patient? @relation(fields: [patientId], references: [id])
 
   @@index([patientId])
