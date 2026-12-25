@@ -14,51 +14,88 @@ export function fail(message: string, status = 400, extra?: Record<string, unkno
   return NextResponse.json({ ok: false, error: message, ...extra }, { status });
 }
 
-export async function bumpMetric(key: string, by = 1) {
+export async function bumpMetric(organizationId: string, key: string, by = 1) {
   try {
+    // Composite key (SEC-006): two clinics both have a counter called
+    // `plans_started`. The old upsert on `key` alone made the second clinic's
+    // first plan increment the first clinic's number.
     await db.metric.upsert({
-      where: { key },
+      where: { organizationId_key: { organizationId, key } },
       update: { value: { increment: by } },
-      create: { key, value: by },
+      create: { organizationId, key, value: by },
     });
   } catch {
     // metrics must never break the request path
   }
 }
 
-export async function audit(action: string, meta: Record<string, unknown> = {}) {
+export async function audit(
+  action: string,
+  meta: Record<string, unknown> = {},
+  attribution: { organizationId?: string; actorId?: string | null } = {},
+) {
   try {
-    await db.auditLog.create({ data: { action, metaJson: JSON.stringify(meta) } });
+    await db.auditLog.create({
+      data: {
+        action,
+        metaJson: JSON.stringify(meta),
+        // SEC-009 groundwork. Both are nullable in the schema because rows
+        // written before there was a principal have no owner, and inventing one
+        // would be a false statement in an integrity-critical log.
+        organizationId: attribution.organizationId ?? null,
+        actorId: attribution.actorId ?? null,
+      },
+    });
   } catch {
     // audit failures must not break the request path
   }
 }
 
-export async function readMetric(key: string): Promise<number> {
-  const m = await db.metric.findUnique({ where: { key } });
-  return m?.value ?? 0;
+/** The ownership shape both predicates read. Structural so a caller can pass a
+ *  full Prisma row or a narrow `select`. */
+export interface PrescriptionOwnership {
+  patientId: string | null;
+  claimedAt: Date | null;
 }
 
-/** The identity this build serves. There is no authentication (TD-1), so the
- *  single demo patient — the first Patient row, which every read route already
- *  resolves the same way — is the tenant. A route that takes a row id from the
- *  request has to compare it against this before it reads or writes: without
- *  that, a cuid belonging to someone else's rows is a valid instruction to
- *  them, and the 200 that follows confirms the id was real. */
-export async function scopePatient() {
-  return await db.patient.findFirst();
-}
-
-/** Whether a prescription row may be used by `scopeId`. NULL is not a hole in
- *  the predicate, it is a state: a prescription verified on a fresh install
- *  predates the first Patient row, and the plan that adopts it stamps the
- *  column (see /api/plans). A NON-NULL id that names someone else is foreign. */
+/** Whether a prescription row belongs to `scopeId` and may be read or written
+ *  by that scope.
+ *
+ *  FAIL-CLOSED (SEC-003). A row is in scope only when it names exactly this
+ *  patient AND was claimed — `patientId === scopeId` with a non-null
+ *  `claimedAt`. A NULL patientId (unclaimed) is NOT in scope for anyone: the
+ *  previous predicate treated it as a wildcard, so a row verified before the
+ *  first Patient existed was readable and resolvable through every queue route
+ *  by whoever happened to call. A NULL scope claims nothing. An unclaimed row
+ *  has exactly one way in — `prescriptionClaimable` below, honoured only by
+ *  POST /api/plans, which adopts the row and stamps both columns. */
 export function prescriptionInScope(
-  prescription: { patientId: string | null },
+  prescription: PrescriptionOwnership,
   scopeId: string | null,
 ): boolean {
-  return prescription.patientId === null || prescription.patientId === scopeId;
+  if (scopeId === null) return false;
+  return prescription.patientId === scopeId && prescription.claimedAt !== null;
 }
+
+/** Whether `scopeId` may adopt this row on the explicit claim path
+ *  (POST /api/plans): an unclaimed row (no owner, no claim time), OR a row the
+ *  same patient already owns whose claim stamp is missing — the two states a
+ *  record written before SEC-003 can be in. A row owned by another patient is
+ *  NEVER claimable. This is the only predicate that admits an unclaimed row. */
+export function prescriptionClaimable(
+  prescription: PrescriptionOwnership,
+  scopeId: string | null,
+): boolean {
+  if (scopeId === null) return false;
+  if (prescription.patientId === null && prescription.claimedAt === null) return true;
+  return prescription.patientId === scopeId;
+}
+
+/** The tenant resolver and the principal live in `@/lib/session` (SEC-001,
+ *  SEC-002). They were removed from this module on purpose rather than
+ *  re-exported: a re-export would let a future caller import the identity
+ *  resolver from the same file as the response helpers and never notice that it
+ *  needs a principal. One import path, one arity, no aliasing. */
 
 /** A stored JSON column is a system boundary: rows outlive the build that wrote
  *  them, and a truncated or superseded payload is data the current code cannot

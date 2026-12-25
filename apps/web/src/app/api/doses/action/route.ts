@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
-import { ok, fail, audit, readJson, bodyError, scopePatient } from "@/lib/api-helpers";
+import { ok, fail, audit, readJson, bodyError } from "@/lib/api-helpers";
+import { currentPrincipal, scopeFor } from "@/lib/session";
 import { catchUpGuidance } from "@/lib/safety/adherence";
 
 export const runtime = "nodejs";
@@ -32,14 +33,19 @@ export async function POST(req: Request) {
   // identity this server actually serves before anything is written: acting on a
   // dose that belongs to a different patient is answered exactly like a dose that
   // does not exist, so the response cannot confirm whose rows are in the store.
-  const scope = await scopePatient();
+  const principal = await currentPrincipal();
+  const scope = await scopeFor(principal);
   if (!scope || dose.medication.plan.patientId !== scope.id) return fail("Dose not found", 404);
 
   // First action wins. A dose that was already taken/skipped/missed is never
   // re-mutated — this is the double-dose guardrail: replaying "taken" (a
   // double tap, a retry, a script) cannot log a second intake.
   if (dose.status !== "pending") {
-    await audit("dose.guarded", { doseId, action, reason: `already ${dose.status}` });
+    await audit(
+      "dose.guarded",
+      { doseId, action, reason: `already ${dose.status}` },
+      { organizationId: principal.organizationId, actorId: principal.userId },
+    );
     return ok({
       status: "already_acted",
       dose: { id: dose.id, status: dose.status, note: dose.note },
@@ -97,7 +103,11 @@ export async function POST(req: Request) {
       where: { id: doseId },
       data: { status: "skipped", actedAt: now, note: "Protected by catch-up guardrail (too close to next dose)" },
     });
-    await audit("dose.guarded", { doseId, action, reason: "too close to next dose" });
+    await audit(
+      "dose.guarded",
+      { doseId, action, reason: "too close to next dose" },
+      { organizationId: principal.organizationId, actorId: principal.userId },
+    );
     await notifyCircle("skipped", true);
     return ok({
       status: "guarded",
@@ -115,7 +125,11 @@ export async function POST(req: Request) {
 
   await notifyCircle(action as "taken" | "skipped", false);
 
-  await audit("dose.action", { doseId, action, overdue });
+  await audit(
+    "dose.action",
+    { doseId, action, overdue },
+    { organizationId: principal.organizationId, actorId: principal.userId },
+  );
 
   return ok({
     status: "updated",

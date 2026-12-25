@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import {
   ok, fail, audit, readJson, bodyError, parseStored, UnreadableRecordError,
 } from "@/lib/api-helpers";
+import { currentPrincipal, scopeFor } from "@/lib/session";
 import {
   DEFAULT_SETTINGS, sanitizeSettings, settingsPatchErrors, type ReminderSettings,
 } from "@/lib/safety/reminders";
@@ -70,7 +71,8 @@ function settingsToData(settings: ReminderSettings) {
 
 /** GET /api/reminders — today's effective settings (defaults before the first save). */
 export async function GET() {
-  const patient = await db.patient.findFirst();
+  const principal = await currentPrincipal();
+  const patient = await scopeFor(principal);
   if (!patient) return ok({ settings: DEFAULT_SETTINGS });
 
   const row = await db.reminderSetting.findUnique({ where: { patientId: patient.id } });
@@ -100,7 +102,8 @@ export async function POST(req: Request) {
   const errors = settingsPatchErrors(body);
   if (errors.length > 0) return fail(errors[0]);
 
-  const patient = await db.patient.findFirst();
+  const principal = await currentPrincipal();
+  const patient = await scopeFor(principal);
   if (!patient) return fail("No patient profile yet — verify a prescription first");
 
   let current: ReminderSettings;

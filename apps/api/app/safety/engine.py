@@ -27,6 +27,7 @@ from medisaathi_contracts import (
     ProvenanceEntry,
     SafetyReport,
     Severity,
+    context_satisfies,
 )
 
 from ..gate import (
@@ -170,11 +171,21 @@ class SafetyEngine:
         return self.interactions_by_pair.get(frozenset((mol_a.lower(), mol_b.lower())))
 
     def contraindications_for(self, molecule: str, context: dict) -> list:
-        """Rules whose condition_code is present in the patient context dict."""
+        """Rules a declared patient context satisfies, alias law included.
+
+        The tables file one clinical state under two spellings in places
+        (``qt_prolongation_history`` / ``long_qt_history``), and matching by exact
+        string reached only the spelling the patient happened to declare —
+        measured against data/contraindications.csv, 57 molecules against 42 with
+        only 15 in common. ``context_satisfies`` owns the equivalence so this
+        site, the TS plane and the dose-cap law cannot each re-derive it
+        differently.
+        """
         hits = []
         for rule in self.contraindications_by_molecule.get(molecule.lower(), []):
             code = rule["condition_code"]
-            if context.get(code) or context.get(code.replace("_under_", "_")):
+            if context_satisfies(context, code) or context_satisfies(
+                    context, code.replace("_under_", "_")):
                 hits.append(rule)
         return hits
 
@@ -589,7 +600,7 @@ def _combination_rules(molecules: list[str]) -> list[InteractionFinding]:
             molecule_a=ssri[0], molecule_b=" + ".join(seroton),
             severity=Severity.severe,
             mechanism="SSRI with multiple serotonergic agents - serotonin syndrome risk",
-            source="FDA/Stockley"))
+            source="FDA"))
     if blood and ssri and nsaid:
         out.append(InteractionFinding(
             molecule_a=blood[0], molecule_b=" + ".join([ssri[0], nsaid[0]]),

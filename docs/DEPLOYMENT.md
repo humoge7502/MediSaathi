@@ -158,7 +158,7 @@ Both tiers read `.env` (gitignored). The complete, documented set is in
 | `MEDISAATHI_TRUST_PROXY` | web | Honour `X-Forwarded-For` (per-client rate keys). `1` only behind a proxy that overwrites XFF, else a caller mints its own bucket | 0 |
 | `MEDISAATHI_JUDGE_OPEN` | api | judge route gate; **default `0` = closed (403)**. Set `1` only on a demo laptop | 0 |
 | `MEDISAATHI_DISABLE_MODEL_EGRESS` | both | `1` = hard-disable every outbound model call (deterministic tier only; zero third-party transmission). `docker-compose.yml` passes it to **both** containers — both tiers read it, and passing it to one was the MS-03 failure mode | 0 |
-| `MEDISAATHI_ALLOW_DEMO_RESET` | web | `1` unlocks the destructive demo reset (`POST /api/seed {force:true}`) — the **only** way it is allowed without a token. Set by `next dev` via `.env.development`; nothing sets it implicitly | empty = reset denied |
+| `MEDISAATHI_ALLOW_DEMO_RESET` | web | `1` unlocks the destructive demo reset (`POST /api/seed {force:true}`) — the **only** way it is allowed without a token. Nothing committed sets it: the opt-in is an untracked `apps/web/.env.development` you create yourself (SEC-004) | empty = reset denied |
 | `MEDISAATHI_ADMIN_TOKEN` | web | admin token for the same route (sent as `x-admin-token`); empty = never unlockable by header | — |
 | `MEDISAATHI_BUILD_TAG` | api | Stamped into eval JSON | dev |
 

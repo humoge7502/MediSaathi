@@ -6935,7 +6935,7 @@ const DATASET_STRINGS: readonly string[] = [
   "warfarin plus celecoxib: NSAID-induced platelet inhibition and GI mucosal injury add to anticoagulation; GI/serious bleeding risk multiplies. Management: avoid NSAIDs entirely; use paracetamol for pain; if unavoidable, shortest course with PPI cover and INR checks.",
   "warfarin plus cilostazol combines anticoagulation with antiplatelet effect; major bleeding risk is roughly doubled. Management: only under explicit direction (e.g. ACS, mechanical valve), keep INR 2.0-2.5, GI protection with PPI, briefest possible overlap, educate on bleeding signs and never stop either drug on their own.",
   "Fluoroquinolone potentiation of warfarin effect; INR rise",
-  "Stockley",
+  "Label-level pharmacology",
   "warfarin plus clopidogrel combines anticoagulation with antiplatelet effect; major bleeding risk is roughly doubled. Management: only under explicit direction (e.g. ACS, mechanical valve), keep INR 2.0-2.5, GI protection with PPI, briefest possible overlap, educate on bleeding signs and never stop either drug on their own.",
   "warfarin plus diclofenac: NSAID-induced platelet inhibition and GI mucosal injury add to anticoagulation; GI/serious bleeding risk multiplies. Management: avoid NSAIDs entirely; use paracetamol for pain; if unavoidable, shortest course with PPI cover and INR checks.",
   "warfarin plus dipyridamole combines anticoagulation with antiplatelet effect; major bleeding risk is roughly doubled. Management: only under explicit direction (e.g. ACS, mechanical valve), keep INR 2.0-2.5, GI protection with PPI, briefest possible overlap, educate on bleeding signs and never stop either drug on their own.",

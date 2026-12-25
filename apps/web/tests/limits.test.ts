@@ -249,6 +249,11 @@ describe("stored-record refusal (RES-1 class)", () => {
   /** A prescription whose stored JSON is corrupt, with a pending queue row on
    *  it, so the review path is the one that hits the damage. */
   async function brokenRun(contextsJson: string, extractionJson: string) {
+    // SEC-003: the queue routes are fail-closed — a row is readable only by an
+    // owner with an exact patientId match and a claim stamp. Fixture rows are
+    // therefore owned by the served patient (the first Patient row, created
+    // here if no earlier file made one) exactly as /api/verify now writes them.
+    const owner = (await db.patient.findFirst()) ?? (await db.patient.create({ data: { name: "Served", contexts: "" } }));
     const prescription = await db.prescription.create({
       data: {
         rawText: "1. Tab Dolo 650 - 1-0-1 x 5 days",
@@ -258,6 +263,8 @@ describe("stored-record refusal (RES-1 class)", () => {
         findingsJson: "[]",
         engineSnapshot: "test",
         contextsJson,
+        patientId: owner.id,
+        claimedAt: new Date(),
       },
     });
     await db.confirmQueueItem.create({

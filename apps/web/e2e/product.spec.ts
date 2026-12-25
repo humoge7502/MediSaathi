@@ -160,7 +160,7 @@ test("evidence: 18-case engine self-test passes at 100% with provenance", async 
   await expect(page.getByText("Deterministic safety engine — self-test")).toBeVisible();
   await expect(page.getByText("100%")).toBeVisible();
   await expect(page.getByText(/18 cases/i)).toBeVisible();
-  await expect(page.getByText(/DDInter|CredibleMeds|Stockley/i).first()).toBeVisible();
+  await expect(page.getByText(/DDInter|CredibleMeds/i).first()).toBeVisible();
 });
 
 test("evidence: archived experiment evidence renders the operating point and ladder", async ({ page }) => {

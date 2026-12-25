@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { ok, fail, audit, readJson, bodyError } from "@/lib/api-helpers";
 import { CODE_RE, codeHint, familyCode } from "@/lib/join-code";
+import { currentPrincipal, scopeFor } from "@/lib/session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,7 +18,8 @@ export async function GET(req: Request) {
   // `new URL(req.url)` rather than `req.nextUrl`, so the handler is testable
   // with a plain Request (same law as the queue routes).
   const code = new URL(req.url).searchParams.get("code");
-  const patient = await db.patient.findFirst();
+  const principal = await currentPrincipal();
+  const patient = await scopeFor(principal);
   if (!patient) return ok({ patient: null, links: [], events: [] });
 
   let asCaregiver = false;
@@ -67,7 +69,8 @@ export async function POST(req: Request) {
     return bodyError(e);
   }
 
-  const patient = await db.patient.findFirst();
+  const principal = await currentPrincipal();
+  const patient = await scopeFor(principal);
   if (!patient) return fail("No patient profile yet — verify a prescription first");
 
   const eventIdOk = typeof body.eventId === "string" && EVENT_ID_RE.test(body.eventId);

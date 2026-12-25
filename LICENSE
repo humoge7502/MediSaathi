@@ -22,7 +22,28 @@ SOFTWARE.
 
 ---
 
-DATA LICENSE: files under data/ are licensed CC-BY 4.0. Citation required -
-see data/sources.json for the source manifest. The seed CSVs are
-synthetic-curated for demo scope and must be replaced with versioned
-snapshots before any production use.
+DATA LICENSE: the MIT grant above covers the SOFTWARE only. It does not cover
+the contents of data/, which carry the terms of their upstream sources and are
+NOT uniformly licensed.
+
+This file previously stated that "files under data/ are licensed CC-BY 4.0".
+That statement was wrong and has been removed. It could not have been true: the
+interaction corpus embeds DDInter 2.0 material, which is CC BY-NC-SA 4.0, and
+the AWaRe column derives from the WHO AWaRe classification, which is
+CC BY-NC-SA 3.0 IGO. Neither licence permits redistribution under CC-BY, and
+this project has no authority to relicense either. A grant broader than the
+rights held is not a licence; it is a liability.
+
+Read data/sources.json before using any file under data/. Each entry records
+that source's licence, retrieval date and whether redistribution is permitted,
+and marks "unverified" where this project has not confirmed the terms. NOTICE
+carries the attribution text those licences require.
+
+The NonCommercial term is load-bearing for the commercial model. Data whose
+entry is marked noncommercial-only may not be used in a revenue-generating
+deployment without a separate licence from the rights holder. The MIT grant on
+the software does not cure that, because the restriction attaches to the data,
+not to the code that reads it.
+
+The seed CSVs are synthetic-curated for demo scope and must be replaced with
+versioned snapshots before any production use.

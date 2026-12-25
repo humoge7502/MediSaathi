@@ -3,6 +3,165 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - the tenant stopped being "whichever row came first"
+
+`scopePatient()` was `db.patient.findFirst()`. Every route in the app asked it
+who the user was, and it answered with whatever patient row happened to come
+back first, unordered. One clinic on an instance served the other clinic's
+patients and there was no configuration that prevented it. The scope predicate
+landed earlier stopped a caller writing rows that were not the served patient's,
+but it could not establish *who the caller was*, because there was nobody to ask.
+
+`scopeFor(principal)` replaces it, and the parameter is **required**. That is the
+safety property, not a style choice: an optional organisation argument would let
+all six former call sites keep compiling while silently serving tenant 1 — a
+cross-tenant read with no build error. All six, plus nine further unscoped
+`db.patient.findFirst()` reads, are migrated. `Patient.organizationId` is
+required, indexed and foreign-keyed; `Organization` roots it; `Metric` moves from
+`@unique(key)` to `@@unique([organizationId, key])`, because two clinics both
+counting `plans_started` were previously fighting over one row.
+
+Two of those nine were clinical-correctness defects rather than authorisation
+gaps. `regimen-state.ts` read the active plan with no tenant filter, and its
+result is the baseline a *new* prescription is screened against — so one clinic's
+medicines could raise or suppress a contraindication in another clinic's verdict.
+`POST /api/copilot` grounded answers in whichever active plan came back first,
+so on a shared instance it answered questions about a stranger's regimen.
+
+The credential substrate is in place and unused: `User`, `Session`,
+`src/lib/password.ts` (scrypt from `node:crypto`, parameters encoded per row as
+`scrypt$N$r$p$salt$hash`, chosen over Argon2id because this finding's own
+constraint forbids a network or native-build dependency in front of the safety
+plane), and `src/lib/session.ts` with `currentPrincipal`, `requirePrincipal`,
+`createSession` and the revoke pair. Tokens are 32 random bytes; the table stores
+only SHA-256, so a database read cannot mint a working cookie. **No route returns
+401 yet** — see TECH_DEBT. Gating a first statement would collapse the
+413/400/404 contract `tests/limits.test.ts` pins and would break Playwright's
+readiness probe on `/api/evidence`, so it waits for a login route.
+
+A defect the new suite found and fixed: `POST /api/queue` answered a missing
+prescription with "Prescription not found" and a foreign one with "No queue row
+for that field". Both 404, different bodies — a caller could learn whether a cuid
+was real. That is the existence oracle SEC-002 forbids; both branches share one
+constant now.
+
+### Gates
+`bun run test` **550 tests / 29 files / 10 964 assertions, 0 fail** — up from
+534 / 28 / 10 922, the sixteen new cases being the tenancy law on a new file.
+`tsc --noEmit` clean. `tools/check_claims.py --tier all` re-derives every figure
+and reports 18/18. API `pytest` unchanged at **509 passed** on this branch's last
+API run.
+
+## [Unreleased] - the clone stopped arriving armed
+
+`apps/web/.env.development` was tracked. It set one variable —
+`MEDISAATHI_ALLOW_DEMO_RESET=1`, the opt-in that unlocks `POST /api/seed
+{force:true}`, which archives the active therapy plan and rewrites the 14-day
+adherence timeline. The gate around that route is sound and was tested: it denies
+unless the flag is exactly `1` or a length-checked admin token matches in
+constant time. But the flag shipped armed in a tracked file, so every clone
+materialised a developer with the destructive route already unlocked, and the
+only remaining guard was remembering not to press the button.
+
+The file is untracked now (`git rm --cached`; it stays on disk for the local
+demo, where it belongs). The root `.gitignore` replaces the two exact-match lines
+`.env` and `.env.local` with a rule covering every variant Next.js loads at any
+depth — `.env`, `.env.local`, `.env.*.local`, `.env.development`,
+`.env.production`, `.env.test` — and `!**/.env.example` keeps the templates
+tracked. The templates and `docs/DEPLOYMENT.md` no longer claim that `next dev`
+"gets the opt-in" from a committed file; the opt-in is a file the operator
+creates, and nothing shipped sets it.
+
+`tests/env-hygiene.test.ts` is the part that keeps it fixed. It asserts the index
+holds only `.example` env files and that `apps/web/.env.development` is not among
+them, asks `git check-ignore --no-index` whether all six variants are ignored at
+the repo root and under both apps, and checks the templates ship
+`MEDISAATHI_ALLOW_DEMO_RESET` and `MEDISAATHI_ADMIN_TOKEN` blank with no
+secret-looking assignment anywhere in the tracked env surface.
+`tests/seed-gate.test.ts` still owns the runtime half — `forceAllowed` denies
+when neither variable is set — so the two together cover "cannot ship armed" and
+"cannot run armed by default".
+
+One defect in the test itself, caught before it landed: the first version
+re-implemented glob matching, and git's rule is not a glob — a bare `.env`
+pattern matches at any depth while an anchored pattern does not, so the test
+failed on `apps/web/.env` while git was ignoring it correctly. It asks git now.
+
+### Gates
+`bun run test` **534 tests / 28 files / 10 922 assertions, 0 fail** — up from
+526 / 27 / 10 908, the eight new cases being the env-hygiene law on a new file.
+`tsc --noEmit` clean. API `pytest` unchanged at **509 passed** on this branch's
+last API run; `tools/check_claims.py --tier all` re-derives every figure.
+
+## [Unreleased] - the scope check stopped trusting an absence
+
+`prescriptionInScope` read a NULL `patientId` as "in scope for everyone". The
+reasoning was real — on a fresh install the first `/api/verify` runs before any
+`Patient` row exists — but a predicate that treats "no owner" as "owned by the
+caller" is a fail-open default, and the queue read, the reviewer's work list, the
+history and the queue write all sat behind it. Today the database holds one
+patient, so nothing was disclosed. The next schema with two tenants would have
+turned it into a cross-tenant read on the day it shipped.
+
+So the predicate is inverted and "unclaimed" is now a modelled state rather than
+an absence. `Prescription.claimedAt` records when a row became a patient's, and a
+row is in scope only on an exact `patientId === scopeId` with a claim stamp; a
+NULL scope owns nothing. `prescriptionClaimable` is the one predicate that admits
+an unclaimed row, and `POST /api/plans` is the one route that calls it — it adopts
+the row and stamps both columns in the same transaction that writes the plan.
+
+The fresh-install deadlock the old predicate was avoiding is closed at the source
+instead: `/api/verify` resolves the served patient before its first write, and on
+an empty install creates the demo identity, so every verified row is born claimed.
+A first visit that lands in the confirm queue is therefore resolvable — under the
+old arrangement a strict predicate plus a provider-less install would have queued
+a field no route would show and no plan could bypass.
+
+`tests/ownership.test.ts` pins it from both sides: the predicate refuses an
+unclaimed row for every scope including another patient's; an unclaimed row is
+invisible to the queue read, work list and history and unresolvable through the
+queue write; the claim path adopts it and stamps `claimedAt`; a legacy row owned
+by this patient with no stamp is adopted rather than stranded; and a row owned by
+another patient is still answered exactly like an id that does not exist.
+
+### Gates
+`bun run test` **526 tests / 27 files / 10 908 assertions, 0 fail** — up from
+519 / 27 / 10 875, the seven new cases being the ownership law. `tsc --noEmit`
+clean; Prisma client regenerated for the new column. API `pytest` is unchanged at
+**509 passed** on this branch's last API run; `tools/check_claims.py --tier all`
+re-derives every figure and reports all registered doc sites OK.
+
+## [Unreleased] - the provenance record got honest
+
+The dataset manifest was believed rather than measured. Read line by line against the
+files it cites, `data/sources.json` was wrong five times and fabricated once:
+interactions were 9 660 not 9 673, contraindications 1 267 not 1 272, dose caps 305
+not 306, adherence rows 6 not 8 — and a `who_aware_classification.csv` with a
+"67 antibiotics" count that has never existed in this repository. The AWaRe data lives
+in `data/brands.csv`, in the `aware` column, on 2 836 rows across 583 molecules.
+
+`LICENSE` granted CC-BY 4.0 over everything in `data/`. That grant was broader than the
+rights held: DDInter is CC BY-NC-SA 4.0 and WHO AWaRe is CC BY-NC-SA 3.0 IGO, both
+NonCommercial, and CredibleMeds needs a production licence. A grant wider than the
+rights you hold is not a licence, it is a liability, so it was retracted rather than
+narrowed quietly. `NOTICE` records attribution per source and marks revenue-generating
+use **No** until those commercial licences exist.
+
+The safety plane matched declared conditions by exact string while
+`data/contraindications.csv` files one condition under two spellings. `sotalol`,
+`erythromycin` and `haloperidol` were reachable only through `long_qt_history`; a
+prescriber recording `qt_prolongation_history` got no warning at all. A clinical alias
+law now closes it in both engines — 84 QT rows under one condition, 10 G6PD rows, and a
+one-way implication from `alcohol_use_disorder` to `alcohol` where the severity differs.
+
+### Gates
+`bun run test` **519 tests / 27 files / 10 875 assertions, 0 fail** — up from 509 / 26 /
+10 845, the ten new cases being the alias law on the web tier. API `pytest` is **509
+passed**, up from 468: twelve alias cases and twenty-nine manifest cases, the latter
+reproducing every defect above so a green run cannot be vacuous. Dataset snapshot
+`cbcbc470c439ffd9` → `15eb2d1595a88f7d`. No decision-bearing byte moved in that snapshot
+— the counts on disk were always the counts above; only the record of them changed.
+
 ## [Unreleased] - the content guard stopped looking at a volume
 
 The `container` job's three image-contents assertions ran through a compose *service*,
