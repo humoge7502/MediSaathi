@@ -20,8 +20,21 @@ next-env.d.ts
 *.db
 *.db-wal
 *.db-shm
+
+# Environment files (SEC-004). Only the `.example` templates are tracked: they
+# are documentation, and every value in them is blank or a safe default. A real
+# env file is machine-local state — `apps/web/.env.development` used to be
+# tracked and armed the destructive demo reset on every clone, which is the
+# finding this rule closes. `git ls-files | grep '\.env'` must show only
+# `.example` paths; `apps/web/tests/env-hygiene.test.ts` fails the suite if that
+# stops being true.
 .env
 .env.local
+.env.*.local
+.env.development
+.env.production
+.env.test
+!**/.env.example
 
 # Editor / OS
 .DS_Store

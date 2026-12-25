@@ -72,7 +72,7 @@ Full treatment in `SECURITY_GAP_REGISTER.md`. Summarised here with effort and un
 | SEC-001 | No authentication of any kind (15 web routes, 15 API routes) | L | P0 | Every real-data deployment |
 | SEC-002 | No authorization, role or tenancy model in the schema | L | P0 | SaaS, API licensing, partnerships |
 | SEC-003 | ~~`prescriptionInScope` fails open on `patientId === null`~~ — **closed 2026-12-25** (fail-closed + `claimedAt`) | S | P0 | Latent cross-tenant read |
-| SEC-004 | `apps/web/.env.development` tracked, ships `MEDISAATHI_ALLOW_DEMO_RESET=1` | S | P1 | Clean security answer |
+| SEC-004 | ~~`apps/web/.env.development` tracked, ships `MEDISAATHI_ALLOW_DEMO_RESET=1`~~ — **closed 2026-12-25** (untracked, ignore rules tested) | S | P1 | Clean security answer |
 | SEC-005 | Rate limiter is per-process `Map`; limit is N× behind N workers | M | P1 | Multi-worker deployment |
 | SEC-006 | Metrics/verdict counters process-local | M | P2 | Usage metering |
 | SEC-007 | Caregiver join code has no issuance, expiry, rotation or revocation | M | P1 | Caregiver flows on real data |
@@ -222,7 +222,7 @@ That is a manageable P0, and the first two are the ones that can start immediate
 | Order | Work | Why | Effort |
 |---|---|---|---|
 | 1 | `SEC-003` fail-closed scope + test | **Done 2026-12-25** — removes a latent cross-tenant read before tenancy makes it live | S |
-| 2 | `SEC-004` untrack `.env.development` + `.gitignore` | Removes a shipped destructive-reset opt-in | S |
+| 2 | `SEC-004` untrack `.env.development` + `.gitignore` | **Done 2026-12-25** — removes a shipped destructive-reset opt-in | S |
 | 3 | `DATA-008`, `DATA-005`, `DATA-009`, `DATA-003` | The cheap integrity and attribution clears; no decisions attached | S |
 | 4 | `DATA-001` licence decision | Blocks the business model; needs a founder call, not engineering | — |
 | 5 | `CLN-003` / `DATA-013` rule provenance | Schema decision; cheapest now, migration later | M |

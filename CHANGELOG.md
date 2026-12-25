@@ -3,6 +3,47 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - the clone stopped arriving armed
+
+`apps/web/.env.development` was tracked. It set one variable —
+`MEDISAATHI_ALLOW_DEMO_RESET=1`, the opt-in that unlocks `POST /api/seed
+{force:true}`, which archives the active therapy plan and rewrites the 14-day
+adherence timeline. The gate around that route is sound and was tested: it denies
+unless the flag is exactly `1` or a length-checked admin token matches in
+constant time. But the flag shipped armed in a tracked file, so every clone
+materialised a developer with the destructive route already unlocked, and the
+only remaining guard was remembering not to press the button.
+
+The file is untracked now (`git rm --cached`; it stays on disk for the local
+demo, where it belongs). The root `.gitignore` replaces the two exact-match lines
+`.env` and `.env.local` with a rule covering every variant Next.js loads at any
+depth — `.env`, `.env.local`, `.env.*.local`, `.env.development`,
+`.env.production`, `.env.test` — and `!**/.env.example` keeps the templates
+tracked. The templates and `docs/DEPLOYMENT.md` no longer claim that `next dev`
+"gets the opt-in" from a committed file; the opt-in is a file the operator
+creates, and nothing shipped sets it.
+
+`tests/env-hygiene.test.ts` is the part that keeps it fixed. It asserts the index
+holds only `.example` env files and that `apps/web/.env.development` is not among
+them, asks `git check-ignore --no-index` whether all six variants are ignored at
+the repo root and under both apps, and checks the templates ship
+`MEDISAATHI_ALLOW_DEMO_RESET` and `MEDISAATHI_ADMIN_TOKEN` blank with no
+secret-looking assignment anywhere in the tracked env surface.
+`tests/seed-gate.test.ts` still owns the runtime half — `forceAllowed` denies
+when neither variable is set — so the two together cover "cannot ship armed" and
+"cannot run armed by default".
+
+One defect in the test itself, caught before it landed: the first version
+re-implemented glob matching, and git's rule is not a glob — a bare `.env`
+pattern matches at any depth while an anchored pattern does not, so the test
+failed on `apps/web/.env` while git was ignoring it correctly. It asks git now.
+
+### Gates
+`bun run test` **534 tests / 28 files / 10 922 assertions, 0 fail** — up from
+526 / 27 / 10 908, the eight new cases being the env-hygiene law on a new file.
+`tsc --noEmit` clean. API `pytest` unchanged at **509 passed** on this branch's
+last API run; `tools/check_claims.py --tier all` re-derives every figure.
+
 ## [Unreleased] - the scope check stopped trusting an absence
 
 `prescriptionInScope` read a NULL `patientId` as "in scope for everyone". The

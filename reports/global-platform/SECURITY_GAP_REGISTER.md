@@ -112,6 +112,21 @@ apps/web/.env.example
 MEDISAATHI_ALLOW_DEMO_RESET=1
 ```
 
+**Remediation landed (2026-12-25).** `git rm --cached apps/web/.env.development`
+untracked the file (it stays on disk for the local demo, now gitignored). The
+root `.gitignore` replaces the two exact-match lines with a rule that covers
+every variant Next.js loads (`.env`, `.env.local`, `.env.*.local`,
+`.env.development`, `.env.production`, `.env.test`) at any depth, with
+`!**/.env.example` keeping the templates tracked. The templates and
+`docs/DEPLOYMENT.md` no longer say `next dev` "gets the opt-in" from a
+committed file — the opt-in is now an untracked file the operator creates.
+`apps/web/tests/env-hygiene.test.ts` (8) asserts the index holds only
+`.example` env files, asks `git check-ignore --no-index` that every variant is
+ignored at all three roots, and checks the shipped templates ship
+`MEDISAATHI_ALLOW_DEMO_RESET` / `MEDISAATHI_ADMIN_TOKEN` blank with no
+secret-looking assignment anywhere. `tests/seed-gate.test.ts` continues to own
+the runtime half: `forceAllowed` denies when neither variable is set.
+
 **Evidence (M1).** The `forceAllowed()` gate in `apps/web/src/app/api/seed/route.ts` accepts this variable as a complete alternative to the admin token.
 
 **Correcting an overstatement made earlier in this audit:** the seed route is **not** open by default. `forceAllowed()` denies unless (a) `MEDISAATHI_ADMIN_TOKEN` is set and the request carries a length-checked, constant-time-compared `x-admin-token`, or (b) `MEDISAATHI_ALLOW_DEMO_RESET=1`. The route header documents that the previous rule — "`MEDISAATHI_ENV` unset or `development` ⇒ allowed" — failed twice over, and that `docker-compose.yml` passed `MEDISAATHI_ENV` only to the api container, which never reads it. That remediation is real and well reasoned.
@@ -127,7 +142,7 @@ MEDISAATHI_ALLOW_DEMO_RESET=1
 **Dependencies:** SEC-001 for full remediation; the untracking is independent.
 **Acceptance criteria:** `git ls-files | grep -c '\.env'` returns only the `.example` files. A test asserts the dev server starts with no destructive route armed. A test asserts `forceAllowed` returns `false` when neither variable is set.
 **Human approval required:** No.
-**Status:** `IMPLEMENTED_AND_TESTED` (gate verified) — untracking `DOCUMENTED_ONLY`
+**Status:** `IMPLEMENTED_AND_TESTED` — gate verified; file untracked and ignore rules pinned by test (2026-12-25)
 
 ---
 
@@ -346,7 +361,7 @@ Stated so that silence is not read as a pass.
 | Order | Finding | Effort | Unblocks |
 |---|---|---|---|
 | 1 | SEC-003 fail-closed scope | S | Nothing, but removes a latent cross-tenant read before it becomes one |
-| 2 | SEC-004 untrack `.env.development` | S | A clean security questionnaire answer |
+| 2 | SEC-004 untrack `.env.development` | **Done 2026-12-25** — a clean security questionnaire answer |
 | 3 | SEC-001 authentication | L | Every enterprise conversation |
 | 4 | SEC-002 tenancy + roles | L | SaaS, API licensing, partnerships |
 | 5 | SEC-009 audit attribution + chain | M | SOC 2, hospital review |
