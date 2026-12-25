@@ -1,8 +1,9 @@
 import { db } from "@/lib/db";
 import {
   ok, fail, audit, bumpMetric, parseStored, UnreadableRecordError, readJson, bodyError,
-  scopePatient, prescriptionInScope,
+  prescriptionInScope,
 } from "@/lib/api-helpers";
+import { currentPrincipal, scopeFor } from "@/lib/session";
 import { normalizeLine, runSafetyPlane, overallConfidence } from "@/lib/safety/engine";
 import { DEFAULT_THRESHOLD_SET_ID } from "@/lib/safety/gate";
 import { applyRegimenEscalation } from "@/lib/regimen-state";
@@ -37,7 +38,8 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   // `new URL(req.url)` rather than `req.nextUrl` so the handler is testable with
   // a plain Request (the integration suite drives it directly).
-  const scope = await scopePatient();
+  const principal = await currentPrincipal();
+  const scope = await scopeFor(principal);
   const scopeId = scope?.id ?? null;
   const id = new URL(req.url).searchParams.get("prescriptionId");
   if (id) {
@@ -123,21 +125,32 @@ export async function POST(req: Request) {
   // re-decided by a length rule. Note and actor are prose, so they may clamp.
   if (brandText && brandText.length > 200) return fail("brandText is too long (max 200 chars)");
 
+  const principal = await currentPrincipal();
   const prescription = await db.prescription.findUnique({ where: { id: prescriptionId } });
-  if (!prescription) return fail("Prescription not found", 404);
+  // TWO DIFFERENT ABSENCES, ONE ANSWER. "This prescription does not exist" and
+  // "it exists but belongs to another organisation" must be indistinguishable,
+  // which is SEC-002's anti-oracle requirement stated as a status AND a body: a
+  // caller who can tell the two apart has been told whether a cuid is real, and
+  // the 404 that follows confirms it either way. These used to differ
+  // ("Prescription not found" vs "No queue row for that field"), which leaked
+  // exactly that bit — a cross-tenant probe returned a sentence a bogus id never
+  // could. They now share one constant so the two branches cannot drift apart
+  // again.
+  const NOT_FOUND = "No queue row for that field";
+  if (!prescription) return fail(NOT_FOUND, 404);
 
   // Ownership (TD-1 progress; fail-closed since SEC-003): a queue row is a
   // fragment of someone's clinical record, so a foreign or unclaimed
   // (prescriptionId, fieldIndex) pair is answered with the SAME text a missing
   // row gets — a reviewer resolving the wrong patient's uncertain reading would
   // be worse than the bug this route started as.
-  const scope = await scopePatient();
-  if (!prescriptionInScope(prescription, scope?.id ?? null)) return fail("No queue row for that field", 404);
+  const scope = await scopeFor(principal);
+  if (!prescriptionInScope(prescription, scope?.id ?? null)) return fail(NOT_FOUND, 404);
 
   const row = await db.confirmQueueItem.findUnique({
     where: { prescriptionId_fieldIndex: { prescriptionId, fieldIndex } },
   });
-  if (!row) return fail("No queue row for that field", 404);
+  if (!row) return fail(NOT_FOUND, 404);
 
   // Replay law: a terminal row is never re-mutated (double-tap / retry / script).
   if (row.state !== "pending") {
@@ -226,7 +239,7 @@ export async function POST(req: Request) {
       data: { verdict: "confirm_queue" },
     });
     await Promise.all([
-      bumpMetric("queue_resolved"),
+      bumpMetric(principal.organizationId, "queue_resolved"),
       audit("queue.resolve", { prescriptionId, fieldIndex, accepted, verdict: "confirm_queue" }),
     ]);
     return ok({
@@ -256,6 +269,7 @@ export async function POST(req: Request) {
   // itself (fieldIndex 0), the human's acceptance stands — the fragility
   // queue must not immediately re-fire on the identical uncertainty.
   const { finalVerdict, confirmQueue, escalated } = await applyRegimenEscalation(
+    principal,
     report,
     { ...extraction, lines },
     contexts,
@@ -278,7 +292,7 @@ export async function POST(req: Request) {
   });
   await syncQueue(prescriptionId, confirmQueue);
   await Promise.all([
-    bumpMetric("queue_resolved"),
+    bumpMetric(principal.organizationId, "queue_resolved"),
     audit("queue.resolve", { prescriptionId, fieldIndex, accepted, verdict: finalVerdict, regimenEscalated: escalated }),
   ]);
 

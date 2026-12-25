@@ -13,6 +13,7 @@
  * plans simply leave no active entries.
  */
 import { db } from "@/lib/db";
+import { scopeFor, type Principal } from "@/lib/session";
 import { frequencyPerDay, normalizeLine, type SafetyReport } from "@/lib/safety/engine";
 import { screenRegimen, type RegimenEntry, type RegimenScreen } from "@/lib/safety/regimen";
 
@@ -22,8 +23,12 @@ function dayFloor(d: Date): number {
   return Math.floor(d.getTime() / DAY_MS);
 }
 
-export async function activeRegimenEntries(): Promise<RegimenEntry[]> {
-  const patient = await db.patient.findFirst();
+export async function activeRegimenEntries(principal: Principal): Promise<RegimenEntry[]> {
+  // The active plan this reads becomes the baseline a NEW prescription is
+  // screened against. An org-unaware read here does not merely leak a row: it
+  // composes another clinic's medicines into this clinic's safety verdict, so a
+  // contraindication can be raised (or missed) against a stranger's regimen.
+  const patient = await scopeFor(principal);
   if (!patient) return [];
 
   const plan = await db.therapyPlan.findFirst({
@@ -102,6 +107,7 @@ function headlineForVerdict(v: string): string {
  * route through the finding/queue state machine unchanged.
  */
 export async function applyRegimenEscalation(
+  principal: Principal,
   report: SafetyReport,
   extraction: { lines?: { raw: string; confidence: number }[]; engine?: string },
   contexts: string[],
@@ -110,7 +116,7 @@ export async function applyRegimenEscalation(
 ): Promise<RegimenEscalationResult> {
   let regimen: RegimenScreen | null = null;
   try {
-    const activeEntries = await activeRegimenEntries();
+    const activeEntries = await activeRegimenEntries(principal);
     if (activeEntries.length > 0) {
       // Field identity = the brand the engine RESOLVED from each line (exact
       // formulary text — the raw line would never exact-match), with the same

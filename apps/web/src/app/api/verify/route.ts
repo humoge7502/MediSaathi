@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
-import { ok, fail, bumpMetric, audit, readJson, bodyError, ensureScopePatient } from "@/lib/api-helpers";
+import { ok, fail, bumpMetric, audit, readJson, bodyError } from "@/lib/api-helpers";
+import { currentPrincipal, ensureScopePatient } from "@/lib/session";
 import { runSafetyPlane, overallConfidence } from "@/lib/safety/engine";
 import { DEFAULT_THRESHOLD_SET_ID } from "@/lib/safety/gate";
 import { applyRegimenEscalation } from "@/lib/regimen-state";
@@ -43,7 +44,8 @@ export async function POST(req: Request) {
   // route under the fail-closed predicate — and a plan cannot start until the
   // queue is resolved, so the install would deadlock on its own first visit.
   // The claim path in /api/plans remains for rows written before SEC-003.
-  const scope = await ensureScopePatient();
+  const principal = await currentPrincipal();
+  const scope = await ensureScopePatient(principal);
   let extraction;
   try {
     extraction = await extractPrescriptionLines(text);
@@ -67,8 +69,8 @@ export async function POST(req: Request) {
           claimedAt: new Date(),
         },
       }),
-      bumpMetric("verifications"),
-      bumpMetric("refusals"),
+      bumpMetric(principal.organizationId, "verifications"),
+      bumpMetric(principal.organizationId, "refusals"),
       audit("verify.refused", { engine: extraction.engine }),
     ]);
     return ok({
@@ -113,7 +115,7 @@ export async function POST(req: Request) {
   // apply it identically. Composed harms escalate the verdict; read
   // uncertainty that could hide harm queues; refills pass.
   const { regimen, finalVerdict, finalHeadline, confirmQueue, escalated: regimenEscalated } =
-    await applyRegimenEscalation(report, extraction, contexts, DEFAULT_THRESHOLD_SET_ID);
+    await applyRegimenEscalation(principal, report, extraction, contexts, DEFAULT_THRESHOLD_SET_ID);
 
   // 4. Persist with provenance
   const prescription = await db.prescription.create({
@@ -142,10 +144,10 @@ export async function POST(req: Request) {
   await syncQueue(prescription.id, confirmQueue);
 
   await Promise.all([
-    bumpMetric("verifications"),
-    ...(finalVerdict === "refused" ? [bumpMetric("refusals")] : []),
-    ...(report.findings.length > 0 ? [bumpMetric("findings_raised", report.findings.length)] : []),
-    ...(regimenEscalated ? [bumpMetric("regimen_escalations")] : []),
+    bumpMetric(principal.organizationId, "verifications"),
+    ...(finalVerdict === "refused" ? [bumpMetric(principal.organizationId, "refusals")] : []),
+    ...(report.findings.length > 0 ? [bumpMetric(principal.organizationId, "findings_raised", report.findings.length)] : []),
+    ...(regimenEscalated ? [bumpMetric(principal.organizationId, "regimen_escalations")] : []),
     audit("verify.run", { verdict: finalVerdict, engine: extraction.engine, findings: report.findings.length, engineMs: report.engineMs, regimenEscalated }),
   ]);
 

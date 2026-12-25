@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
-import { ok, fail, scopePatient, prescriptionInScope } from "@/lib/api-helpers";
+import { ok, fail, prescriptionInScope } from "@/lib/api-helpers";
+import { currentPrincipal, scopeFor } from "@/lib/session";
 import { queueHistory } from "@/lib/queue";
 
 export const runtime = "nodejs";
@@ -16,7 +17,7 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   const id = new URL(req.url).searchParams.get("prescriptionId");
   if (!id) return fail("prescriptionId is required");
-  const scope = await scopePatient();
+  const scope = await scopeFor(await currentPrincipal());
   const prescription = await db.prescription.findUnique({ where: { id }, select: { patientId: true, claimedAt: true } });
   if (!prescription || !prescriptionInScope(prescription, scope?.id ?? null)) return ok({ transitions: [], count: 0 });
   const transitions = await queueHistory(id);

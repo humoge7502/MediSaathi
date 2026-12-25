@@ -1,8 +1,9 @@
 import { db } from "@/lib/db";
 import {
   ok, fail, bumpMetric, audit, parseStored, UnreadableRecordError, readJson, bodyError,
-  scopePatient, prescriptionInScope, prescriptionClaimable,
+  prescriptionInScope, prescriptionClaimable,
 } from "@/lib/api-helpers";
+import { currentPrincipal, scopeFor } from "@/lib/session";
 import { scheduleFor, slotDates } from "@/lib/safety/adherence";
 import { PlanBlockedError, assertPlanAllowed, blockedReason } from "@/lib/queue";
 
@@ -36,7 +37,8 @@ export async function POST(req: Request) {
   // it; every other route requires an exact owned match. A row owned by another
   // patient is answered exactly like a prescription that does not exist, so the
   // route cannot be used to discover which ids are real rows — or whose.
-  const scope = await scopePatient();
+  const principal = await currentPrincipal();
+  const scope = await scopeFor(principal);
   const scopeId = scope?.id ?? null;
   if (!prescriptionInScope(prescription, scopeId) && !prescriptionClaimable(prescription, scopeId)) {
     return fail("Prescription not found", 404);
@@ -211,14 +213,18 @@ export async function POST(req: Request) {
     });
   }
 
-  await Promise.all([bumpMetric("plans_started"), audit("plan.started", { planId: plan.id, meds: report.confirmed.length, slots: slotCount })]);
+  await Promise.all([
+    bumpMetric(principal.organizationId, "plans_started"),
+    audit("plan.started", { planId: plan.id, meds: report.confirmed.length, slots: slotCount }, { organizationId: principal.organizationId, actorId: principal.userId }),
+  ]);
 
   return ok({ planId: plan.id, medications: report.confirmed.length, dosesScheduled: slotCount, label: plan.label });
 }
 
 /** GET /api/plans — active plan with today's doses. */
 export async function GET() {
-  const patient = await db.patient.findFirst();
+  const principal = await currentPrincipal();
+  const patient = await scopeFor(principal);
   if (!patient) return ok({ plan: null, doses: [], patient: null });
 
   const plan = await db.therapyPlan.findFirst({

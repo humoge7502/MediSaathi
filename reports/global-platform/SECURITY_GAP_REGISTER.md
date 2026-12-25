@@ -5,7 +5,7 @@
 **Base commit:** `6a56decda0a43b364cac050a4076baccbc6aed90`
 **Scope:** `apps/web` (Next.js 16 fullstack), `apps/api` (FastAPI), Prisma schema, environment handling, transport and storage
 **Method:** source reading (M2) plus command execution (M1); every finding traces to a file and line or a command output
-**Overall posture:** **NOT SAFE FOR REAL PATIENT DATA.** The web tier has no principal concept. This register records why, precisely, and what closes each gap.
+**Overall posture:** **NOT SAFE FOR REAL PATIENT DATA.** No route enforces authentication: an anonymous caller is still served as the owning principal, so the verdict this register opens with is unchanged. What has changed is that a principal now *exists* as a value in the code rather than as an absence — `SEC-001` and `SEC-002` carry dated status notes describing exactly what landed and what did not. Read every *Current state* paragraph below as the posture **at the audit date (2026-12-24)**, not as today's.
 
 ---
 
@@ -51,7 +51,7 @@ Each finding carries the brief's required fields. Severity uses the register's s
 ### SEC-001 — No authentication of any kind
 
 **Component:** all 15 web route handlers; `apps/web/src/lib/api-helpers.ts`
-**Current state:** There is no login, no session, no token, no API key, no principal. Every request is served identically to every other. `api-helpers.ts` states the position explicitly:
+**Current state (as audited 2026-12-24 — superseded, see "Remediation landed in part" below):** There was no login, no session, no token, no API key, no principal. Every request was served identically to every other. `api-helpers.ts` stated the position explicitly, and `scopePatient()` has since been deleted:
 
 ```typescript
 /** The identity this build serves. There is no authentication (TD-1), so the
@@ -87,12 +87,41 @@ route.ts                    seed/route.ts           verify/route.ts
 **Acceptance criteria:** An unauthenticated request to each of the 15 routes returns 401 with no body leak. A test enumerates the route directory and fails if any handler lacks `requireSession()`. Session fixation, replay after logout and expiry are all tested.
 **Human approval required:** Yes — the session and credential design should be reviewed by a security practitioner before any deployment carrying real data.
 
+**Remediation landed in part (2026-12-25).** The credential substrate exists and is tested; the
+enforcement gate that was the point of the finding does **not**, and this section is not closed.
+
+*What is in place.* `User` and `Session` models (`prisma/schema.prisma`); `src/lib/password.ts`
+(scrypt, N=2^15 r=8 p=1, parameters encoded in each row as `scrypt$N$r$p$salt$hash` so a future
+algorithm change can dispatch per row rather than invalidate every password); `src/lib/session.ts`
+(cookie name, `Principal`, `currentPrincipal()`, `requirePrincipal()`, `createSession()`,
+`revokeUserSessions()`, `revokeSessionByToken()`, `unauthorized()`). The cookie holds a 32-byte
+random token; the table stores only its SHA-256, so a database read cannot mint a working cookie.
+Absolute expiry (30 d) and idle expiry (8 h) are both enforced on every lookup, `revokedAt` is
+honoured, and a revoked session is never resurrected. `node:crypto` scrypt was chosen over Argon2id
+deliberately: this finding's own item 5 forbids a network dependency in front of the safety plane,
+and a native module that fails to compile in a container is precisely that outage.
+
+*What is NOT in place, and must be before this finding is closed.* No route returns 401. No login
+route issues a cookie. `currentPrincipal()` resolves an anonymous request to the default
+organisation, which is today's single-tenant posture made explicit rather than removed. The
+enforcement point (`requirePrincipal()`) is written and tested but called by nothing.
+
+*Why the gate was not simply switched on.* Two verified constraints make a first-statement 401 a
+regression rather than a fix: `tests/limits.test.ts` pins the 413/400/404 contract of the write
+path, which a leading 401 collapses into one status; and Playwright's readiness probe is
+`GET /api/evidence` (`playwright.config.ts`), so a 401 there aborts the whole e2e suite before a
+browser starts. Closing this finding means shipping a login route and moving the probe, not adding
+a guard.
+
+**Status:** `IMPLEMENTED_NOT_INDEPENDENTLY_VALIDATED` — credential substrate landed and tested;
+enforcement gate not landed, `HUMAN_APPROVAL_REQUIRED` before it is.
+
 ---
 
 ### SEC-002 — No authorization and no tenancy
 
 **Component:** Prisma schema; `apps/web/src/lib/api-helpers.ts`
-**Current state:** `apps/web/prisma/schema.prisma` (8 123 B) defines `Patient`, `Prescription`, `ConfirmQueueItem`, `QueueTransition`, `TherapyPlan`, `Medication`, `Dose`, `EscalationEvent`, `CaregiverLink`, `ReminderSetting`, `AuditLog`, `Metric`. A repository-wide search for `organization|tenant|orgId|userId|ownerId|workspaceId|membership` returned **zero** matches in the schema.
+**Current state (as audited 2026-12-24 — superseded, see "Remediation landed" below):** `apps/web/prisma/schema.prisma` (8 123 B at audit time) defined `Patient`, `Prescription`, `ConfirmQueueItem`, `QueueTransition`, `TherapyPlan`, `Medication`, `Dose`, `EscalationEvent`, `CaregiverLink`, `ReminderSetting`, `AuditLog`, `Metric`. A repository-wide search for `organization|tenant|orgId|userId|ownerId|workspaceId|membership` returned **zero** matches in the schema at audit time.
 
 There is no role, no permission, no organisational boundary. The tenancy scope is whichever `Patient` row is first returned by an unordered query.
 
@@ -111,6 +140,52 @@ There is no role, no permission, no organisational boundary. The tenancy scope i
 **Dependencies:** SEC-001; PostgreSQL (SQLite has no RLS).
 **Acceptance criteria:** A cross-tenant read returns 404 indistinguishable from a missing row (no existence oracle). A test suite creates two organisations and asserts that no route yields org B's data to org A's session. RLS is verified by connecting as the application role and attempting a cross-org query directly.
 **Human approval required:** Yes — the tenancy model is an architecture decision with commercial consequences.
+
+**Remediation landed (2026-12-25).** Tenancy exists at the application layer, and the isolation it
+provides is proven by a two-organisation suite. Row-level security does not, and cannot, on this
+engine.
+
+*What is in place.* `Organization` model. `Patient.organizationId` — required, indexed,
+foreign-keyed, defaulting to the sentinel `org_demo`. `Metric` moved from `@unique(key)` to
+`@@unique([organizationId, key])`, so two clinics both incrementing `plans_started` write two rows
+rather than fighting over one. `AuditLog.organizationId` and `AuditLog.actorId`, both **nullable**
+on purpose: rows written before there was a principal have no owner, and inventing one would be a
+false statement in the record this register calls integrity-critical.
+`scopePatient()` (`db.patient.findFirst()`) is deleted. `scopeFor(principal)` takes a **required**
+principal — the arity break is the safety property, because an optional organisation argument would
+let every existing call site keep compiling while silently serving tenant 1. All six former call
+sites and all nine remaining unscoped `db.patient.findFirst()` reads were migrated.
+
+*Two of those nine were clinical-correctness defects, not merely authorisation gaps.*
+`src/lib/regimen-state.ts` read the active plan with no tenant filter, and its result becomes the
+baseline a NEW prescription is screened against — so one clinic's medicines could raise or suppress
+a contraindication in another clinic's verdict. `POST /api/copilot` grounded its answers in whichever
+active plan came back first, so on a shared instance it answered questions about a stranger's
+regimen.
+
+*Anti-oracle defect found by the new suite and fixed.* `POST /api/queue` answered a non-existent
+prescription with "Prescription not found" and a foreign one with "No queue row for that field". Both
+were 404, but the bodies differed, which told a caller whether a cuid was real — the exact existence
+oracle this finding's acceptance criteria forbid. The branches now share one constant.
+
+*Migration is rehearsed, not assumed.* A populated pre-change database was migrated: every row
+survived with `organizationId` backfilled, zero orphans, and foreign-key enforcement verified by a
+rejected dangling insert (SQLite code 787). `Patient.organizationId` is a real constraint, not
+decoration. `scripts/db-push.mjs` mints the default organisation after a successful push, writing
+the timestamp as INTEGER epoch milliseconds because that — not the TEXT form the column DDL defaults
+to — is what Prisma reads and writes for a SQLite `DateTime` (measured).
+
+*What is NOT done, and is not being claimed.* **PostgreSQL row-level security, item 4 of this
+finding's remediation, is not implemented.** SQLite has no row-level security, no roles and no
+`SET LOCAL`, so the acceptance criterion "connect as the application role and attempt a cross-org
+query directly" cannot be executed on this datastore at all. There is consequently **no defence in
+depth**: a future query that bypasses `scopeFor` is stopped by review and by the type system, not by
+the database. Item 5's documented backfill is a rehearsal and a script, not a stored migration — this
+repository has no `prisma/migrations/` directory and `db push` is its only apply path.
+
+**Status:** `IMPLEMENTED_AND_TESTED` — application-layer isolation, proven by `tests/tenancy.test.ts`
+(16 tests: two organisations, every id-taking route refusing cross-tenant reads with a body
+indistinguishable from a missing row). RLS remains `EXTERNAL_DEPENDENCY`: PostgreSQL.
 
 ---
 

@@ -14,39 +14,41 @@ export function fail(message: string, status = 400, extra?: Record<string, unkno
   return NextResponse.json({ ok: false, error: message, ...extra }, { status });
 }
 
-export async function bumpMetric(key: string, by = 1) {
+export async function bumpMetric(organizationId: string, key: string, by = 1) {
   try {
+    // Composite key (SEC-006): two clinics both have a counter called
+    // `plans_started`. The old upsert on `key` alone made the second clinic's
+    // first plan increment the first clinic's number.
     await db.metric.upsert({
-      where: { key },
+      where: { organizationId_key: { organizationId, key } },
       update: { value: { increment: by } },
-      create: { key, value: by },
+      create: { organizationId, key, value: by },
     });
   } catch {
     // metrics must never break the request path
   }
 }
 
-export async function audit(action: string, meta: Record<string, unknown> = {}) {
+export async function audit(
+  action: string,
+  meta: Record<string, unknown> = {},
+  attribution: { organizationId?: string; actorId?: string | null } = {},
+) {
   try {
-    await db.auditLog.create({ data: { action, metaJson: JSON.stringify(meta) } });
+    await db.auditLog.create({
+      data: {
+        action,
+        metaJson: JSON.stringify(meta),
+        // SEC-009 groundwork. Both are nullable in the schema because rows
+        // written before there was a principal have no owner, and inventing one
+        // would be a false statement in an integrity-critical log.
+        organizationId: attribution.organizationId ?? null,
+        actorId: attribution.actorId ?? null,
+      },
+    });
   } catch {
     // audit failures must not break the request path
   }
-}
-
-export async function readMetric(key: string): Promise<number> {
-  const m = await db.metric.findUnique({ where: { key } });
-  return m?.value ?? 0;
-}
-
-/** The identity this build serves. There is no authentication (TD-1), so the
- *  single demo patient — the first Patient row, which every read route already
- *  resolves the same way — is the tenant. A route that takes a row id from the
- *  request has to compare it against this before it reads or writes: without
- *  that, a cuid belonging to someone else's rows is a valid instruction to
- *  them, and the 200 that follows confirms the id was real. */
-export async function scopePatient() {
-  return await db.patient.findFirst();
 }
 
 /** The ownership shape both predicates read. Structural so a caller can pass a
@@ -89,19 +91,11 @@ export function prescriptionClaimable(
   return prescription.patientId === scopeId;
 }
 
-/** The patient identity a write should attach to. There is no authentication
- *  (TD-1), so the served patient is the first Patient row; on a fresh install
- *  there is none yet, and creating the demo identity here — not at the first
- *  plan or the first page load — ensures a verified prescription is never born
- *  unclaimed (SEC-003). Every verify therefore has an owner to stamp, and the
- *  confirm queue on a fresh install is resolvable. */
-export async function ensureScopePatient() {
-  const existing = await scopePatient();
-  if (existing) return existing;
-  return await db.patient.create({
-    data: { name: "Asha (demo patient)", ageYears: 67, sex: "female", contexts: "heart_failure" },
-  });
-}
+/** The tenant resolver and the principal live in `@/lib/session` (SEC-001,
+ *  SEC-002). They were removed from this module on purpose rather than
+ *  re-exported: a re-export would let a future caller import the identity
+ *  resolver from the same file as the response helpers and never notice that it
+ *  needs a principal. One import path, one arity, no aliasing. */
 
 /** A stored JSON column is a system boundary: rows outlive the build that wrote
  *  them, and a truncated or superseded payload is data the current code cannot

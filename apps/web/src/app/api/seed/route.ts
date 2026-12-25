@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { ok, fail, audit, readJson, bodyError, BodyTooLargeError } from "@/lib/api-helpers";
+import { currentPrincipal, ensureScopePatient } from "@/lib/session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -61,12 +62,11 @@ export async function POST(req: Request) {
     );
   }
 
-  let patient = await db.patient.findFirst();
-  if (!patient) {
-    patient = await db.patient.create({
-      data: { name: "Asha (demo patient)", ageYears: 67, sex: "female", contexts: "heart_failure" },
-    });
-  }
+  // Same resolver as every other write path (SEC-002): the seeded plan is
+  // stamped with this organisation, and a cold clone gets its org minted here
+  // rather than at the first verify.
+  const principal = await currentPrincipal();
+  let patient = await ensureScopePatient(principal);
 
   const active = await db.therapyPlan.findFirst({ where: { patientId: patient.id, status: "active" } });
   if (active && !force) {

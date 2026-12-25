@@ -69,8 +69,8 @@ Full treatment in `SECURITY_GAP_REGISTER.md`. Summarised here with effort and un
 
 | ID | Item | Effort | Priority | Blocks |
 |---|---|---|---|---|
-| SEC-001 | No authentication of any kind (15 web routes, 15 API routes) | L | P0 | Every real-data deployment |
-| SEC-002 | No authorization, role or tenancy model in the schema | L | P0 | SaaS, API licensing, partnerships |
+| SEC-001 | ~~No authentication of any kind (15 web routes, 15 API routes)~~ — **credential substrate landed 2026-12-25** (`User`/`Session`, scrypt, SHA-256-hashed tokens, `requirePrincipal`); **the 401 enforcement gate is NOT landed** — `HUMAN_APPROVAL_REQUIRED` | L | P0 | Every real-data deployment |
+| SEC-002 | ~~No authorization, role or tenancy model in the schema~~ — **application-layer tenancy landed 2026-12-25** (`Organization`, `scopeFor(principal)`, per-org metrics); proven by `tests/tenancy.test.ts`; **RLS remains `EXTERNAL_DEPENDENCY`** — SQLite has none | L | P0 | SaaS, API licensing, partnerships |
 | SEC-003 | ~~`prescriptionInScope` fails open on `patientId === null`~~ — **closed 2026-12-25** (fail-closed + `claimedAt`) | S | P0 | Latent cross-tenant read |
 | SEC-004 | ~~`apps/web/.env.development` tracked, ships `MEDISAATHI_ALLOW_DEMO_RESET=1`~~ — **closed 2026-12-25** (untracked, ignore rules tested) | S | P1 | Clean security answer |
 | SEC-005 | Rate limiter is per-process `Map`; limit is N× behind N workers | M | P1 | Multi-worker deployment |
@@ -226,7 +226,7 @@ That is a manageable P0, and the first two are the ones that can start immediate
 | 3 | `DATA-008`, `DATA-005`, `DATA-009`, `DATA-003` | The cheap integrity and attribution clears; no decisions attached | S |
 | 4 | `DATA-001` licence decision | Blocks the business model; needs a founder call, not engineering | — |
 | 5 | `CLN-003` / `DATA-013` rule provenance | Schema decision; cheapest now, migration later | M |
-| 6 | `SEC-001` + `SEC-002` + `ARCH-001` + `ARCH-002` | One migration, one review; unblocks everything commercial | L |
+| 6 | `SEC-001` + `SEC-002` + `ARCH-001` + `ARCH-002` | **Partially landed 2026-12-25** — tenant substrate and credential layer shipped and tested; the 401 gate, the login route and PostgreSQL RLS remain, and the tenancy model still needs the founder's commercial call | L |
 | 7 | `CLN-004` reviewer attribution | Completes the architecture law's third clause | M |
 | 8 | `CLN-005`, `CLN-001`/`DATA-006`/`DATA-007` | Consent enforcement; resolve the orphaned tables | M |
 | 9 | `TD-12` regimen parity corpus | Closes a silent-divergence risk | M |

@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { ok } from "@/lib/api-helpers";
+import { currentPrincipal, scopeFor } from "@/lib/session";
 import { computeAnalytics } from "@/lib/safety/adherence";
 
 export const runtime = "nodejs";
@@ -7,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 /** GET /api/analytics — adherence analytics over the active plan (14-day window). */
 export async function GET() {
-  const patient = await db.patient.findFirst();
+  const patient = await scopeFor(await currentPrincipal());
   if (!patient) return ok({ analytics: null, hasPlan: false });
 
   const plan = await db.therapyPlan.findFirst({

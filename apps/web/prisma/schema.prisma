@@ -11,8 +11,44 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// Tenancy root (SEC-002). One row per clinic / deployment. A cold clone gets
+// exactly one, minted by `ensureScopePatient(principal)` on the first verify, so
+// nobody has to hand-build an organisation to run the demo.
+//
+// WHY THE ORG LIVES ON PATIENT AND NOWHERE ELSE. The register's item 2 asks for
+// `organizationId` on every clinical entity. Deliberately not done, for three
+// reasons that are each verifiable in this file:
+//   1. `Prescription.patientId` is NULLABLE on purpose (SEC-003 — the modelled
+//      unclaimed state). A required org there would be a second, weaker truth
+//      beside the patient's, and a nullable one would defeat the fail-closed
+//      predicate the same way the old scope check did.
+//   2. `TherapyPlan`, `EscalationEvent`, `CaregiverLink` and `ReminderSetting`
+//      already hold a REQUIRED patient FK. Denormalising the org beside it
+//      creates two sources of truth that can disagree, and nothing here can
+//      reconcile them.
+//   3. `Dose` has neither patientId nor planId — it reaches the patient in two
+//      hops through Medication. A third denormalised copy would make a
+//      three-hop disagreement possible.
+// So tenancy is ONE predicate: the patient row names an org, and every child
+// hangs off that patient. `scopeFor(principal)` is the only resolver.
+model Organization {
+  id        String    @id @default(cuid())
+  name      String    @default("Demo clinic")
+  createdAt DateTime  @default(now())
+  patients  Patient[]
+  metrics   Metric[]
+  users     User[]
+}
+
 model Patient {
-  id        String            @id @default(cuid())
+  id             String       @id @default(cuid())
+  // Required, indexed, foreign-keyed. The sentinel default exists only so
+  // `prisma db push` can add a non-null column to an already-populated database
+  // without a reset; `ensureScopePatient` always writes a real org id, and
+  // `scripts/db-push.mjs` creates the `org_demo` row so the FK holds for rows
+  // that predate this column.
+  organizationId String       @default("org_demo")
+  organization   Organization @relation(fields: [organizationId], references: [id])
   name      String
   ageYears  Int?
   sex       String?
@@ -24,6 +60,8 @@ model Patient {
   links     CaregiverLink[]
   prescriptions Prescription[]
   reminders ReminderSetting?
+
+  @@index([organizationId])
 }
 
 // A verified prescription record — provenance is never discarded.
@@ -192,15 +230,79 @@ model ReminderSetting {
   updatedAt     DateTime @updatedAt
 }
 
+// Attribution for an integrity-critical log (SEC-009 groundwork). Both columns
+// are NULLABLE and must stay that way: rows written before there was a
+// principal have no owner, and inventing one would be a false statement in the
+// record the register calls integrity-critical. A null here means "written
+// before attribution existed", which is true and useful; a guessed id would be
+// neither.
 model AuditLog {
-  id        String   @id @default(cuid())
-  action    String
-  metaJson  String   @default("{}")
-  createdAt DateTime @default(now())
+  id             String   @id @default(cuid())
+  organizationId String?
+  actorId        String? // no User table yet — null until a principal can be named
+  action         String
+  metaJson       String   @default("{}")
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, createdAt])
 }
 
+// Counters are per-organisation (SEC-006 groundwork). `key` is no longer unique
+// on its own: two clinics both have a counter called `plans_started`, and a
+// global unique key made the second clinic's first plan increment the first
+// clinic's number. The composite is what makes the upsert target unambiguous.
 model Metric {
-  id    String @id @default(cuid())
-  key   String @unique
-  value Int    @default(0)
+  id             String  @id @default(cuid())
+  organizationId String  @default("org_demo")
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  key            String
+  value          Int     @default(0)
+
+  @@unique([organizationId, key])
+}
+
+// A person who can sign in (SEC-001). `email` is unique GLOBALLY rather than per
+// organisation: a session cookie resolves to exactly one user, and an email that
+// could belong to two orgs would make "which clinic am I signing into" a question
+// the credential cannot answer. An invite flow that needs the same person in two
+// clinics gets two users, which is the honest model for a multi-tenant product.
+//
+// `role` is a String, not a Prisma enum: Prisma has no enum support on SQLite,
+// and a half-supported type is worse than a documented union. The authority is
+// ROLES in src/lib/session.ts, and `isRole()` there is the only reader allowed to
+// trust a stored value.
+model User {
+  id             String    @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  email          String    @unique
+  // scrypt, encoded as `scrypt$N$r$p$saltB64$hashB64` — see src/lib/password.ts.
+  // Never a plaintext column, never a reversible encoding.
+  passwordHash   String
+  role           String    @default("clinician")
+  createdAt      DateTime  @default(now())
+  sessions       Session[]
+
+  @@index([organizationId])
+}
+
+// A server-side session (SEC-001). The cookie carries the RAW token; this table
+// stores only its SHA-256, so a database read cannot mint a working cookie.
+// Both expiries are enforced on every lookup: `expiresAt` is the absolute cap,
+// `lastSeenAt` drives the idle cap. `revokedAt` is set on logout and on password
+// change, and a revoked row is never resurrected — it is deleted by a sweep, not
+// reused.
+model Session {
+  id         String   @id @default(cuid())
+  // SHA-256 hex of the cookie value. Unique so two sessions cannot collide.
+  tokenHash  String   @unique
+  userId     String
+  user       User     @relation(fields: [userId], references: [id])
+  expiresAt  DateTime
+  lastSeenAt DateTime @default(now())
+  revokedAt  DateTime?
+  createdAt  DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
 }

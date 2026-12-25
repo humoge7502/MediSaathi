@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { ok } from "@/lib/api-helpers";
+import { currentPrincipal } from "@/lib/session";
 import { SNAPSHOT } from "@/lib/safety/dataset";
 import { INTERACTIONS, CONTRAINDICATIONS, BRANDS } from "@/lib/safety/dataset";
 import { runSafetyPlane } from "@/lib/safety/engine";
@@ -7,18 +8,43 @@ import { runSafetyPlane } from "@/lib/safety/engine";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** GET /api/metrics — public telemetry for the hero counter and judge walkthrough. */
+/** GET /api/metrics — telemetry for the hero counter and judge walkthrough.
+ *
+ *  SCOPED (SEC-002). Every number here was a deployment-wide aggregate: the
+ *  counter keys came from an unfiltered `metric.findMany`, and the five counts
+ *  below had no `where` clause at all. On a two-clinic instance the hero
+ *  counter on clinic A's landing page reported clinic B's verifications, plan
+ *  starts and escalation events — an aggregate leak is still a leak, and the
+ *  number of another organisation's escalation events is health information
+ *  about its patients.
+ *
+ *  Both halves now name the caller's organisation: the counters by their
+ *  composite key, the counts by the organisation on the owning patient. The
+ *  relation filter is deliberately `patient: { organizationId }` rather than a
+ *  `patientId` list, so a prescription with a NULL `patientId` (the SEC-003
+ *  unclaimed state) is excluded instead of matching. Counting unclaimed rows as
+ *  somebody's would be the same wildcard the scope predicate stopped using.
+ */
 export async function GET() {
-  const metrics = await db.metric.findMany();
+  const principal = await currentPrincipal();
+
+  const metrics = await db.metric.findMany({
+    where: { organizationId: principal.organizationId },
+  });
   const map: Record<string, number> = {};
   for (const m of metrics) map[m.key] = m.value;
 
+  const org = principal.organizationId;
   const [prescriptions, plans, events, queuePending, queueResolved] = await Promise.all([
-    db.prescription.count(),
-    db.therapyPlan.count(),
-    db.escalationEvent.count(),
-    db.confirmQueueItem.count({ where: { state: "pending" } }),
-    db.confirmQueueItem.count({ where: { state: { in: ["confirmed", "rejected"] } } }),
+    db.prescription.count({ where: { patient: { organizationId: org } } }),
+    db.therapyPlan.count({ where: { patient: { organizationId: org } } }),
+    db.escalationEvent.count({ where: { patient: { organizationId: org } } }),
+    db.confirmQueueItem.count({
+      where: { state: "pending", prescription: { patient: { organizationId: org } } },
+    }),
+    db.confirmQueueItem.count({
+      where: { state: { in: ["confirmed", "rejected"] }, prescription: { patient: { organizationId: org } } },
+    }),
   ]);
 
   return ok({

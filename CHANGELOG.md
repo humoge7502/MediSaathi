@@ -3,6 +3,55 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - the tenant stopped being "whichever row came first"
+
+`scopePatient()` was `db.patient.findFirst()`. Every route in the app asked it
+who the user was, and it answered with whatever patient row happened to come
+back first, unordered. One clinic on an instance served the other clinic's
+patients and there was no configuration that prevented it. The scope predicate
+landed earlier stopped a caller writing rows that were not the served patient's,
+but it could not establish *who the caller was*, because there was nobody to ask.
+
+`scopeFor(principal)` replaces it, and the parameter is **required**. That is the
+safety property, not a style choice: an optional organisation argument would let
+all six former call sites keep compiling while silently serving tenant 1 — a
+cross-tenant read with no build error. All six, plus nine further unscoped
+`db.patient.findFirst()` reads, are migrated. `Patient.organizationId` is
+required, indexed and foreign-keyed; `Organization` roots it; `Metric` moves from
+`@unique(key)` to `@@unique([organizationId, key])`, because two clinics both
+counting `plans_started` were previously fighting over one row.
+
+Two of those nine were clinical-correctness defects rather than authorisation
+gaps. `regimen-state.ts` read the active plan with no tenant filter, and its
+result is the baseline a *new* prescription is screened against — so one clinic's
+medicines could raise or suppress a contraindication in another clinic's verdict.
+`POST /api/copilot` grounded answers in whichever active plan came back first,
+so on a shared instance it answered questions about a stranger's regimen.
+
+The credential substrate is in place and unused: `User`, `Session`,
+`src/lib/password.ts` (scrypt from `node:crypto`, parameters encoded per row as
+`scrypt$N$r$p$salt$hash`, chosen over Argon2id because this finding's own
+constraint forbids a network or native-build dependency in front of the safety
+plane), and `src/lib/session.ts` with `currentPrincipal`, `requirePrincipal`,
+`createSession` and the revoke pair. Tokens are 32 random bytes; the table stores
+only SHA-256, so a database read cannot mint a working cookie. **No route returns
+401 yet** — see TECH_DEBT. Gating a first statement would collapse the
+413/400/404 contract `tests/limits.test.ts` pins and would break Playwright's
+readiness probe on `/api/evidence`, so it waits for a login route.
+
+A defect the new suite found and fixed: `POST /api/queue` answered a missing
+prescription with "Prescription not found" and a foreign one with "No queue row
+for that field". Both 404, different bodies — a caller could learn whether a cuid
+was real. That is the existence oracle SEC-002 forbids; both branches share one
+constant now.
+
+### Gates
+`bun run test` **550 tests / 29 files / 10 964 assertions, 0 fail** — up from
+534 / 28 / 10 922, the sixteen new cases being the tenancy law on a new file.
+`tsc --noEmit` clean. `tools/check_claims.py --tier all` re-derives every figure
+and reports 18/18. API `pytest` unchanged at **509 passed** on this branch's last
+API run.
+
 ## [Unreleased] - the clone stopped arriving armed
 
 `apps/web/.env.development` was tracked. It set one variable —
