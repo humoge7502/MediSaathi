@@ -53,12 +53,26 @@ TRACKED_DATA_FILES = (
 CHUNK = 1 << 20
 
 
-def sha256_file(path: str) -> str:
-    h = hashlib.sha256()
+def _hash_and_size(path: str) -> tuple[str, int]:
+    """sha256 and byte count of a tracked file's canonical LF form.
+
+    Every tracked file is text (csv/json/jsonl), and git stores it LF.
+    Hashing raw working-tree bytes made the recorded manifest depend on
+    the refresher's platform: generated on Windows (core.autocrlf=true,
+    no .gitattributes), every recorded hash was of CRLF bytes, so POSIX
+    CI — checking out the LF blobs — disagreed with the record on all
+    12 tracked text files while the committed content never changed
+    (verified: recorded hashes match CRLF disk bytes exactly; blob
+    hashes match CI's "now" values exactly). Normalizing CRLF -> LF
+    before hashing makes the record identical on every platform.
+    """
     with open(path, "rb") as f:
-        while chunk := f.read(CHUNK):
-            h.update(chunk)
-    return h.hexdigest()
+        data = f.read().replace(b"\r\n", b"\n")
+    return hashlib.sha256(data).hexdigest(), len(data)
+
+
+def sha256_file(path: str) -> str:
+    return _hash_and_size(path)[0]
 
 
 def dataset_files() -> list[str]:
@@ -145,11 +159,11 @@ def current_files() -> dict[str, dict]:
     harness had not read. Seven tracked files were stale at once, and nothing
     failed, because `verify_manifest()` was only ever reachable behind a CLI flag.
     """
-    return {
-        rel: {"sha256": sha256_file(os.path.join(ROOT, rel)),
-              "bytes": os.path.getsize(os.path.join(ROOT, rel))}
-        for rel in dataset_files()
-    }
+    out: dict[str, dict] = {}
+    for rel in dataset_files():
+        sha, size = _hash_and_size(os.path.join(ROOT, rel))
+        out[rel] = {"sha256": sha, "bytes": size}
+    return out
 
 
 def combined_snapshot_id(files: dict[str, dict]) -> str:
