@@ -1,0 +1,6 @@
+# Dataset tables are hashed byte-for-byte (ml/manifest.py hashes the
+# LF-normalized form, matching the stored blobs). Pin LF on checkout
+# under data/ so working-tree bytes cannot diverge by platform again:
+# a CRLF checkout there is what recorded CRLF hashes that POSIX CI
+# could never reproduce.
+data/** text eol=lf
