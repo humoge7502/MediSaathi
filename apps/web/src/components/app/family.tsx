@@ -131,7 +131,10 @@ export function FamilyPanel({ refreshKey }: { refreshKey: number }) {
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_1.3fr]">
-      <div className="space-y-4">
+      {/* min-w-0: without it the grid track sized itself to the name input's
+          intrinsic min-content (272px on Linux fonts) + card padding = 314px,
+          overflowing the 288px column at 320px viewport. */}
+      <div className="min-w-0 space-y-4">
         <div className="vy-hairline-card p-5">
           <p className="vy-eyebrow">{isCaregiver ? "Caregiver view" : "Family circle"}</p>
           {isCaregiver ? (
@@ -165,7 +168,7 @@ export function FamilyPanel({ refreshKey }: { refreshKey: number }) {
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Caregiver name"
                   aria-label="Caregiver name"
-                  className="flex-1 rounded-lg border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[color:var(--ring)]"
+                  className="min-w-0 flex-1 rounded-lg border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[color:var(--ring)]"
                 />
                 <select
                   value={relation}
@@ -210,7 +213,7 @@ export function FamilyPanel({ refreshKey }: { refreshKey: number }) {
               placeholder="6-character invite"
               aria-label="Family join code"
               maxLength={8}
-              className="vy-numeral flex-1 rounded-lg border bg-background px-3 py-2 text-sm uppercase tracking-[0.2em] outline-none focus:ring-2 focus:ring-[color:var(--ring)]"
+              className="vy-numeral min-w-0 flex-1 rounded-lg border bg-background px-3 py-2 text-sm uppercase tracking-[0.2em] outline-none focus:ring-2 focus:ring-[color:var(--ring)]"
             />
             <button
               type="submit"
@@ -234,7 +237,7 @@ export function FamilyPanel({ refreshKey }: { refreshKey: number }) {
         )}
       </div>
 
-      <div className="space-y-4">
+      <div className="min-w-0 space-y-4">
         <div className="space-y-2">
           <p className="vy-eyebrow">Open escalations ({open.length})</p>
           {open.length === 0 && <p className="vy-hairline-card p-5 text-sm text-muted-foreground">Nothing needs attention. That&apos;s the goal.</p>}
@@ -259,8 +262,8 @@ function EventRow({ e, onAck }: { e: FamilyPayload["events"][number]; onAck: (()
   const sevCls = e.severity === "severe" ? "vy-banner-severe" : e.severity === "moderate" ? "vy-banner-moderate" : "";
   return (
     <div className={`vy-hairline-card flex items-start justify-between gap-3 p-4 ${sevCls}`}>
-      <div>
-        <p className="text-sm">{e.message}</p>
+      <div className="min-w-0">
+        <p className="break-words text-sm">{e.message}</p>
         <p className="vy-numeral mt-1 text-xs text-muted-foreground">
           {e.kind.replace(/_/g, " ")} · {new Date(e.createdAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
         </p>
