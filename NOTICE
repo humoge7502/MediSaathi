@@ -1,0 +1,4 @@
+DATA LICENSE: files under data/ are licensed CC-BY 4.0. Citation required -
+see data/sources.json for the source manifest. The seed CSVs are
+synthetic-curated for demo scope and must be replaced with versioned
+snapshots before any production use.
