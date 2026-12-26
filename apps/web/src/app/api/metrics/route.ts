@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { ok } from "@/lib/api-helpers";
-import { currentPrincipal } from "@/lib/session";
+import { guard, isRefusal } from "@/lib/auth-gate";
 import { SNAPSHOT } from "@/lib/safety/dataset";
 import { INTERACTIONS, CONTRAINDICATIONS, BRANDS } from "@/lib/safety/dataset";
 import { runSafetyPlane } from "@/lib/safety/engine";
@@ -26,7 +26,9 @@ export const dynamic = "force-dynamic";
  *  somebody's would be the same wildcard the scope predicate stopped using.
  */
 export async function GET() {
-  const principal = await currentPrincipal();
+  // SEC-001: per-organisation counters. Authenticate before reading them.
+  const principal = await guard();
+  if (isRefusal(principal)) return principal;
 
   const metrics = await db.metric.findMany({
     where: { organizationId: principal.organizationId },

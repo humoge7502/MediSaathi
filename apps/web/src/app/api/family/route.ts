@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { ok, fail, audit, readJson, bodyError } from "@/lib/api-helpers";
 import { CODE_RE, codeHint, familyCode } from "@/lib/join-code";
 import { currentPrincipal, scopeFor } from "@/lib/session";
+import { guard, isRefusal } from "@/lib/auth-gate";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,7 +19,27 @@ export async function GET(req: Request) {
   // `new URL(req.url)` rather than `req.nextUrl`, so the handler is testable
   // with a plain Request (same law as the queue routes).
   const code = new URL(req.url).searchParams.get("code");
-  const principal = await currentPrincipal();
+
+  // SEC-001 / SEC-007: TWO ways in, and they are not the same authority.
+  //
+  // A caller presenting a valid join CODE is a caregiver: the code is the
+  // capability, it is drawn uniformly, it is disclosed once at issuance, and
+  // the query below scopes it to this patient. Requiring a session as well
+  // would mean a family member cannot check on a relative without an account —
+  // which is the entire point of the feature.
+  //
+  // A caller presenting NO code is asking for the patient's own view, which
+  // includes escalation events. That IS patient data and it must be
+  // authenticated. The two paths diverge here, before any read.
+  let principal;
+  if (code) {
+    principal = await currentPrincipal();
+  } else {
+    const gate = await guard();
+    if (isRefusal(gate)) return gate;
+    principal = gate;
+  }
+
   const patient = await scopeFor(principal);
   if (!patient) return ok({ patient: null, links: [], events: [] });
 
@@ -62,6 +83,11 @@ export async function GET(req: Request) {
 
 /** POST /api/family — link a caregiver { caregiverName, relation } (generates join code). */
 export async function POST(req: Request) {
+  // SEC-001: linking a caregiver mints a capability that reads a patient's
+  // escalations. Only an authenticated principal of that patient may mint one.
+  const gate = await guard();
+  if (isRefusal(gate)) return gate;
+
   let body: { caregiverName?: string; relation?: string; action?: string; eventId?: string; code?: string };
   try {
     body = await readJson<typeof body>(req);

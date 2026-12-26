@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { ok, fail, audit, readJson, bodyError } from "@/lib/api-helpers";
 import { currentPrincipal, scopeFor } from "@/lib/session";
+import { guard, isRefusal } from "@/lib/auth-gate";
 import { catchUpGuidance } from "@/lib/safety/adherence";
 
 export const runtime = "nodejs";
@@ -13,6 +14,10 @@ export const dynamic = "force-dynamic";
  * Taking a very overdue dose also notifies the family circle (escalation feed).
  */
 export async function POST(req: Request) {
+  // SEC-001: marking a dose taken or skipped writes patient adherence history.
+  const gate = await guard();
+  if (isRefusal(gate)) return gate;
+
   let body: { doseId?: string; action?: string };
   try {
     body = await readJson<typeof body>(req);

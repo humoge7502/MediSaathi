@@ -24,6 +24,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { execSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { servedPatient, createPatient } from "./helpers/fixtures";
 import { join } from "node:path";
 
 const dbDir = mkdtempSync(join(tmpdir(), "medisaathi-ownership-test-"));
@@ -46,11 +47,12 @@ beforeAll(async () => {
     env: { ...process.env, DATABASE_URL: dbUrl },
     stdio: "pipe",
   });
-  // Same law as the routes: the FIRST patient row is the tenant. Insert the
-  // scoped one before any other, then a foreign patient whose rows the route
-  // must not be able to reach.
-  scope = (await db.patient.findFirst()) ?? (await db.patient.create({ data: { name: "Served", contexts: "" } }));
-  foreign = await db.patient.create({ data: { name: "Not served", contexts: "" } });
+  // Same law as the routes: the served patient is the one `scopeFor(principal)`
+  // resolves for the sentinel organisation. SEC-002 made `organizationId` a
+  // required foreign key, so the organisation row has to exist first — that is
+  // what `servedPatient()`/`createPatient()` mints.
+  scope = await servedPatient();
+  foreign = await createPatient({ name: "Not served" });
 }, 120_000);
 
 /** A pending dose under `patientId`, `hoursLate` in the past when given. */

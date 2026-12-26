@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { ok, fail, audit, readJson, bodyError, BodyTooLargeError } from "@/lib/api-helpers";
 import { currentPrincipal, ensureScopePatient } from "@/lib/session";
+import { guard, isRefusal } from "@/lib/auth-gate";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -40,6 +41,11 @@ function forceAllowed(req: Request): boolean {
 }
 
 export async function POST(req: Request) {
+  // SEC-001: seeding writes a patient, a plan and 14 days of adherence history.
+  // It must never be reachable anonymously, even with `force` denied.
+  const gate = await guard();
+  if (isRefusal(gate)) return gate;
+
   let force = false;
   try {
     const body = await readJson<{ force?: boolean }>(req);

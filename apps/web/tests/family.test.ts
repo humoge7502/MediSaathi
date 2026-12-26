@@ -19,6 +19,7 @@ import { execSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { servedPatient, createPatient } from "./helpers/fixtures";
 
 const dbDir = mkdtempSync(join(tmpdir(), "medisaathi-family-test-"));
 const dbUrl = `file:${join(dbDir, "test.db")}`;
@@ -47,14 +48,14 @@ beforeAll(async () => {
     env: { ...process.env, DATABASE_URL: dbUrl },
     stdio: "pipe",
   });
-  // Every route here resolves "the patient" with an unfiltered `findFirst()`
-  // (single-tenant demo; TD-1 is the auth debt), and bun's test workers share
-  // one module registry — so a file that inserts its own first patient would
-  // not be the patient the route answers for. Resolve it the way the route
-  // does, and create one only when the database has none.
-  owner = (await db.patient.findFirst())
-    ?? (await db.patient.create({ data: { name: "Owner", contexts: "" } }));
-  stranger = await db.patient.create({ data: { name: "Stranger", contexts: "" } });
+  // Every route here resolves "the patient" through `scopeFor(principal)`,
+  // which filters on the principal's organisation, and bun's test workers share
+  // one module registry — so a file that inserted its own first patient would
+  // not be the patient the route answers for. `servedPatient()` resolves it the
+  // same way the route does, and mints the sentinel organisation the patient's
+  // required foreign key points at (SEC-002).
+  owner = await servedPatient();
+  stranger = await createPatient({ name: "Stranger" });
 }, 120_000);
 
 const { GET, POST } = await import("@/app/api/family/route");

@@ -22,6 +22,7 @@ import { execSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { servedPatient } from "./helpers/fixtures";
 
 const dbDir = mkdtempSync(join(tmpdir(), "medisaathi-limits-"));
 const dbUrl = `file:${join(dbDir, "limits.db")}`;
@@ -253,7 +254,7 @@ describe("stored-record refusal (RES-1 class)", () => {
     // owner with an exact patientId match and a claim stamp. Fixture rows are
     // therefore owned by the served patient (the first Patient row, created
     // here if no earlier file made one) exactly as /api/verify now writes them.
-    const owner = (await db.patient.findFirst()) ?? (await db.patient.create({ data: { name: "Served", contexts: "" } }));
+    const owner = await servedPatient();
     const prescription = await db.prescription.create({
       data: {
         rawText: "1. Tab Dolo 650 - 1-0-1 x 5 days",

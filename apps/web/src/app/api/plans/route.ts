@@ -3,7 +3,8 @@ import {
   ok, fail, bumpMetric, audit, parseStored, UnreadableRecordError, readJson, bodyError,
   prescriptionInScope, prescriptionClaimable,
 } from "@/lib/api-helpers";
-import { currentPrincipal, scopeFor } from "@/lib/session";
+import { scopeFor } from "@/lib/session";
+import { guard, isRefusal } from "@/lib/auth-gate";
 import { scheduleFor, slotDates } from "@/lib/safety/adherence";
 import { PlanBlockedError, assertPlanAllowed, blockedReason } from "@/lib/queue";
 
@@ -17,6 +18,10 @@ export const maxDuration = 60;
  * Only verdicts that produced confirmed medications can become plans.
  */
 export async function POST(req: Request) {
+  // SEC-001: starting a therapy plan creates a patient's medication schedule.
+  const gate = await guard();
+  if (isRefusal(gate)) return gate;
+
   let body: { prescriptionId?: string };
   try {
     body = await readJson<typeof body>(req);
@@ -37,7 +42,7 @@ export async function POST(req: Request) {
   // it; every other route requires an exact owned match. A row owned by another
   // patient is answered exactly like a prescription that does not exist, so the
   // route cannot be used to discover which ids are real rows — or whose.
-  const principal = await currentPrincipal();
+  const principal = gate;
   const scope = await scopeFor(principal);
   const scopeId = scope?.id ?? null;
   if (!prescriptionInScope(prescription, scopeId) && !prescriptionClaimable(prescription, scopeId)) {
@@ -223,7 +228,11 @@ export async function POST(req: Request) {
 
 /** GET /api/plans — active plan with today's doses. */
 export async function GET() {
-  const principal = await currentPrincipal();
+  // SEC-001: the active plan and its doses are patient data.
+  const gate = await guard();
+  if (isRefusal(gate)) return gate;
+
+  const principal = gate;
   const patient = await scopeFor(principal);
   if (!patient) return ok({ plan: null, doses: [], patient: null });
 

@@ -4,6 +4,7 @@ import {
   prescriptionInScope,
 } from "@/lib/api-helpers";
 import { currentPrincipal, scopeFor } from "@/lib/session";
+import { guard, isRefusal } from "@/lib/auth-gate";
 import { normalizeLine, runSafetyPlane, overallConfidence } from "@/lib/safety/engine";
 import { DEFAULT_THRESHOLD_SET_ID } from "@/lib/safety/gate";
 import { applyRegimenEscalation } from "@/lib/regimen-state";
@@ -38,7 +39,11 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   // `new URL(req.url)` rather than `req.nextUrl` so the handler is testable with
   // a plain Request (the integration suite drives it directly).
-  const principal = await currentPrincipal();
+  // SEC-001: the confirm queue is the professional review surface. It must not
+  // be readable without a session — every row in it names a patient's medicine.
+  const principal = await guard();
+  if (isRefusal(principal)) return principal;
+
   const scope = await scopeFor(principal);
   const scopeId = scope?.id ?? null;
   const id = new URL(req.url).searchParams.get("prescriptionId");
@@ -95,6 +100,11 @@ export async function GET(req: Request) {
  * original context, and the verdict is re-assembled and persisted.
  */
 export async function POST(req: Request) {
+  // SEC-001: accepting or rejecting a confirmed medicine identity is a clinical
+  // decision. Authenticate before reading the body or the row.
+  const gate = await guard();
+  if (isRefusal(gate)) return gate;
+
   let body: {
     prescriptionId?: string;
     fieldIndex?: number;

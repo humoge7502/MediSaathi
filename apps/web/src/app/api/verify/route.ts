@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { ok, fail, bumpMetric, audit, readJson, bodyError } from "@/lib/api-helpers";
-import { currentPrincipal, ensureScopePatient } from "@/lib/session";
+import { ensureScopePatient } from "@/lib/session";
+import { guard, isRefusal } from "@/lib/auth-gate";
 import { runSafetyPlane, overallConfidence } from "@/lib/safety/engine";
 import { DEFAULT_THRESHOLD_SET_ID } from "@/lib/safety/gate";
 import { applyRegimenEscalation } from "@/lib/regimen-state";
@@ -18,6 +19,13 @@ export const maxDuration = 60;
  * Every run is persisted with full provenance and counted in metrics.
  */
 export async function POST(req: Request) {
+  // SEC-001: a verification persists the prescription text, the extracted
+  // medicines and the patient's declared contexts. Authenticate BEFORE reading
+  // the body, so an anonymous caller cannot write patient rows at all — and so
+  // the expensive perception tier is never reached without a session.
+  const gate = await guard();
+  if (isRefusal(gate)) return gate;
+
   let body: { text?: string; contexts?: string[] };
   try {
     body = await readJson<typeof body>(req);
@@ -44,7 +52,7 @@ export async function POST(req: Request) {
   // route under the fail-closed predicate — and a plan cannot start until the
   // queue is resolved, so the install would deadlock on its own first visit.
   // The claim path in /api/plans remains for rows written before SEC-003.
-  const principal = await currentPrincipal();
+  const principal = gate;
   const scope = await ensureScopePatient(principal);
   let extraction;
   try {

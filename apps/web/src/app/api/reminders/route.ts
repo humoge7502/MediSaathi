@@ -3,6 +3,7 @@ import {
   ok, fail, audit, readJson, bodyError, parseStored, UnreadableRecordError,
 } from "@/lib/api-helpers";
 import { currentPrincipal, scopeFor } from "@/lib/session";
+import { guard, isRefusal } from "@/lib/auth-gate";
 import {
   DEFAULT_SETTINGS, sanitizeSettings, settingsPatchErrors, type ReminderSettings,
 } from "@/lib/safety/reminders";
@@ -71,7 +72,10 @@ function settingsToData(settings: ReminderSettings) {
 
 /** GET /api/reminders — today's effective settings (defaults before the first save). */
 export async function GET() {
-  const principal = await currentPrincipal();
+  // SEC-001: reminder settings include the patient's contact channel.
+  const principal = await guard();
+  if (isRefusal(principal)) return principal;
+
   const patient = await scopeFor(principal);
   if (!patient) return ok({ settings: DEFAULT_SETTINGS });
 
@@ -92,6 +96,10 @@ export async function GET() {
  * the rest; fields the law does not know are refused rather than ignored.
  */
 export async function POST(req: Request) {
+  // SEC-001: writing reminder settings changes when a patient is contacted.
+  const gate = await guard();
+  if (isRefusal(gate)) return gate;
+
   let body: unknown;
   try {
     body = await readJson<unknown>(req);
