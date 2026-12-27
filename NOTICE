@@ -93,6 +93,16 @@ repo-authored synthetic seeds. They contain no patient data. Real cohorts would
 require an ICMR data-sharing arrangement and real speech capture would require a
 hospital memorandum of understanding.
 
+### Full licence texts
+
+The full text of the two Creative Commons licences that carry an attribution
+obligation is bundled under `data/LICENSES/`:
+`CC-BY-NC-SA-4.0.txt` (DDInter-derived interaction corpus) and
+`CC-BY-NC-SA-3.0-IGO.txt` (WHO AWaRe column), with source URL, retrieval date
+and SHA-256 recorded in `data/LICENSES/README.md`. The licence text is supplied
+for attribution compliance; it does not change the commercial-availability
+position — both prohibit commercial use.
+
 ---
 
 ## Excluded sources

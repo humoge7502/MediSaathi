@@ -54,7 +54,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 | P1-10 | Separate commingled strata (brands, salad) by provenance | **NOT_STARTED** | would reduce the commercial blocker; depends on direction from HRD-01/08 |
 | P1-11 | Obtain commercial licence / replacement for DDInter corpus | **HUMAN_REVIEW_REQUIRED** | HRD-02 — makes product unsellable |
 | P1-12 | Confirm UMLS licence held by operating entity | **HUMAN_REVIEW_REQUIRED** | HRD-07 |
-| P1-13 | Add `data/LICENSES/` full upstream licence texts | **NOT_STARTED** | CC BY requires the licence text be provided; `NOTICE` has the URLs |
+| P1-13 | Add `data/LICENSES/` full upstream licence texts | **IMPLEMENTED** | 2026-12-27: `data/LICENSES/CC-BY-NC-SA-4.0.txt` (DDInter component) and `CC-BY-NC-SA-3.0-IGO.txt` (WHO AWaRe), downloaded from creativecommons.org with URL/date and SHA-256 in `data/LICENSES/README.md`. Other sources' texts not bundled (CredibleMeds proprietary; FDA/NLM/NHS described in NOTICE). Does not alter any quarantine verdict. |
 
 ---
 
