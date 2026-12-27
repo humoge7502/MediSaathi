@@ -68,10 +68,11 @@ row is `VERIFIED` for anything that depends on a human decision.
 | P2-4 | Re-seal parity corpus for gated contexts | **TESTED** | v12→v13; 13 cases re-labelled with `pre_gate_expect`; both runners 164/164 |
 | P2-5 | Approve the population boundary + wording | **HUMAN_REVIEW_REQUIRED** | HRD-10 — gate default is over-inclusive, not clinically approved |
 | P2-6 | Corpus-coverage disclosure (H-02) | **HUMAN_REVIEW_REQUIRED** | HRD-11 — wording is a clinical communication decision |
-| P2-7 | Formal clinical rule approval workflow / registry | **NOT_STARTED** | HRD-12; no reviewer exists; T6 = 0 |
+| P2-7 | Formal clinical rule approval workflow / registry | **IMPLEMENTED (workflow) / BLOCKED (no reviewer)** | `docs/CLINICAL_RULE_APPROVAL_WORKFLOW.md` defines the required fields, evidence tiers and steps; no reviewer appointed (**HRD-12**), **T6 = 0**, rule registry still absent |
 | P2-8 | Clinical hazard log deliverable | **IMPLEMENTED** | `docs/CLINICAL_HAZARD_LOG.md` — H-01..H-10 indexed with measured control state, test evidence and blocking human decision (HRD-10/11/18/03/12); every residual risk still **Not signed**. Source `docs/clinical/CLINICAL_RISK_MANAGEMENT.md` residual table updated (H-09 no longer "control absent"; information-for-safety count corrected). |
 | P2-9 | Clinically review the boundary | **HUMAN_REVIEW_REQUIRED** | same authority as HRD-10 |
-| P2-10 | Incidents process / patient harm reporting | **NOT_STARTED** | `docs/clinical/INCIDENT_MANAGEMENT.md` exists; not reconciled with mandate names |
+| P2-11 | Mandated clinical deliverable paths (intended use, exclusions, governance, evidence register, safety case, change control) | **IMPLEMENTED** | `docs/CLINICAL_INTENDED_USE.md`, `docs/CLINICAL_EXCLUSIONS.md`, `docs/CLINICAL_GOVERNANCE.md`, `docs/CLINICAL_EVIDENCE_REGISTER.md` (pointers to canonical `docs/clinical/*`), `docs/CLINICAL_SAFETY_CASE.md` (incomplete/unapproved), `docs/CLINICAL_CHANGE_CONTROL.md`, `docs/INCIDENT_REPORTING.md` — all 2026-12-27. No approval implied. |
+| P2-10 | Incidents process / patient harm reporting | **IMPLEMENTED (document) / NEVER EXERCISED** | `docs/INCIDENT_REPORTING.md` created (immediate steps, evidence the system can provide, honest status: no deployment, no monitoring, no incident ever reported); canonical clinical process remains `docs/clinical/INCIDENT_MANAGEMENT.md` |
 
 ---
 
