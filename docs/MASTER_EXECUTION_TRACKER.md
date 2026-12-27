@@ -141,7 +141,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 | ID | Task | Status | Evidence |
 |---|---|---|---|
 | P8-1 | Clean B2B onboarding UI | **NOT_STARTED** | product is consumer-shaped; org onboarding absent |
-| P8-2 | Product requirements, onboarding playbook, pilot implementation guide | **HEADING EXISTS** | `docs/PRD.md`, `docs/business/PILOT_PROGRAMME.md`; not renamed to mandate paths |
+| P8-2 | Product requirements, onboarding playbook, pilot implementation guide | **IMPLEMENTED (docs)** | `docs/PRODUCT_REQUIREMENTS.md` (pointer to `docs/PRD.md`/`docs/product/PRODUCT_STRATEGY.md`), `docs/USER_WORKFLOWS.md` (journeys that exist + absences), `docs/ONBOARDING_PLAYBOOK.md` (manual steps; no self-service onboarding exists), `docs/PILOT_IMPLEMENTATION_GUIDE.md` (preconditions; no pilot has run); `docs/business/PILOT_PROGRAMME.md` canonical |
 
 ---
 
@@ -149,7 +149,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 
 | ID | Task | Status | Evidence |
 |---|---|---|---|
-| P9-1 | Business docs (model, pricing, ICP, sales) | **PREPARATION EXISTS** | `docs/business/*.md` — none validated by a customer |
+| P9-1 | Business docs (model, pricing, ICP, sales) | **IMPLEMENTED (docs, unvalidated)** | `business/` now carries the 9 mandated files as pointers to `docs/business/*` + `docs/fundraising/FIVE_YEAR_FINANCIAL_MODEL.md`; none validated by a customer; no customer/revenue exists |
 | P9-2 | Billing / subscription foundations in code | **NOT_STARTED** | must not activate payment collection before entity/tax/pricing approved |
 | P9-3 | Pricing approval | **HUMAN_REVIEW_REQUIRED** | HRD-16 — no customer, no interview, no revenue recorded anywhere |
 
@@ -159,7 +159,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 
 | ID | Task | Status | Evidence |
 |---|---|---|---|
-| P10-1 | Investor docs (pitch, cap table, valuation scenarios) | **PREPARATION EXISTS** | `docs/fundraising/*.md`; illustrative only |
+| P10-1 | Investor docs (pitch, cap table, valuation scenarios) | **IMPLEMENTED (docs, illustrative only)** | `investor/` now carries the 8 mandated files as pointers to `docs/fundraising/*`; every valuation/cap-table figure is illustrative, not an established valuation (HRD-17) |
 | P10-2 | Confirm traction | **NONE** | zero customers, zero interviews, zero revenue — must not be invented |
 | P10-3 | Cap table / equity decisions | **HUMAN_REVIEW_REQUIRED** | HRD-17 — founder decision |
 | P10-4 | Investor data room | **NOT_STARTED** | `docs/fundraising/DATA_ROOM_INDEX.md` exists as a checklist |
@@ -173,7 +173,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 | P11-1 | README / CONTRIBUTING / SECURITY / CHANGELOG accurate | **IN_PROGRESS** | counts re-derived; docs reconciled where measured |
 | P11-2 | PR #1 finding-by-finding remediation report | **NOT_STARTED** | PR body read; the three "needs a human" findings map to HRD-02, HRD-10, HRD-03/provenance |
 | P11-3 | GitHub governance settings | **NOT_STARTED** | explicitly out of scope without repository-authorisation; do not change settings |
-| P11-4 | CODE_OF_CONDUCT / CODEOWNERS / templates | **NOT_STARTED** | templates exist under `.github/` |
+| P11-4 | CODE_OF_CONDUCT / CODEOWNERS / templates | **IMPLEMENTED (CODE_OF_CONDUCT) / NOT_STARTED (CODEOWNERS)** | `CODE_OF_CONDUCT.md` added 2026-12-27 (short project-specific statement; not claimed to be a published model text); PR/issue templates exist under `.github/`; CODEOWNERS absent (needs a named owner — human decision) |
 
 ---
 
