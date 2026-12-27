@@ -282,7 +282,7 @@ def test_dose_caps_agree_across_both_tiers() -> None:
     entry = _sources()["dose_caps"]
     assert "data/reference/dose_caps.csv" in entry["files"]
     assert "apps/web/src/lib/safety/dose-caps.generated.ts" in entry["files"]
-    from app.safety.dosing import DAILY_CAPS_MG, CAP_TABLE_HASH
+    from app.safety.dosing import CAP_TABLE_HASH, DAILY_CAPS_MG
     assert len(DAILY_CAPS_MG) == entry["count"]
     ts_path = os.path.join(ROOT, "apps", "web", "src", "lib", "safety",
                            "dose-caps.generated.ts")
