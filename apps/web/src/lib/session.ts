@@ -166,7 +166,10 @@ async function readSessionCookie(): Promise<string | null> {
   }
 }
 
-async function principalFromToken(token: string): Promise<Principal | null> {
+/** Exported for the session-expiry/revocation tests (tests/session.test.ts):
+ *  it is the one place that decides whether a raw token is a live session.
+ *  Not a public API — callers outside this module should use `requirePrincipal`. */
+export async function principalFromToken(token: string): Promise<Principal | null> {
   const now = new Date();
   const session = await db.session.findUnique({
     where: { tokenHash: hashToken(token) },

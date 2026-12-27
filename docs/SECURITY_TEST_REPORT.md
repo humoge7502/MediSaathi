@@ -41,7 +41,7 @@ accessibility re-audit by hand, a backup/restore drill, load/performance test.
 | Public-path prefix bypass | `auth-gate.test.ts` | `/api/evidence/private` is not public |
 | Cross-patient access (direct object reference) | `apps/web/tests/ownership.test.ts` | dose action, plans, queue read/work-list/history/resolve; foreign id → same 404 as missing |
 | Cross-organisation access | `apps/web/tests/tenancy.test.ts` | two orgs on one DB; routes go through `scopeFor()` |
-| Forged / revoked / expired / idle session | — | **no automated test of `guard()`'s 401 path** — it needs a live Next request scope. `principalFromToken` logic is untested at unit level; e2e exercises 401 only with DEV_OPEN unset (not in current e2e config) |
+| Forged / revoked / expired / idle session | `apps/web/tests/session.test.ts` (new) | drives the real `principalFromToken` against a temp Prisma SQLite DB: valid token resolves; forged resolves null; revocation (per-token and per-user) resolves null; expired / idle-beyond-cap resolves null; stored hash is not the raw token; a valid lookup slides `lastSeenAt`. **Still no HTTP test of `guard()`'s 401 path** (needs a live request scope) |
 | Privilege escalation | `apps/web/tests/auth-gate.test.ts` | role-policy tests (viewer cannot write; caregiver cannot do clinical writes or admin; clinician/reviewer cannot admin; owner/admin allow all) plus a gate failing if any route reverts to bare `guard()`. Over HTTP, a 403 is returned for a role without the capability. **Policy is provisional (HRD-18)** |
 | CSRF / cross-origin mutation | `apps/web/tests/proxy.security.test.ts` | origin check, rate limiter, client-key contract mirrored with API tier |
 | Oversized / malformed body | `apps/web/tests/limits.test.ts`; `apps/api/tests/test_redteam.py` | bounded streaming read; 413 envelope |
@@ -58,7 +58,7 @@ accessibility re-audit by hand, a backup/restore drill, load/performance test.
 1. **The 401 path of `guard()`** over HTTP with a forged/expired/revoked cookie.
    This is the highest-value missing test; it needs a route-level test harness
    with a Next request scope, or an e2e spec with `MEDISAATHI_AUTH_DEV_OPEN` unset.
-2. **`principalFromToken` expiry/revocation logic** (unit).
+2. ~~`principalFromToken` expiry/revocation logic (unit)~~ — **covered 2026-12-27** by `apps/web/tests/session.test.ts` (8 tests).
 3. **Session fixation / token entropy** (property test absent; 32 random bytes
    is the argument, not a measurement).
 4. **Role-based authorisation over HTTP** — the policy and its tests exist
