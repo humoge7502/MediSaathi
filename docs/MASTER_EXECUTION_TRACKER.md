@@ -171,7 +171,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 | ID | Task | Status | Evidence |
 |---|---|---|---|
 | P11-1 | README / CONTRIBUTING / SECURITY / CHANGELOG accurate | **IN_PROGRESS** | counts re-derived; docs reconciled where measured |
-| P11-2 | PR #1 finding-by-finding remediation report | **NOT_STARTED** | PR body read; the three "needs a human" findings map to HRD-02, HRD-10, HRD-03/provenance |
+| P11-2 | PR #1 finding-by-finding remediation report | **IMPLEMENTED** | `docs/PR1_REMEDIATION_REPORT.md` (2026-12-27): F1 licensing — detected/enforced, NOT resolved (HRD-01..09); F2 H-09 — control implemented+tested both tiers, boundary unapproved (HRD-10); F3 templated rules — characterised, UI tier-label still absent (HRD-03/11); PR #1 conflicts/CI resolved (mergeable/CLEAN, green); owner actions listed; PR not merged. |
 | P11-3 | GitHub governance settings | **NOT_STARTED** | explicitly out of scope without repository-authorisation; do not change settings |
 | P11-4 | CODE_OF_CONDUCT / CODEOWNERS / templates | **IMPLEMENTED (CODE_OF_CONDUCT) / NOT_STARTED (CODEOWNERS)** | `CODE_OF_CONDUCT.md` added 2026-12-27 (short project-specific statement; not claimed to be a published model text); PR/issue templates exist under `.github/`; CODEOWNERS absent (needs a named owner — human decision) |
 
