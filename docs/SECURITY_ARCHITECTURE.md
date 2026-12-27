@@ -1,0 +1,23 @@
+# SECURITY_ARCHITECTURE — pointer to the canonical document
+
+**Document ID:** SEC-PTR-001
+**Date:** 2026-12-27
+
+**The canonical security architecture and control-evidence matrix is
+`docs/global-platform/SECURITY_ARCHITECTURE.md`.** This file exists so the
+mandated path resolves; it adds nothing new and must not diverge.
+
+Current-state companions (2026-12-27):
+
+- `docs/THREAT_MODEL.md` — assets, adversaries, 20 threats with controls and residuals.
+- `docs/ACCESS_CONTROL_MATRIX.md` — authentication gate, role capabilities (implemented), tenant isolation.
+- `docs/SECURITY_TEST_REPORT.md` — what is tested and what is not.
+- `docs/INCIDENT_RESPONSE_PLAN.md`, `docs/BACKUP_AND_RECOVERY.md`.
+
+In one line: authentication is enforced by default on every patient-data route
+(`guard()`), and since 2026-12-27 least-privilege role capabilities are enforced
+(`guardWith(capability)`, provisional policy HRD-18); tenant isolation is by
+`scopeFor(principal)`; **no claim of compliance, certification or a complete
+security audit is made**. Known gaps: no encryption at rest, no shared rate
+limiting, no backup/restore implemented, no centralised monitoring, 401 path
+untested over HTTP.
