@@ -1,7 +1,7 @@
 # SECURITY_TEST_REPORT.md — what was tested, and what was not
 
 **Document ID:** SEC-REPORT-001
-**Version:** 1.0
+**Version:** 1.1
 **Date:** 2026-12-27
 **Companion docs:** `docs/ACCESS_CONTROL_MATRIX.md`, `docs/THREAT_MODEL.md`
 
@@ -16,13 +16,13 @@
 
 | Check | Command | Result |
 |---|---|---|
-| Python lint | `ruff check apps/api packages/contracts eval tools` | clean |
-| Python tests | `pytest apps/api -q` | **577 passed** |
+| Python lint | `ruff check apps/api packages/contracts eval tools` | clean (last re-run 2026-12-27) |
+| Python tests | `pytest apps/api -q` | **600 passed** (was 584 before `test_rate_store.py` +16) |
 | Web typecheck | `bun run typecheck` | exit 0 |
 | Web lint | `bun run lint` | exit 0 |
-| Web tests | `bun test tests/` | **583 passed / 31 files** (after adding `auth-gate.test.ts`) |
+| Web tests | `bun test tests/` | **610 passed / 33 files** (11,160 assertions) |
 | Cross-engine parity | `python eval/parity/parity.py`, `bun run parity` | 164/164, law v13 |
-| CI on PR #1 head (pre-this-commit) | GitHub Actions `52107088089` | success — all 6 jobs including `container` and `web-e2e` (Playwright + axe) |
+| CI on PR #1 head `aa2a222` | GitHub Actions `52142648525` | success — all 6 jobs including `container` and `web-e2e` (Playwright + axe) |
 
 `pip-audit` and `bun audit` run in CI and passed on that head. gitleaks secret
 scan passed. Container smoke passed.
@@ -42,7 +42,7 @@ accessibility re-audit by hand, a backup/restore drill, load/performance test.
 | Cross-patient access (direct object reference) | `apps/web/tests/ownership.test.ts` | dose action, plans, queue read/work-list/history/resolve; foreign id → same 404 as missing |
 | Cross-organisation access | `apps/web/tests/tenancy.test.ts` | two orgs on one DB; routes go through `scopeFor()` |
 | Forged / revoked / expired / idle session | `apps/web/tests/session.test.ts` (new) | drives the real `principalFromToken` against a temp Prisma SQLite DB: valid token resolves; forged resolves null; revocation (per-token and per-user) resolves null; expired / idle-beyond-cap resolves null; stored hash is not the raw token; a valid lookup slides `lastSeenAt`. **Still no HTTP test of `guard()`'s 401 path** (needs a live request scope) |
-| Privilege escalation | `apps/web/tests/auth-gate.test.ts` | role-policy tests (viewer cannot write; caregiver cannot do clinical writes or admin; clinician/reviewer cannot admin; owner/admin allow all) plus a gate failing if any route reverts to bare `guard()`. Over HTTP, a 403 is returned for a role without the capability. **Policy is provisional (HRD-18)** |
+| Privilege escalation | `apps/web/tests/auth-gate.test.ts`, `auth-gate-decisions.test.ts` (13) | role-policy tests (viewer cannot write; caregiver cannot do clinical writes or admin; clinician/reviewer cannot admin; owner/admin allow all) plus a gate failing if any route reverts to bare `guard()`. Unit-level 403 decision path via injected `GateDeps`; **no HTTP-level test yet**. **Policy is provisional (HRD-18)** |
 | CSRF / cross-origin mutation | `apps/web/tests/proxy.security.test.ts` | origin check, rate limiter, client-key contract mirrored with API tier |
 | Oversized / malformed body | `apps/web/tests/limits.test.ts`; `apps/api/tests/test_redteam.py` | bounded streaming read; 413 envelope |
 | Oversized / malformed upload | `apps/api/tests/test_redteam.py` | MIME allowlist, signature agreement, streaming cap |
@@ -50,7 +50,7 @@ accessibility re-audit by hand, a backup/restore drill, load/performance test.
 | Unauthorised export | `apps/api/tests/test_export_consent.py` | FHIR export refuses unverified reads; consent gate |
 | Unauthorised caregiver access | `apps/web/tests/family.test.ts`, `ownership.test.ts` | codes shown once; cross-patient row refused; code-file audit hints |
 | Secret leakage | gitleaks in CI; env-hygiene test (`env-hygiene.test.ts`) | tests that `.env.example` holds no real secret |
-| Rate limiting | `test_redteam.py`, `proxy.security.test.ts` | per-process only — see open item |
+| Rate limiting | `test_redteam.py`, `proxy.security.test.ts`, `test_rate_store.py` (16, new) | **API tier**: optional shared SQLite store (`MEDISAATHI_RATE_STORE=sqlite`) — two limiter instances share one budget, HMAC-hashed keys, window expiry, thread-concurrency, degrade-to-memory on store failure. Default remains in-memory. **Web tier still per-process**; no cross-host store |
 | Population-gate safety control | `apps/api/tests/test_population_gate.py` (34), `apps/web/tests/population-gate.test.ts` (23) | not a security test but the patient-safety fail-closed law |
 
 ## 3. What is NOT tested (gaps, deliberately named)
@@ -80,12 +80,20 @@ accessibility re-audit by hand, a backup/restore drill, load/performance test.
    real-data restore drill.
 6. **Data retention and deletion** — absent; privacy decision open.
 7. **Encryption at rest** — absent.
-8. **Shared rate limiting** across workers — the limiter is per-process (SEC-005).
+8. **Shared rate limiting** — **partially covered 2026-12-27**: the API tier can
+   share one budget across worker processes on the same host / database file
+   (`MEDISAATHI_RATE_STORE=sqlite` + `MEDISAATHI_RATE_KEY_SECRET`, see
+   `apps/api/app/rate_store.py`; 16 tests). Still open: the web tier
+   (`apps/web/src/proxy.ts`) remains per-process, and no cross-host store
+   (Redis etc.) exists (SEC-005 / TD-18).
 
 ## 4. Honest status
 
 - **Authentication enforcement**: implemented, route coverage now tested.
-- **Authorisation per role**: NOT implemented.
+- **Authorisation per role**: implemented as a **provisional** capability policy
+  (`guardWith()`, `CAPABILITY_ROLES` in `src/lib/auth-gate.ts`) on all 11 guarded
+  routes; role policy tests and decision-path tests exist; **awaiting
+  product/clinical sign-off (HRD-18)**, and no HTTP-level role test exists yet.
 - **Security verification of the whole product**: NOT done — this pass added
   one static coverage gate and three documents; it did not perform a full
   audit. Do not describe the product as security-certified or compliant with any
@@ -96,3 +104,4 @@ accessibility re-audit by hand, a backup/restore drill, load/performance test.
 | Date | Change |
 |---|---|
 | 2026-12-27 | Initial report. Added `tests/auth-gate.test.ts` (10 tests): enforce-by-default, exact allowlist, static route coverage. Documented the missing 401 path test. |
+| 2026-12-27 | v1.1: RBAC `guardWith()` + `CAPABILITY_ROLES` on 11 guarded routes; `auth-gate-decisions.test.ts` (13) via injected `GateDeps`; `session.test.ts` (8) against a temp Prisma DB; backup tool + 7 tests; counts refreshed to API 599 / web 610 (33 files); optional shared SQLite limiter for the API tier (`test_rate_store.py`, 16). HTTP-level auth/role tests, encryption at rest, retention and cross-host limiter still open. |

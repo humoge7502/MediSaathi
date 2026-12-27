@@ -16,7 +16,7 @@
 | F-03 | `data/contraindications.csv` | 571 of 1,267 rule rows carry no citation tag | **High** | measured by parsing `note` citation tag; `docs/CLINICAL_DATA_PROVENANCE.md` | Unattributable clinical rule — defensibility + licensing | **Open** — attribute/retire (HRD-03, clinical lead) | Partial (attribute is pharmacist work) | Provenance gate per row (once attributed) |
 | F-04 | all patient-data routes (pre-fix) | No authentication enforced (SEC-001); anonymous owner principal | **Critical** | fixed earlier on branch (`571ba01`, `e8ff206`), `auth-gate.ts` | Unauthorised patient-data access | **Fixed**: `guard()` default-deny, exact allowlist, fail-closed | Yes | `tests/auth-gate.test.ts` (16), `auth-gate-decisions.test.ts` (13) |
 | F-05 | `apps/web/src/lib/auth-gate.ts`, all routes | Roles existed but no route checked them — any authenticated user could do anything | **High** | `guardWith(capability)` + `CAPABILITY_ROLES` added 2026-12-27 | Privilege escalation | **Fixed**: least-privilege capability gate; policy provisional (**HRD-18**) | Yes (policy approval human) | `auth-gate.test.ts` role tests + bare-`guard()` regression gate |
-| F-06 | `apps/api/tests/*`, `middleware_security._WRITES` | Process-global rate limiter not reset between tests — full suite intermittently 429'd | **Medium** | `test_state_roundtrip…tamil` failed with `NoneType` then passed on rerun | False-red CI, distrust | **Fixed**: autouse conftest fixture resets buckets | Yes | full API suite 584 passed one run; conftest |
+| F-06 | `apps/api/tests/*`, `middleware_security._WRITES` | Process-global rate limiter not reset between tests — full suite intermittently 429'd | **Medium** | `test_state_roundtrip…tamil` failed with `NoneType` then passed on rerun | False-red CI, distrust | **Fixed**: autouse conftest fixture resets buckets | Yes | full API suite 600 passed one run; conftest |
 | F-07 | `apps/web/src/lib/session.ts` | Session expiry/revocation/token-hash logic untested | **Medium** | named gap in SECURITY_TEST_REPORT | Auth bypass defect could ship | **Fixed**: `tests/session.test.ts` (8) | Yes | included |
 | F-08 | `tools/backup_sqlite.py` (did not exist) | No backup tooling; `cp` of a live WAL DB is unsafe | **Medium** | `docs/BACKUP_AND_RECOVERY.md` | Data loss, no recovery | **Partly fixed**: WAL-safe backup/verify/restore utility + tests; no schedule/off-host/encryption/retention | Yes (tools) / No (policy) | `test_backup_sqlite.py` (7) |
 | F-09 | PR #1 / CI | Branch `CONFLICTING` with master; CI red (ruff, stale snapshot, e2e seed) | **High** | `gh pr view`; run `51954880270` | Unmergeable, unverifiable | **Fixed**: merged origin/master (LF hashing + licence detection), fixed demo-check for H-09; PR `MERGEABLE/CLEAN`, CI green | Yes | CI run 52135919352 success |
@@ -34,7 +34,7 @@
 
 ## Release implication
 
-The software gates pass (API 584, web 610, parity 164/164 v13, typecheck/lint, eval gate, claims gates) and several critical engineering controls were added this pass. **That does not move the release status** — it remains
+The software gates pass (API 600, web 610, parity 164/164 v13, typecheck/lint, eval gate, claims gates) and several critical engineering controls were added this pass. **That does not move the release status** — it remains
 **NOT READY FOR EXTERNAL PILOT** (`docs/RELEASE_READINESS.md`) because data rights, clinical approval and regulatory classification remain unresolved, and there are no customers or revenue.
 
 ## What this audit is not

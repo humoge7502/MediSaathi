@@ -128,7 +128,10 @@ thing to be implemented twice; its boundary sets are asserted equal by a test.
 - Organisations, branches, staff roles/invitations (B2B tenancy).
 - Pharmacist review queue with assignment/approval/audit beyond the confirm queue.
 - Subscription/billing, usage measurement, invoice history.
-- Shared rate limiting / multi-worker counters (per-process, TD-7/TD-18).
+- Shared rate limiting / multi-worker counters: API tier has an optional shared
+  SQLite store (`MEDISAATHI_RATE_STORE=sqlite`, same-host only); the web tier
+  (`proxy.ts`) and schema-fail counters remain per-process; no cross-host store
+  (TD-7/TD-18, tracker P3-6).
 - Encryption at rest / key management.
 - Backup and restore runbooks and tests.
 - Regulatory-grade change control (rule registry, approvals).

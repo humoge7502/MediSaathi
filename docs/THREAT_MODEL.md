@@ -47,7 +47,7 @@
 | T17 | **Data exfiltration via export** | FHIR/export paths gated by consent/verification (tests `test_export_consent.py`, `test_fhir_export_refuses_unverified_reads`) | not re-audited this pass |
 | T18 | **Operator misconfiguration opens the surface** | default is enforce; `MEDISAATHI_AUTH_DEV_OPEN=1` only opt-out and documented as never for deployment | if set in production, anonymous owner principal is served — must be treated as an incident |
 | T19 | **Session fixation / token prediction** | 32 random bytes, server-minted, hashed at rest | — |
-| T20 | **Availability / multi-worker binding** | — | rate limiters/counters per-process (SEC-005, TD-7); no shared store |
+| T20 | **Availability / multi-worker binding** | — | rate limiters/counters per-process (SEC-005, TD-7); **API tier has an optional shared SQLite store (same host only, 2026-12-27); web tier and counters still per-process; no cross-host store** |
 
 ## 3. Out of scope for this model
 
@@ -59,7 +59,9 @@ Nothing here is an audit result.
 
 1. **Role-policy approval** (T4) — enforcement is implemented; the capability
    table itself needs professional-responsibility sign-off (**HRD-18**).
-2. **Shared rate limiting / counters** (T20, SEC-005) — per-process only.
+2. **Shared rate limiting / counters** (T20, SEC-005) — API tier has an opt-in
+   shared SQLite store now (same host); web tier still per-process; no
+   cross-host store.
 3. **Encryption at rest / key management** — absent.
 4. **Backup and restore, tested** — absent.
 5. **Security monitoring / centralised logs** — absent.

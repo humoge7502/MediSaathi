@@ -6,9 +6,14 @@ One pass over each request:
   3. stamp security headers on every response (including 429s)
 
 Design notes:
-  * The limiter is deliberately in-memory and per-process: this is a demo-scale
-    monolith. The `RateLimiter` interface (allow(key) -> bool) is the swap point
-    for Redis or any shared store post-event (see docs/DECISIONS.md ADR-006).
+  * By default the limiter is in-memory and per-process: this is a demo-scale
+    monolith. SEC-005: set `MEDISAATHI_RATE_STORE=sqlite` (plus
+    `MEDISAATHI_RATE_KEY_SECRET`, optional `MEDISAATHI_RATE_DB_PATH`) to make
+    every worker process on the same host / database file draw from ONE
+    budget. `app/rate_store.py` documents exactly what that does and does not
+    cover (the web tier stays per-process; cross-host needs a network store).
+    The `RateLimiter` interface (allow(key) -> bool) is the swap point
+    (see docs/DECISIONS.md ADR-006).
   * Request IDs are server-generated UUIDs; client-supplied ids are accepted
     only if they match a sane id pattern, so they can never smuggle header
     content into logs or responses (CRLF/unicode abuse).
@@ -23,13 +28,14 @@ from __future__ import annotations
 
 import os
 import re
-import time
 import uuid
-from collections import defaultdict, deque
 
 from fastapi import Request, Response
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
+
+from .rate_store import SlidingWindowLimiter as SlidingWindowLimiter  # re-export for callers/tests
+from .rate_store import build_limiter
 
 _REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 
@@ -51,47 +57,12 @@ _SECURITY_HEADERS = {
 }
 
 
-class SlidingWindowLimiter:
-    """Fixed-memory sliding window: one deque of timestamps per client key.
-
-    Memory policy (red-team hardened): when the key table exceeds MAX_KEYS,
-    the OLDEST keys are evicted (approx-LRU via dict insertion order) instead
-    of flushing every bucket. The old clear-all policy let an attacker spraying
-    spoofed keys reset everyone's budgets at once - a denial-of-service against
-    the limiter itself.
-    """
-
-    MAX_KEYS = 10_000
-    EVICT_BATCH = 1_000
-
-    def __init__(self, limit: int, window_s: int) -> None:
-        self.limit = limit
-        self.window = window_s
-        self._hits: dict[str, deque[float]] = defaultdict(deque)
-
-    def allow(self, key: str, now: float | None = None) -> bool:
-        now = time.monotonic() if now is None else now
-        q = self._hits.get(key)
-        if q is not None:  # touch => mark as recently used (re-insert at end)
-            del self._hits[key]
-            self._hits[key] = q
-        else:
-            q = self._hits[key]
-        cutoff = now - self.window
-        while q and q[0] <= cutoff:
-            q.popleft()
-        if len(q) >= self.limit:
-            return False
-        q.append(now)
-        if len(self._hits) > self.MAX_KEYS:  # pragma: no cover - abuse guard
-            for oldest in list(self._hits)[: self.EVICT_BATCH]:
-                self._hits.pop(oldest, None)
-        return True
-
-
-# Process-wide buckets (created before the app starts serving).
-_WRITES = SlidingWindowLimiter(WRITE_LIMIT, WRITE_WINDOW_S)
-_READS = SlidingWindowLimiter(READ_LIMIT, READ_WINDOW_S)
+# Process-wide limiters (created before the app starts serving). With
+# MEDISAATHI_RATE_STORE=sqlite both instances are backed by a shared SQLite
+# table; otherwise they are the original per-process sliding windows. Separate
+# namespaces keep a client's read budget distinct from its write budget.
+_WRITES = build_limiter("write", WRITE_LIMIT, WRITE_WINDOW_S)
+_READS = build_limiter("read", READ_LIMIT, READ_WINDOW_S)
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):

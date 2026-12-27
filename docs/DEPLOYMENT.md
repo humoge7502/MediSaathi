@@ -152,6 +152,9 @@ Both tiers read `.env` (gitignored). The complete, documented set is in
 | `MEDISAATHI_VISION_MODEL/BASE_URL/TIMEOUT_S` | api | Any OpenAI-compatible vision endpoint | gemini-2.0-flash via Google |
 | `MEDISAATHI_CORS` | api | Allowed web origin | `http://localhost:3000` |
 | `MEDISAATHI_RATE_WRITE/READ` (+ `_WINDOW`s) | both | Per-client sliding-window limits. The web tier reads the same four names in `src/proxy.ts` through `envPositiveNumber`: a set-but-empty or non-numeric value falls back to the default instead of becoming `0`, which would deny every write | 60/300 per 60 s |
+| `MEDISAATHI_RATE_STORE` | api | `memory` (default, per-process) or `sqlite` (share one budget across API worker processes on the same host / database file — SEC-005). Without `sqlite` the API limiter is per-process | `memory` |
+| `MEDISAATHI_RATE_DB_PATH` | api | SQLite file for the shared limiter when `MEDISAATHI_RATE_STORE=sqlite`; defaults to `MEDISAATHI_DB_PATH` | path of main DB |
+| `MEDISAATHI_RATE_KEY_SECRET` | api | ≥16-char secret used to HMAC client keys before they are stored. **Required for `sqlite` mode** (missing/short ⇒ silently falls back to the in-memory limiter, never to an unshared "shared" one). Must be identical across the workers. Changing it resets every bucket | unset |
 | `MEDISAATHI_MAX_BODY_BYTES` | api | JSON body cap in **bytes** (413) | 1 MiB |
 | `MEDISAATHI_MAX_BODY_KB` | web | JSON body cap in **KiB** (`src/lib/api-helpers.ts`; a different name and unit from the API tier on purpose — the web surface takes extracted text, not photographs) | 64 KiB |
 | `MEDISAATHI_EVAL_REUSE_MS` | web | Evidence-suite cache window for `POST /api/evals`; unlike the limiter budgets an explicit `0` is honoured ("run every time") — but a **blank** value is not a `0`, it reads as unset and keeps the default | 120 000 |
