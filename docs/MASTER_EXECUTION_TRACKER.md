@@ -81,8 +81,10 @@ row is `VERIFIED` for anything that depends on a human decision.
 |---|---|---|---|
 | P3-1 | Authentication enforcement (SEC-001) | **IMPLEMENTED** | `auth-gate.ts`, `guard()`, commits `571ba01`, `e8ff206` — present; full audit not done this pass |
 | P3-2 | Tenant / patient isolation tests | **IMPLEMENTED** | `tenancy.test.ts`, `ownership.test.ts` (existing); not re-verified this pass |
-| P3-3 | Security audit of auth, session, RBAC, CSRF, uploads, LLM injection | **NOT_STARTED** | Phase Three not begun this pass |
-| P3-4 | Threat model / access-control matrix / privacy architecture | **NOT_STARTED** at mandate paths | `docs/global-platform/SECURITY_ARCHITECTURE.md`, `PRIVACY_ARCHITECTURE.md`, `docs/security/SECURITY_AUDIT.md` exist as inputs |
+| P3-3 | Security audit of auth, session, RBAC, CSRF, uploads, LLM injection | **IN_PROGRESS** | 2026-12-27: read `auth-gate.ts`, `session.ts`, `auth/login` route, all API routes, `proxy.ts`. Added `tests/auth-gate.test.ts` (10 tests: enforce-by-default, exact allowlist, static route-coverage gate). Confirmed **no per-route role enforcement** (any authenticated role can do anything) — documented in `docs/ACCESS_CONTROL_MATRIX.md` §3. Full audit NOT complete. |
+| P3-4 | Threat model / access-control matrix / privacy architecture | **IMPLEMENTED** | Created `docs/ACCESS_CONTROL_MATRIX.md`, `docs/THREAT_MODEL.md`, `docs/SECURITY_TEST_REPORT.md`; prior `docs/global-platform/SECURITY_ARCHITECTURE.md` and `PRIVACY_ARCHITECTURE.md` referenced |
+| P3-3b | Test the 401 path of `guard()` over HTTP (forged/revoked/expired/idle cookie) | **NOT_STARTED** | named gap in `SECURITY_TEST_REPORT.md` §3 — needs request-scope harness or e2e with DEV_OPEN unset |
+| P3-3c | Role-based authorisation per route (RBAC) | **NOT_STARTED** | roles exist and are validated but never checked; policy + code needed |
 | P3-5 | Backup/recovery, retention/deletion | **NOT_STARTED** | no `BACKUP_AND_RECOVERY.md`; deletion retention is HRD-09-adjacent privacy decision |
 | P3-6 | Shared rate limiting (SEC-005) | **NOT_STARTED** | limiter is per-process (TD-7/TD-18) |
 

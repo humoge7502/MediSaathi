@@ -1,0 +1,83 @@
+# SECURITY_TEST_REPORT.md — what was tested, and what was not
+
+**Document ID:** SEC-REPORT-001
+**Version:** 1.0
+**Date:** 2026-12-27
+**Companion docs:** `docs/ACCESS_CONTROL_MATRIX.md`, `docs/THREAT_MODEL.md`
+
+> This report exists so that "security verified" is never claimed on evidence
+> it does not have. It lists the automated tests that attempt the attacks the
+> mandate names, distinguishes what runs in CI from what does not, and names the
+> tests that do NOT exist.
+
+---
+
+## 1. What was run this pass
+
+| Check | Command | Result |
+|---|---|---|
+| Python lint | `ruff check apps/api packages/contracts eval tools` | clean |
+| Python tests | `pytest apps/api -q` | **577 passed** |
+| Web typecheck | `bun run typecheck` | exit 0 |
+| Web lint | `bun run lint` | exit 0 |
+| Web tests | `bun test tests/` | **583 passed / 31 files** (after adding `auth-gate.test.ts`) |
+| Cross-engine parity | `python eval/parity/parity.py`, `bun run parity` | 164/164, law v13 |
+| CI on PR #1 head (pre-this-commit) | GitHub Actions `52107088089` | success — all 6 jobs including `container` and `web-e2e` (Playwright + axe) |
+
+`pip-audit` and `bun audit` run in CI and passed on that head. gitleaks secret
+scan passed. Container smoke passed.
+
+**Not run this pass:** a penetration test, an independent code audit, an
+accessibility re-audit by hand, a backup/restore drill, load/performance test.
+
+---
+
+## 2. Attack attempts covered by automated tests
+
+| Attack class (mandate) | Test file | Notes |
+|---|---|---|
+| Unauthenticated access to a patient-data route | `apps/web/tests/auth-gate.test.ts` (new) | pure policy + **static route coverage**: every `route.ts` under `src/app/api` must call `guard()` or be a named public/exception; allowlist entries must exist |
+| Auth default inversion | `auth-gate.test.ts` | unset → enforce; only literal `"1"` opens |
+| Public-path prefix bypass | `auth-gate.test.ts` | `/api/evidence/private` is not public |
+| Cross-patient access (direct object reference) | `apps/web/tests/ownership.test.ts` | dose action, plans, queue read/work-list/history/resolve; foreign id → same 404 as missing |
+| Cross-organisation access | `apps/web/tests/tenancy.test.ts` | two orgs on one DB; routes go through `scopeFor()` |
+| Forged / revoked / expired / idle session | — | **no automated test of `guard()`'s 401 path** — it needs a live Next request scope. `principalFromToken` logic is untested at unit level; e2e exercises 401 only with DEV_OPEN unset (not in current e2e config) |
+| Privilege escalation | — | **not applicable yet — no RBAC to escalate**. Any authenticated role can do anything (documented gap) |
+| CSRF / cross-origin mutation | `apps/web/tests/proxy.security.test.ts` | origin check, rate limiter, client-key contract mirrored with API tier |
+| Oversized / malformed body | `apps/web/tests/limits.test.ts`; `apps/api/tests/test_redteam.py` | bounded streaming read; 413 envelope |
+| Oversized / malformed upload | `apps/api/tests/test_redteam.py` | MIME allowlist, signature agreement, streaming cap |
+| Injection | `apps/api/tests/test_redteam.py`; Prisma parameterisation | prompt-injection containment asserted for copilot |
+| Unauthorised export | `apps/api/tests/test_export_consent.py` | FHIR export refuses unverified reads; consent gate |
+| Unauthorised caregiver access | `apps/web/tests/family.test.ts`, `ownership.test.ts` | codes shown once; cross-patient row refused; code-file audit hints |
+| Secret leakage | gitleaks in CI; env-hygiene test (`env-hygiene.test.ts`) | tests that `.env.example` holds no real secret |
+| Rate limiting | `test_redteam.py`, `proxy.security.test.ts` | per-process only — see open item |
+| Population-gate safety control | `apps/api/tests/test_population_gate.py` (34), `apps/web/tests/population-gate.test.ts` (23) | not a security test but the patient-safety fail-closed law |
+
+## 3. What is NOT tested (gaps, deliberately named)
+
+1. **The 401 path of `guard()`** over HTTP with a forged/expired/revoked cookie.
+   This is the highest-value missing test; it needs a route-level test harness
+   with a Next request scope, or an e2e spec with `MEDISAATHI_AUTH_DEV_OPEN` unset.
+2. **`principalFromToken` expiry/revocation logic** (unit).
+3. **Session fixation / token entropy** (property test absent; 32 random bytes
+   is the argument, not a measurement).
+4. **Role-based authorisation** — no RBAC exists.
+5. **Backup and restore** — no test, no runbook.
+6. **Data retention and deletion** — absent; privacy decision open.
+7. **Encryption at rest** — absent.
+8. **Shared rate limiting** across workers — the limiter is per-process (SEC-005).
+
+## 4. Honest status
+
+- **Authentication enforcement**: implemented, route coverage now tested.
+- **Authorisation per role**: NOT implemented.
+- **Security verification of the whole product**: NOT done — this pass added
+  one static coverage gate and three documents; it did not perform a full
+  audit. Do not describe the product as security-certified or compliant with any
+  standard.
+
+## 5. Change log
+
+| Date | Change |
+|---|---|
+| 2026-12-27 | Initial report. Added `tests/auth-gate.test.ts` (10 tests): enforce-by-default, exact allowlist, static route coverage. Documented the missing 401 path test. |

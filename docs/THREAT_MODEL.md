@@ -1,0 +1,65 @@
+# THREAT_MODEL.md — what an attacker is trying to do to MediSaathi
+
+**Document ID:** SEC-TM-001
+**Version:** 1.0
+**Date:** 2026-12-27
+**Status:** engineering working note, not a security certification
+**Long-form:** `docs/global-platform/SECURITY_ARCHITECTURE.md` §2 (assets, adversaries)
+
+> A threat model is a list of things that can go wrong with an owner attached to
+> each. This one is written from the code as it stands, with a control only where
+> a control exists in the code.
+
+---
+
+## 1. Assets
+
+| Asset | Why it matters | Where it lives |
+|---|---|---|
+| Patient medication records, contexts, age/sex | PHI-shaped personal data; identity + condition | `apps/web` Prisma SQLite |
+| Verified prescriptions, verdicts, plans, dose logs, escalations | clinical record; wrong values cause harm | same |
+| Caregiver join codes / links | grant access to a patient's care circle | `/api/family` |
+| Session cookies and password hashes | account takeover | cookie + `Session`/`User` tables |
+| Deterministic rule tables (`data/`) | safety decisions; integrity is clinical | CSV → generated TS / API load |
+| Model provider key | cost/abuse | server env only |
+| Evaluation fixtures / run manifests | evidence integrity | `eval/` |
+
+## 2. Adversaries and threats
+
+| # | Threat | Control today | Residual / open |
+|---|---|---|---|
+| T1 | **Unauthenticated access** to patient data | `guard()` on every patient-data route; fail-closed; allowlist exact-match | Tests added for route coverage (`tests/auth-gate.test.ts`); live 401 over HTTP is e2e-level only |
+| T2 | **Cross-patient** access (IDOR) | id-taking routes check the row's patient is in scope; foreign id answers the same 404 as missing | SQLite lacks RLS; review-dependent |
+| T3 | **Cross-organisation** access | every patient query via `scopeFor(principal)` filtered by `organizationId`; query cannot compile without a principal | single-patient-per-org model; no multi-patient selection yet |
+| T4 | **Privilege escalation via roles** | role vocabulary validated; unknown → viewer | **No per-route role enforcement** — any authenticated role can do any action (see `ACCESS_CONTROL_MATRIX.md` §3) |
+| T5 | **Stolen/expired/revoked session** replay | token hash stored; revoked/expired/idle rejected; logout + password change revoke | no MFA/SSO; no device list |
+| T6 | **Credential stuffing / account enumeration** | login constant-work scrypt (dummy hash for unknown emails), same 401 for wrong password and unknown email | no rate-limit specifically on login beyond proxy's generic bucket; no lockout |
+| T7 | **CSRF / cross-origin mutation** | proxy rejects mutating requests with a non-matching `Origin` (403); cookie `SameSite=Lax`, `HttpOnly` | — |
+| T8 | **Injection** (SQL / XSS / prompt) | parameterised Prisma; React escaping; `strict-dynamic` nonce CSP; copilot has prompt-injection containment and refuses scopes | no independent audit of every prompt path this pass |
+| T9 | **Malicious / oversized upload** | upload type allowlist + signature/MIME agreement + bounded body (1 MiB JSON, 12 MiB multipart) on API tier | OCR malware scanning absent (SEC-004 in old register) |
+| T10 | **LLM makes a safety decision / hallucinates** | two-plane law: the model extracts/explicates, the deterministic engine decides; copilot has gates and refusal scopes | — (structural) |
+| T11 | **Out-of-population patient screened as adult** | H-09 population gate refuses before any finding in both tiers | boundary is engineer-default, unapproved (HRD-10) |
+| T12 | **Silent absence of a rule** ("no interaction found" for an uncovered pair) | coverage figures recorded (83 of 583 molecules addressed by no rule) | no corpus-coverage disclosure (H-02 / HRD-11) |
+| T13 | **Rule/data tampering** | manifest hashes (LF-normalised) checked by `make data-check`; generated tables hash-pinned | repo write access = trust root |
+| T14 | **Abuse of the unauthenticated eval route** | single-flight + reuse window (`run-guard.ts`) | `POST /api/evals` is unauthenticated (model cost, 300 s) — open decision |
+| T15 | **Secret leakage in logs** | request logging is metadata; credentials/tokens not logged | no central log review / monitoring this pass |
+| T16 | **Dependency / supply chain** | pinned constraints, `pip-audit`, `bun audit`, gitleaks secret scan, container checks in CI | — |
+| T17 | **Data exfiltration via export** | FHIR/export paths gated by consent/verification (tests `test_export_consent.py`, `test_fhir_export_refuses_unverified_reads`) | not re-audited this pass |
+| T18 | **Operator misconfiguration opens the surface** | default is enforce; `MEDISAATHI_AUTH_DEV_OPEN=1` only opt-out and documented as never for deployment | if set in production, anonymous owner principal is served — must be treated as an incident |
+| T19 | **Session fixation / token prediction** | 32 random bytes, server-minted, hashed at rest | — |
+| T20 | **Availability / multi-worker binding** | — | rate limiters/counters per-process (SEC-005, TD-7); no shared store |
+
+## 3. Out of scope for this model
+
+Enterprise SSO/MFA, ABDM/DEPA integration, formal ISO 27001 / HIPAA / DPDP
+certification, network perimeter, physical access, and workforce security.
+Nothing here is an audit result.
+
+## 4. Highest-priority open items (engineering)
+
+1. **Role enforcement per route** (T4) — no RBAC yet.
+2. **Shared rate limiting / counters** (T20, SEC-005) — per-process only.
+3. **Encryption at rest / key management** — absent.
+4. **Backup and restore, tested** — absent.
+5. **Security monitoring / centralised logs** — absent.
+6. **H-09 boundary approval** — clinical decision (HRD-10).
