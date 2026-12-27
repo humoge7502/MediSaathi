@@ -83,15 +83,14 @@ export function isPublicPath(pathname: string): boolean {
  * principal, because the only way to get a `Principal` out is to have passed the
  * `instanceof Response` check — the type system enforces the branch.
  */
-export async function guard(requestId?: string): Promise<Principal | Response> {
+export async function guard(requestId?: string, deps: GateDeps = DEFAULT_GATE_DEPS): Promise<Principal | Response> {
   // Direct handler invocation (the route-level test suite, scripts) has no
   // request scope: `cookies()` throws. That context is unreachable over the
   // network, so it is not an authentication bypass — and refusing it would only
   // break the suite, not an attacker. Real HTTP requests always have a scope,
   // and they are always gated.
-  if (!(await inRequestScope())) {
-    const anonymous = await anonymousPrincipalForGate();
-    return anonymous;
+  if (!(await deps.inRequestScope())) {
+    return await deps.anonymous();
   }
 
   // MEDISAATHI_AUTH_DEV_OPEN=1 is the explicit cold-clone/demo opt-out (see
@@ -99,12 +98,12 @@ export async function guard(requestId?: string): Promise<Principal | Response> {
   // keeps `next dev` and the e2e tier usable with no login. Unset — the
   // default an actual deployment ships — still enforces a real session.
   if (!authRequired()) {
-    return await anonymousPrincipalForGate();
+    return await deps.anonymous();
   }
 
   let principal: Principal | null;
   try {
-    principal = await requirePrincipal();
+    principal = await deps.requirePrincipal();
   } catch {
     // Fail closed. A database error is not evidence that the caller is entitled.
     return refusal(requestId);
@@ -113,6 +112,24 @@ export async function guard(requestId?: string): Promise<Principal | Response> {
   if (!principal.authenticated) return refusal(requestId);
   return principal;
 }
+
+/**
+ * The three I/O edges of the gate, injectable ONLY so the decision paths can be
+ * unit-tested (the 401/403 refusals otherwise need a live Next request scope).
+ * Production code never passes the second argument; the defaults are the real
+ * implementations.
+ */
+export interface GateDeps {
+  inRequestScope: () => Promise<boolean>;
+  requirePrincipal: () => Promise<Principal | null>;
+  anonymous: () => Promise<Principal>;
+}
+
+const DEFAULT_GATE_DEPS: GateDeps = {
+  inRequestScope: () => inRequestScope(),
+  requirePrincipal: () => requirePrincipal(),
+  anonymous: () => anonymousPrincipalForGate(),
+};
 
 /** True when this code is running inside a Next request scope. `cookies()` is
  *  the cheapest probe: it throws outside a request and returns a jar inside one. */
@@ -182,8 +199,9 @@ export function roleAllows(role: Role, capability: Capability): boolean {
 export async function guardWith(
   capability: Capability,
   requestId?: string,
+  deps: GateDeps = DEFAULT_GATE_DEPS,
 ): Promise<Principal | Response> {
-  const principal = await guard(requestId);
+  const principal = await guard(requestId, deps);
   if (isRefusal(principal)) return principal;
   if (!roleAllows(principal.role, capability)) return forbidden(requestId);
   return principal;

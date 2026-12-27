@@ -55,16 +55,29 @@ accessibility re-audit by hand, a backup/restore drill, load/performance test.
 
 ## 3. What is NOT tested (gaps, deliberately named)
 
-1. **The 401 path of `guard()`** over HTTP with a forged/expired/revoked cookie.
-   This is the highest-value missing test; it needs a route-level test harness
-   with a Next request scope, or an e2e spec with `MEDISAATHI_AUTH_DEV_OPEN` unset.
+1. **The 401/403 decision paths are now unit-tested with a simulated request scope** —
+   `apps/web/tests/auth-gate-decisions.test.ts` (13 tests, 2026-12-27) injects
+   `GateDeps` into `guard()` / `guardWith()` and asserts: no session → 401
+   `authentication required`; `requirePrincipal` throwing → 401 (fail closed);
+   unauthenticated principal → 401; valid principal returned unchanged;
+   no-request-scope and `MEDISAATHI_AUTH_DEV_OPEN=1` → anonymous owner;
+   `viewer` → 403 on care_write/clinical_write/admin but allowed read;
+   `caregiver` care_write yes, clinical/admin 403; `clinician` clinical yes,
+   admin 403; owner everything; auth runs before role (401 not 403);
+   request id echoed.
+   **Still missing: an HTTP-level test** with a forged/expired/revoked cookie
+   against a live server (needs an e2e spec with `MEDISAATHI_AUTH_DEV_OPEN`
+   unset, or a request-scope harness).
 2. ~~`principalFromToken` expiry/revocation logic (unit)~~ — **covered 2026-12-27** by `apps/web/tests/session.test.ts` (8 tests).
 3. **Session fixation / token entropy** (property test absent; 32 random bytes
    is the argument, not a measurement).
-4. **Role-based authorisation over HTTP** — the policy and its tests exist
-   (`CAPABILITY_ROLES`, `guardWith`), but the 403 path is only unit-tested at the
-   policy level; no test drives a real request as a `viewer` role.
-5. **Backup and restore** — no test, no runbook.
+4. **Role-based authorisation over HTTP** — the policy tests, and now the 403
+   decision path via injected `GateDeps` (`auth-gate-decisions.test.ts`), exist;
+   no test yet drives a real HTTP request as a `viewer` role.
+5. ~~**Backup and restore** — no test, no runbook.~~ **Partially covered 2026-12-27**:
+   `tools/backup_sqlite.py` + `apps/api/tests/test_backup_sqlite.py` (7 tests,
+   synthetic WAL DB). No scheduled backup, off-host copy, encryption or
+   real-data restore drill.
 6. **Data retention and deletion** — absent; privacy decision open.
 7. **Encryption at rest** — absent.
 8. **Shared rate limiting** across workers — the limiter is per-process (SEC-005).
