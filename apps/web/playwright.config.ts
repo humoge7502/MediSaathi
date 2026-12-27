@@ -38,6 +38,11 @@ export default defineConfig({
       // for it — this test server is that request, made explicitly here rather
       // than assumed from an unset variable.
       MEDISAATHI_ALLOW_DEMO_RESET: "1",
+      // SEC-001's guard refuses anonymous HTTP callers; this test server is
+      // the demo deployment the DEV_OPEN opt-out exists for — the specs seed
+      // and drive the full surface with no login step. Explicit here, never
+      // implied, and never a real deployment's environment.
+      MEDISAATHI_AUTH_DEV_OPEN: "1",
     },
     url: "http://localhost:3457/api/evidence",
     reuseExistingServer: true,

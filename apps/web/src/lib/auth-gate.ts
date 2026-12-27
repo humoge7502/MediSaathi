@@ -94,6 +94,14 @@ export async function guard(requestId?: string): Promise<Principal | Response> {
     return anonymous;
   }
 
+  // MEDISAATHI_AUTH_DEV_OPEN=1 is the explicit cold-clone/demo opt-out (see
+  // authRequired): the surface serves the anonymous owner principal, which
+  // keeps `next dev` and the e2e tier usable with no login. Unset — the
+  // default an actual deployment ships — still enforces a real session.
+  if (!authRequired()) {
+    return await anonymousPrincipalForGate();
+  }
+
   let principal: Principal | null;
   try {
     principal = await requirePrincipal();
