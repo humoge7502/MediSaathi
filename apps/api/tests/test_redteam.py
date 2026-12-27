@@ -39,13 +39,18 @@ def test_confirm_rescreens_with_declared_context():
                     params={"sample_id": "RX-003", "context": "age_under_12"})
     assert r.status_code == 200
     body = r.json()
-    assert body["meta"]["verdict"] == "confirm_queue"  # queued before screening completes
+    # The population gate (hazard H-09) now answers before screening can queue:
+    # a declared child is outside the validated population, so the run is
+    # refused rather than screened against adult maxima.
+    assert body["meta"]["verdict"] == "refused"
+    assert body["data"]["verdict"]["refusal_reason"] == "outside_validated_population"
     pid = body["data"]["prescription_id"]
     assert body["data"]["context"] == {"age_under_12": True}  # persisted on state
 
-    # Resolve EVERY queued field (the gate law: all fields must be verified
-    # before any verdict beyond confirm_queue is issued).
-    verdict = "confirm_queue"
+    # Resolve EVERY queued field. The regression this test exists for is that
+    # the declared context survives a human confirmation; if it were dropped,
+    # the re-screen would no longer see a child and the refusal would vanish
+    # (exactly how RES-1 presented: a child silently became an adult).
     for item in body["data"]["confirm_queue"]:
         c = client.post(f"/api/v1/prescriptions/{pid}/confirm", json={
             "field_index": item["field_index"],
@@ -53,9 +58,11 @@ def test_confirm_rescreens_with_declared_context():
             "accepted": True})
         assert c.status_code == 200
         verdict = c.json()["meta"]["verdict"]
-    # With the context retained, the child contraindication MUST be flagged.
-    assert verdict == "contraindication", (
-        "context was dropped across confirm - contraindication screening lost")
+    assert verdict == "refused", (
+        "context was dropped across confirm - the population gate no longer "
+        "sees the declared child")
+    final = client.get(f"/api/v1/prescriptions/{pid}").json()["data"]["verdict"]
+    assert final["refusal_reason"] == "outside_validated_population"
 
 
 def test_confirm_rejects_out_of_range_field():

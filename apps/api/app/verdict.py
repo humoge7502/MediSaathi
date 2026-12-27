@@ -27,6 +27,7 @@ from medisaathi_contracts import (
 from medisaathi_contracts.models import ExtractionResult, SafetyReport
 
 from .safety.engine import REFUSE_BELOW, SafetyEngine
+from .safety.population import REASON_TOKEN, gating_contexts, refusal_detail
 
 _SEV_ORDER = {Severity.none: 0, Severity.mild: 1, Severity.moderate: 2, Severity.severe: 3}
 
@@ -34,7 +35,7 @@ _SEV_ORDER = {Severity.none: 0, Severity.mild: 1, Severity.moderate: 2, Severity
 def assemble(engine: SafetyEngine, extraction: ExtractionResult,
              report: SafetyReport, confirm_items: list[ConfirmItem],
              *, enable_refusal: bool = True, enable_queue: bool = True,
-             queue_unmatched: bool = True) -> Verdict:
+             queue_unmatched: bool = True, contexts: dict | None = None) -> Verdict:
     """Assemble the verdict under the gate law (first match wins).
 
     The keyword switches exist ONLY for the ablation harness (E-B in
@@ -65,6 +66,27 @@ def assemble(engine: SafetyEngine, extraction: ExtractionResult,
                 f"fused={g.prescription_fused:.2f}; bands={sorted(bands) or ['none']}"
             ),
             snapshot=g.threshold_set_id))
+
+    # Population gate (hazard H-09). Placed BEFORE every finding rule on
+    # purpose: a contraindication or interaction found for a patient outside the
+    # validated population is still a verdict this build cannot stand behind,
+    # because the rules it fired from were written for a different population.
+    # Over-inclusive by design — a false refusal costs a review, a false pass
+    # costs a patient. See apps/api/app/safety/population.py and HRD-10.
+    gated = gating_contexts(contexts)
+    if gated:
+        prov.append(ProvenanceEntry(
+            kind="population_gate", name="population exclusion",
+            source=(
+                "patient outside the validated population "
+                f"({', '.join(gated)}); no rule assessment presented"),
+            snapshot="population-gate-v1"))
+        return Verdict(
+            kind=VerdictKind.refused,
+            headline="Not evaluated: outside the validated population",
+            detail=refusal_detail(gated),
+            refusal_reason=REASON_TOKEN,
+            provenance=prov)
 
     if enable_refusal and extraction.fields and all(
             f.confidence < REFUSE_BELOW for f in extraction.fields):
