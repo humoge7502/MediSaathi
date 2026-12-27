@@ -96,9 +96,9 @@ row is `VERIFIED` for anything that depends on a human decision.
 
 | ID | Task | Status | Evidence |
 |---|---|---|---|
-| P4-1 | India CDSCO MDR-2017 classification assessment | **HUMAN_REVIEW_REQUIRED** | preparation doc exists at `docs/regulatory/INDIA_REGULATORY_ASSESSMENT.md`; classification is HRD-13 |
-| P4-2 | International assessment framework | **HUMAN_REVIEW_REQUIRED** | `docs/regulatory/{US,UK,EU,SINGAPORE}_REGULATORY_ASSESSMENT.md`; HRD-14 |
-| P4-3 | QMS plan | **IMPLEMENTED** | `docs/regulatory/QUALITY_MANAGEMENT_PLAN.md` (preparation artefact only) |
+| P4-1 | India CDSCO MDR-2017 classification assessment | **HUMAN_REVIEW_REQUIRED** | preparation doc `docs/regulatory/INDIA_REGULATORY_ASSESSMENT.md`; pointer created at `docs/REGULATORY_ASSESSMENT_INDIA.md`; `docs/REGULATORY_HUMAN_DECISIONS.md` lists decisions R-1..R-5 (HRD-13) as not made |; classification is HRD-13 |
+| P4-2 | International assessment framework | **HUMAN_REVIEW_REQUIRED** | `docs/regulatory/{US,UK,EU,SINGAPORE}_REGULATORY_ASSESSMENT.md`; `docs/INTERNATIONAL_REGULATORY_ROADMAP.md` created (11-question framework + status); HRD-14 |
+| P4-3 | QMS plan | **IMPLEMENTED** | `docs/regulatory/QUALITY_MANAGEMENT_PLAN.md` (preparation artefact only); pointer `docs/QUALITY_MANAGEMENT_PLAN.md`; **no ISO 13485 certification or audited QMS** |
 | P4-4 | Confirm the 21 July 2026 CDSCO MDS guidance wording | **NOT_STARTED** | needs a primary-source fetch; not done this pass |
 
 ---
@@ -119,7 +119,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 | ID | Task | Status | Evidence |
 |---|---|---|---|
 | P6-1 | Separate AI extraction from deterministic rules | **TESTED** | two-plane law in `docs/ARCHITECTURE.md`; copilot gated; parity pins engines |
-| P6-2 | AI governance docs / model register | **NOT_STARTED** | `docs/ai/AI_EVALUATION.md` exists; no model register |
+| P6-2 | AI governance docs / model register | **IMPLEMENTED (docs) / model register not populated** | Created `docs/AI_GOVERNANCE.md`, `docs/AI_MODEL_REGISTER.md` (records the known model touchpoints; states the pinned-version register does not exist), `docs/AI_EVALUATION_PLAN.md` (pointer to `docs/ai/AI_EVALUATION.md`), `docs/AI_FAILURE_HANDLING.md`. No clinical-performance claim. |
 | P6-3 | Prompt-injection protections, structured outputs, fallbacks | **IMPLEMENTED** | partial; exhausted in existing code — not audited this pass |
 
 ---
