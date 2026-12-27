@@ -127,7 +127,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 | P7-1 | Full suite green | **TESTED** | API 577; web 573/30 files/11,032 assertions; tsc + eslint; parity 164/164 v13; selftest 18/18; eval gate passed |
 | P7-2 | Process-global rate limiter test isolation | **TESTED** | `apps/api/tests/conftest.py` autouse fixture; full suite 577 in one run (`7527104`) |
 | P7-3 | Documented counts derived, not hand-typed | **TESTED** | `tools/check_claims.py --tier api|web` both OK after each count move |
-| P7-4 | CI green on PR #1 | **TESTED** | PR #1 head `9ddc5c2`: run `52104855337` **success** — api, web, web-e2e, container, secret scan, dependency review all green; `mergeable: MERGEABLE`, `mergeStateStatus: CLEAN`. Resolved by merging origin/master (LF dataset hashing, licence detection) and fixing the demo-check contraindication case for the H-09 gate. |
+| P7-4 | CI green on PR #1 | **TESTED** | PR #1 head `37c7ee1`: run `52105902594` **success** after one rerun — the first attempt failed only `e2e/pwa-delivery.spec.ts` ("a reminder … is not announced again on reopen"), a time-window-dependent headed test documented as needing a dose 2–180 min ahead of the real clock; it passed on rerun with no code change (a flake, recorded). Earlier head `9ddc5c2` was green too (run `52104855337`). `mergeable: MERGEABLE`, `mergeStateStatus: CLEAN`. Resolved by merging origin/master (LF dataset hashing, licence detection), fixing demo-check for the H-09 gate, and regenerating the manifest (`59d936cad6bacd07`). |
 | P7-5 | Accessibility / performance / backup-restore tests | **NOT_STARTED** this pass | existing e2e not re-run |
 
 ---
