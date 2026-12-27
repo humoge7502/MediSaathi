@@ -41,6 +41,7 @@ data-check:       ## derived-data gates: one identity per drug, no brand keyed t
 	$(PY) tools/build_dose_caps.py --check
 	$(PY) tools/build_web_dataset.py --check
 	$(PY) tools/build_corpus.py --verify
+	$(PY) tools/check_dataset_approval.py --structural-only
 
 claims-check:     ## re-derive every documented suite count from a real run (TD-16's remainder): bun test + pytest, then each doc site that quotes them
 	$(PY) tools/check_claims.py --tier all

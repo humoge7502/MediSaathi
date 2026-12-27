@@ -78,6 +78,17 @@ jobs:
         run: python eval/eval.py --ablation A1 > /dev/null
       - name: Demo check (offline sealed cases, all six verdict kinds)
         run: make demo-check
+      - name: Dataset licensing record is complete and self-consistent
+        # `make data-check` runs this too, but that target is also the one a
+        # contributor runs locally after a data edit, and it deliberately does
+        # not fail on the *commercial* verdict (7 sources are blocked today and
+        # will stay blocked until a human licenses them — a permanently red job
+        # is a job nobody reads). This step is the structural half promoted to a
+        # named CI step so the reason is visible in the checks list rather than
+        # buried in a make target: every dataset in data/sources.json must have a
+        # recorded approval decision, and the two files must not disagree about
+        # a licence. See docs/DATA_QUARANTINE_REGISTER.md.
+        run: python tools/check_dataset_approval.py --structural-only
       - name: Experiments (E-A..E-H, quick) - evidence spine smoke
         run: python tools/run_experiments.py --all --quick --json > /dev/null
       - name: Regimen corpus (mechanism A+B) rebuilds and verifies
