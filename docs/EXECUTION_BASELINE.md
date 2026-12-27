@@ -142,6 +142,23 @@ document, an AI model register, `docs/BACKUP_AND_RECOVERY.md`, a
 `docs/ACCESS_CONTROL_MATRIX.md`, and the `investor/` directory named above.
 These are tracked in `docs/MASTER_EXECUTION_TRACKER.md`.
 
+--- 
+
+**Post-baseline addendum (2026-12-27, same session).** The state in §1 and §8 was
+the starting state of this pass. It has since changed: `origin/master` (the two
+commits the branch was behind) was **merged in**, not rebased or force-pushed.
+The PR #1 conflicts were resolved — `.gitattributes`, `data/manifest.json`,
+`ml/manifest.py` now carry master's LF-normalised hashing; the merged data tree
+was re-manifested (`snapshot_id 59d936cad6bacd07`); `LICENSE` is master's plain
+MIT while `NOTICE` keeps the accurate NonCommercial data notice (and the test
+asserting that warning follows it to NOTICE); `bun.lock` keeps the branch's
+Next 16.5.3; `playwright.config.ts` carries both the auth dev-open and the
+higher test write budget. Then `tools/demo_check.py` was fixed for the H-09 gate
+(RX-079 + peptic_ulcer for contraindication; RX-009 + age_under_12 now refused).
+Result: PR #1 head `9ddc5c2` is **`MERGEABLE`/`CLEAN`**, CI run `52104855337`
+is **success** (all jobs). The PR itself has NOT been merged. HEAD is now
+`9ddc5c2` + the doc commit that added this addendum.
+
 ---
 
 ## 8. CI state

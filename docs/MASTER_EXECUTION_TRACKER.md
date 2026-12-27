@@ -127,7 +127,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 | P7-1 | Full suite green | **TESTED** | API 577; web 573/30 files/11,032 assertions; tsc + eslint; parity 164/164 v13; selftest 18/18; eval gate passed |
 | P7-2 | Process-global rate limiter test isolation | **TESTED** | `apps/api/tests/conftest.py` autouse fixture; full suite 577 in one run (`7527104`) |
 | P7-3 | Documented counts derived, not hand-typed | **TESTED** | `tools/check_claims.py --tier api|web` both OK after each count move |
-| P7-4 | CI green on PR #1 | **IN_PROGRESS / BLOCKED** | PR #1 `CONFLICTING`; 6 local commits not pushed; see baseline §8 |
+| P7-4 | CI green on PR #1 | **TESTED** | PR #1 head `9ddc5c2`: run `52104855337` **success** — api, web, web-e2e, container, secret scan, dependency review all green; `mergeable: MERGEABLE`, `mergeStateStatus: CLEAN`. Resolved by merging origin/master (LF dataset hashing, licence detection) and fixing the demo-check contraindication case for the H-09 gate. |
 | P7-5 | Accessibility / performance / backup-restore tests | **NOT_STARTED** this pass | existing e2e not re-run |
 
 ---
@@ -178,7 +178,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 | Question | Answer, 2026-12-27 |
 |---|---|
 | Do the software gates pass on this branch? | **Yes** — API 577, web 573, parity 164/164, eval gate, claims gates, lint, typecheck |
-| Is the branch mergeable into master? | **No** — `CONFLICTING`, 6 commits unpushed; CI on the PR head red |
+| Is the branch mergeable into master? | **Yes** — PR #1 `MERGEABLE`/`CLEAN`, CI run `52104855337` **success** on head `9ddc5c2` (master was merged in, not force-pushed; the PR itself has **not** been merged) |
 | Can the product be sold? | **No** — 7 of 8 clinical datasets blocked by licence; HRD-01..09 unresolved |
 | Is a child still screened against adult maxima? | **No** (both tiers refuse since `6acaed9`/`b105d74`) — but the boundary is not clinically approved (HRD-10) |
 | Are any clinical rules clinician-approved? | **No** — T6 = 0 |

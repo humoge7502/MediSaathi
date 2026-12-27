@@ -30,7 +30,7 @@ requirement of the lower ones must be met first.
 | Regulatory position is documented for the intended market | **Fails** — preparation-only assessment, no classification (HRD-13) |
 | Unapproved clinical rules are not enabled in a way that implies approval | **Partly** — the gate and provenance records are honest, but no rule is clinician-approved and the UI still presents deterministic verdicts with disclaimers |
 | No data-protection decision left unmade | **Fails** — consent/retention decisions open (HRD-09-adjacent, privacy decisions) |
-| Branch is mergeable and CI is green | **Fails** — PR #1 `CONFLICTING`, 6 commits unpushed; CI on the PR head is red in 3 jobs |
+| Branch is mergeable and CI is green | **Passes** — PR #1 `MERGEABLE`/`CLEAN`, CI run `52104855337` success on head `9ddc5c2` (merged master in; not force-pushed; PR not merged). This removes a release-engineering blocker but changes nothing in the clinical/legal columns above |
 
 None of these is a software-quality problem. **All the software gates pass**
 (API 577, web 573, parity 164/164, eval gate, claims, lint, typecheck) — and the
@@ -66,8 +66,10 @@ To move to **READY FOR CONTROLLED WORKFLOW EVALUATION**, in order:
 4. **HRD-11 / HRD-03** — attribute or retire the 571 uncited contraindication rules;
    approve the coverage-disclosure wording.
 5. **HRD-13** — obtain the India regulatory classification.
-6. **Merge gate** — resolve the master conflict (CRLF/LF data hashing), push the
-   six local commits, and get PR #1's CI green.
+6. **Merge gate** — **DONE 2026-12-27**: master merged in (LF dataset hashing,
+   licence detection resolved; not force-pushed), PR #1 `MERGEABLE`/`CLEAN`,
+   CI run `52104855337` **success** on head `9ddc5c2`. The PR has **not** been
+   merged — that is an explicit human/repo-owner action.
 7. **Phase Three** — complete the security audit (session, authorisation,
    uploads, LLM injection) and backup/restore.
 
