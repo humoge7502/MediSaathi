@@ -105,7 +105,11 @@ describe("POST /api/verify (safety plane over sealed perception)", () => {
     expect(b.ok).toBe(false);
   });
 
-  test("declared context reaches the plane: doxycycline + child -> contraindication", async () => {
+  test("declared context reaches the plane: doxycycline + child -> refused (population gate)", async () => {
+    // Hazard H-09: a declared child is outside the validated population, so the
+    // plane refuses BEFORE screening — no interaction, contraindication or dose
+    // assessment is presented. Before the gate this returned "contraindication"
+    // (the doxycycline dental-staining rule); the gate now answers first.
     const res = await verifyPOST(
       jsonReq("http://localhost/api/verify", {
         text: "Doxy-1 100 mg BD 5 days",
@@ -113,7 +117,7 @@ describe("POST /api/verify (safety plane over sealed perception)", () => {
       })
     );
     const b = await body(res);
-    expect(b.data!.verdict).toBe("contraindication");
+    expect(b.data!.verdict).toBe("refused");
   });
 });
 

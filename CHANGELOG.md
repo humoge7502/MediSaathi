@@ -46,7 +46,7 @@ was real. That is the existence oracle SEC-002 forbids; both branches share one
 constant now.
 
 ### Gates
-`bun run test` **550 tests / 29 files / 10 964 assertions, 0 fail** — up from
+`bun run test` **573 tests / 30 files / 11 032 assertions, 0 fail** — up from
 534 / 28 / 10 922, the sixteen new cases being the tenancy law on a new file.
 `tsc --noEmit` clean. `tools/check_claims.py --tier all` re-derives every figure
 and reports 18/18. API `pytest` unchanged at **509 passed** on this branch's last

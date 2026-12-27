@@ -55,6 +55,7 @@ import {
   parseStrength,
   strengthMismatch,
 } from "./schedule-rules";
+import { gatingContexts, refusalDetail } from "./population";
 
 export type Severity = "none" | "mild" | "moderate" | "severe";
 
@@ -516,6 +517,27 @@ export function runSafetyPlane(input: EngineInput): SafetyReport {
   const confirmed: NormalizedMed[] = [];
   const confirmQueue: ConfirmItem[] = [];
   const doseHazards: DoseHazardFinding[] = [];
+
+  // Population gate (hazard H-09). BEFORE every finding rule on purpose: a
+  // contraindication or interaction found for a patient outside the validated
+  // population is still a verdict this build cannot stand behind, because the
+  // rules it fired from were written for a different population. Mirrors the
+  // gate in apps/api/app/verdict.py; the two planes must agree. Over-inclusive
+  // by design — a false refusal costs a review, a false pass costs a patient.
+  // See ./population.ts and HRD-10.
+  const gated = gatingContexts(input.contexts);
+  if (gated.length > 0) {
+    return finish(
+      "refused",
+      refusalDetail(gated),
+      findings,
+      confirmed,
+      confirmQueue,
+      [],
+      {},
+      t0
+    );
+  }
 
   const meds = input.rawLines
     .filter((l) => l.trim().length > 0)

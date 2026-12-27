@@ -51,7 +51,7 @@ import os
 
 #: The corpus version this runner was written against, as the corpus stores it:
 #: an integer. TS mirrors this constant (`PARITY_VERSION` in parity.ts).
-PARITY_VERSION = 12
+PARITY_VERSION = 13
 
 GOLDEN_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "golden.json")
 
@@ -127,7 +127,8 @@ def run_parity_python() -> list[dict]:
             for line, conf in zip(case["lines"], case["confidences"], strict=True)
         ]
         report, _confirm_items, _all_verified = engine.run(fields, {c: True for c in case["contexts"]})
-        verdict = assemble(engine, _extraction_for(fields), report, _confirm_items)
+        verdict = assemble(engine, _extraction_for(fields), report, _confirm_items,
+                           contexts={c: True for c in case["contexts"]})
         finding_text = " ".join(
             [f.mechanism for f in report.interactions]
             + [f.note for f in report.contraindications]

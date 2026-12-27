@@ -1,5 +1,5 @@
 {
- "parity_version": 12,
+ "parity_version": 13,
  "vocabulary": [
   "pass",
   "interaction",
@@ -154,8 +154,9 @@
    "contexts": [
     "age_under_12"
    ],
-   "expect": "contraindication",
-   "expect_finding": "staining"
+   "expect": "refused",
+   "pre_gate_expect": "contraindication",
+   "why": "Re-sealed at parity v13 for hazard H-09: the declared context is outside the validated population, so the population gate refuses BEFORE screening. No contraindication or dose finding is published for this patient."
   },
   {
    "id": "P12",
@@ -168,8 +169,9 @@
    "contexts": [
     "pregnancy"
    ],
-   "expect": "contraindication",
-   "expect_finding": "teratogenic"
+   "expect": "refused",
+   "pre_gate_expect": "contraindication",
+   "why": "Re-sealed at parity v13 for hazard H-09: the declared context is outside the validated population, so the population gate refuses BEFORE screening. No contraindication or dose finding is published for this patient."
   },
   {
    "id": "P13",
@@ -182,8 +184,9 @@
    "contexts": [
     "renal_severe"
    ],
-   "expect": "contraindication",
-   "expect_finding": "lactic"
+   "expect": "refused",
+   "pre_gate_expect": "contraindication",
+   "why": "Re-sealed at parity v13 for hazard H-09: the declared context is outside the validated population, so the population gate refuses BEFORE screening. No contraindication or dose finding is published for this patient."
   },
   {
    "id": "P14",
@@ -909,8 +912,9 @@
    "contexts": [
     "age_under_12"
    ],
-   "expect": "contraindication",
-   "expect_finding": "dental staining and enam"
+   "expect": "refused",
+   "pre_gate_expect": "contraindication",
+   "why": "Re-sealed at parity v13 for hazard H-09: the declared context is outside the validated population, so the population gate refuses BEFORE screening. No contraindication or dose finding is published for this patient."
   },
   {
    "id": "P67",
@@ -923,8 +927,9 @@
    "contexts": [
     "pregnancy"
    ],
-   "expect": "contraindication",
-   "expect_finding": "discontinue unless lipid"
+   "expect": "refused",
+   "pre_gate_expect": "contraindication",
+   "why": "Re-sealed at parity v13 for hazard H-09: the declared context is outside the validated population, so the population gate refuses BEFORE screening. No contraindication or dose finding is published for this patient."
   },
   {
    "id": "P68",
@@ -937,8 +942,9 @@
    "contexts": [
     "hepatic_severe"
    ],
-   "expect": "contraindication",
-   "expect_finding": "lactic acidosis risk wit"
+   "expect": "refused",
+   "pre_gate_expect": "contraindication",
+   "why": "Re-sealed at parity v13 for hazard H-09: the declared context is outside the validated population, so the population gate refuses BEFORE screening. No contraindication or dose finding is published for this patient."
   },
   {
    "id": "P69",
@@ -965,8 +971,9 @@
    "contexts": [
     "pregnancy"
    ],
-   "expect": "contraindication",
-   "expect_finding": "neonatal sedation risk"
+   "expect": "refused",
+   "pre_gate_expect": "contraindication",
+   "why": "Re-sealed at parity v13 for hazard H-09: the declared context is outside the validated population, so the population gate refuses BEFORE screening. No contraindication or dose finding is published for this patient."
   },
   {
    "id": "P71",
@@ -993,8 +1000,9 @@
    "contexts": [
     "renal_severe"
    ],
-   "expect": "contraindication",
-   "expect_finding": "dose reduction required"
+   "expect": "refused",
+   "pre_gate_expect": "contraindication",
+   "why": "Re-sealed at parity v13 for hazard H-09: the declared context is outside the validated population, so the population gate refuses BEFORE screening. No contraindication or dose finding is published for this patient."
   },
   {
    "id": "P73",
@@ -1035,8 +1043,9 @@
    "contexts": [
     "age_under_18"
    ],
-   "expect": "contraindication",
-   "expect_finding": "arthropathy risk in grow"
+   "expect": "refused",
+   "pre_gate_expect": "contraindication",
+   "why": "Re-sealed at parity v13 for hazard H-09: the declared context is outside the validated population, so the population gate refuses BEFORE screening. No contraindication or dose finding is published for this patient."
   },
   {
    "id": "P76",
@@ -1859,9 +1868,9 @@
    "contexts": [
     "hepatic_severe"
    ],
-   "expect": "confirm_queue",
-   "why": "Two paracetamol brands, 4600 mg/day between them. Against the standing 4000 ceiling this is a warning (P143); the patient's declared severe liver disease lowers the operative maximum to 2000, so the same read is now past 1.5x a real ceiling and must reach a human.",
-   "expect_finding": "the declared conditions on this patient lower it from 4000 mg/day"
+   "expect": "refused",
+   "why": "Two paracetamol brands, 4600 mg/day between them. Against the standing 4000 ceiling this is a warning (P143); the patient's declared severe liver disease lowers the operative maximum to 2000, so the same read is now past 1.5x a real ceiling and must reach a human. Re-sealed at parity v13 for hazard H-09: the declared context is outside the validated population, so the population gate refuses BEFORE screening. No contraindication or dose finding is published for this patient.",
+   "pre_gate_expect": "confirm_queue"
   },
   {
    "id": "P143",
@@ -1889,10 +1898,9 @@
    "contexts": [
     "hepatic_severe"
    ],
-   "expect": "contraindication",
-   "why": "One line, 2600 mg/day. Liver disease makes it a contraindication and lowers the ceiling to 2000, but 2600 is still under 1.5x of 2000 — the escalation law does not move just because the ceiling did.",
-   "expect_finding": "lower it from 4000 mg/day",
-   "expect_not_finding": "daily dose exceeds the label maximum"
+   "expect": "refused",
+   "why": "One line, 2600 mg/day. Liver disease makes it a contraindication and lowers the ceiling to 2000, but 2600 is still under 1.5x of 2000 — the escalation law does not move just because the ceiling did. Re-sealed at parity v13 for hazard H-09: the declared context is outside the validated population, so the population gate refuses BEFORE screening. No contraindication or dose finding is published for this patient.",
+   "pre_gate_expect": "contraindication"
   },
   {
    "id": "P145",
@@ -1946,9 +1954,9 @@
    "contexts": [
     "pregnancy"
    ],
-   "expect": "contraindication",
-   "expect_finding": "teratogenic",
-   "why": "Lithium/pregnancy is an ABSOLUTE rule, but it was filed under 'lithium' while the brand row said 'lithium carbonate' — the strip a pregnant patient actually brings. Same drug, two identities, and the Ebstein anomaly rule was unreachable for the brand that prints the salt name."
+   "expect": "refused",
+   "why": "Lithium/pregnancy is an ABSOLUTE rule, but it was filed under 'lithium' while the brand row said 'lithium carbonate' — the strip a pregnant patient actually brings. Same drug, two identities, and the Ebstein anomaly rule was unreachable for the brand that prints the salt name. Re-sealed at parity v13 for hazard H-09: the declared context is outside the validated population, so the population gate refuses BEFORE screening. No contraindication or dose finding is published for this patient.",
+   "pre_gate_expect": "contraindication"
   },
   {
    "id": "P149",
@@ -2048,9 +2056,9 @@
    "contexts": [
     "pregnancy"
    ],
-   "expect": "contraindication",
-   "expect_finding": "artemether+lumefantrine",
-   "why": "A contraindication at combination granularity: 'artemether+lumefantrine' is absolute in pregnancy, and looking the rule up under 'artemether' or 'lumefantrine' finds nothing, so a first-trimester course was reported as a pass. 17 of the 1 267 contraindication rows are keyed this way."
+   "expect": "refused",
+   "why": "A contraindication at combination granularity: 'artemether+lumefantrine' is absolute in pregnancy, and looking the rule up under 'artemether' or 'lumefantrine' finds nothing, so a first-trimester course was reported as a pass. 17 of the 1 267 contraindication rows are keyed this way. Re-sealed at parity v13 for hazard H-09: the declared context is outside the validated population, so the population gate refuses BEFORE screening. No contraindication or dose finding is published for this patient.",
+   "pre_gate_expect": "contraindication"
   },
   {
    "id": "P156",
