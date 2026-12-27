@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { ok } from "@/lib/api-helpers";
 import { scopeFor } from "@/lib/session";
-import { guard, isRefusal } from "@/lib/auth-gate";
+import { guardWith, isRefusal } from "@/lib/auth-gate";
 import { computeAnalytics } from "@/lib/safety/adherence";
 
 export const runtime = "nodejs";
@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 /** GET /api/analytics — adherence analytics over the active plan (14-day window). */
 export async function GET() {
   // SEC-001: adherence analytics name a patient's doses. Authenticate first.
-  const principal = await guard();
+  const principal = await guardWith("read");
   if (isRefusal(principal)) return principal;
 
   const patient = await scopeFor(principal);

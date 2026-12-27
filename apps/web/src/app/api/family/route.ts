@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { ok, fail, audit, readJson, bodyError } from "@/lib/api-helpers";
 import { CODE_RE, codeHint, familyCode } from "@/lib/join-code";
 import { currentPrincipal, scopeFor } from "@/lib/session";
-import { guard, isRefusal } from "@/lib/auth-gate";
+import { guardWith, isRefusal } from "@/lib/auth-gate";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -35,7 +35,7 @@ export async function GET(req: Request) {
   if (code) {
     principal = await currentPrincipal();
   } else {
-    const gate = await guard();
+    const gate = await guardWith("read");
     if (isRefusal(gate)) return gate;
     principal = gate;
   }
@@ -85,7 +85,7 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   // SEC-001: linking a caregiver mints a capability that reads a patient's
   // escalations. Only an authenticated principal of that patient may mint one.
-  const gate = await guard();
+  const gate = await guardWith("care_write");
   if (isRefusal(gate)) return gate;
 
   let body: { caregiverName?: string; relation?: string; action?: string; eventId?: string; code?: string };

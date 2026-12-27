@@ -205,6 +205,19 @@ Rows are grouped by authority because the same person rarely owns two groups.
 | **Authority** | Founder + clinical lead. |
 | **Decision** | *(not made)* |
 
+### HRD-18 — Which role may perform which clinical or care action?
+
+| Field | Value |
+|---|---|
+| **Blocks** | Confirming the least-privilege capability table as approved. Enforcement itself is implemented and tested; it is the *policy* that needs sign-off. |
+| **Why engineering cannot decide** | Which professional may verify a prescription, resolve a pharmacist queue item, add a caregiver, or accept a dose on a patient's behalf is a **professional-responsibility** question, not a technical one. Getting it wrong in either direction causes harm: too permissive and an unauthorised person acts clinically; too restrictive and a pharmacist cannot do their job. |
+| **Evidence** | `src/lib/auth-gate.ts` defines `CAPABILITY_ROLES` (`read`, `care_write`, `clinical_write`, `admin`) and every guarded route calls `guardWith(capability)`; `apps/web/tests/auth-gate.test.ts` asserts the table and fails if a route reverts to bare `guard()`. The table is documented in `docs/ACCESS_CONTROL_MATRIX.md` §3 as a **provisional engineering default**. |
+| **What engineering has done** | Built the mechanism and a conservative starting policy: `viewer` reads only; `caregiver` adds care writes (doses, reminders, family coordination); `clinician`/`reviewer` add clinical writes (verify, plans, queue resolution); `owner`/`admin` also get demo reset. Changing a role's powers is a one-line, reviewable diff. |
+| **Options** | (a) Approve as-is. (b) Adjust per professional scope (e.g. only a pharmacist may resolve a queue item; only a prescriber may verify). (c) Introduce segregation of duties (a verifier may not also resolve their own queue item). |
+| **Cost of deferral** | The product enforces a role model nobody qualified has reviewed, so a pilot may either over- or under-permit. It is enforced, not absent, so the risk is a wrong policy rather than no policy. |
+| **Authority** | Clinical lead + counsel (professional scope), product owner for non-clinical roles. |
+| **Decision** | *(not made)* |
+
 ---
 
 ## Group C — Regulatory (authority: a qualified regulatory professional)
@@ -276,7 +289,7 @@ Rows are grouped by authority because the same person rarely owns two groups.
 | Group | Rows | Closed | The one that matters most |
 |---|---|---|---|
 | A — Data licensing | 9 | 0 | **HRD-02** (DDInter NonCommercial) — makes the product unsellable |
-| B — Clinical | 3 | 0 | **HRD-10** (population gate) — the only one measured in patient harm |
+| B — Clinical | 4 | 0 | **HRD-10** (population gate) — the only one measured in patient harm |
 | C — Regulatory | 2 | 0 | HRD-13 — India classification |
 | D — Company | 3 | 0 | HRD-15 — incorporation gates the rest |
 

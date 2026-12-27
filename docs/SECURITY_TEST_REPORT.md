@@ -42,7 +42,7 @@ accessibility re-audit by hand, a backup/restore drill, load/performance test.
 | Cross-patient access (direct object reference) | `apps/web/tests/ownership.test.ts` | dose action, plans, queue read/work-list/history/resolve; foreign id → same 404 as missing |
 | Cross-organisation access | `apps/web/tests/tenancy.test.ts` | two orgs on one DB; routes go through `scopeFor()` |
 | Forged / revoked / expired / idle session | — | **no automated test of `guard()`'s 401 path** — it needs a live Next request scope. `principalFromToken` logic is untested at unit level; e2e exercises 401 only with DEV_OPEN unset (not in current e2e config) |
-| Privilege escalation | — | **not applicable yet — no RBAC to escalate**. Any authenticated role can do anything (documented gap) |
+| Privilege escalation | `apps/web/tests/auth-gate.test.ts` | role-policy tests (viewer cannot write; caregiver cannot do clinical writes or admin; clinician/reviewer cannot admin; owner/admin allow all) plus a gate failing if any route reverts to bare `guard()`. Over HTTP, a 403 is returned for a role without the capability. **Policy is provisional (HRD-18)** |
 | CSRF / cross-origin mutation | `apps/web/tests/proxy.security.test.ts` | origin check, rate limiter, client-key contract mirrored with API tier |
 | Oversized / malformed body | `apps/web/tests/limits.test.ts`; `apps/api/tests/test_redteam.py` | bounded streaming read; 413 envelope |
 | Oversized / malformed upload | `apps/api/tests/test_redteam.py` | MIME allowlist, signature agreement, streaming cap |
@@ -61,7 +61,9 @@ accessibility re-audit by hand, a backup/restore drill, load/performance test.
 2. **`principalFromToken` expiry/revocation logic** (unit).
 3. **Session fixation / token entropy** (property test absent; 32 random bytes
    is the argument, not a measurement).
-4. **Role-based authorisation** — no RBAC exists.
+4. **Role-based authorisation over HTTP** — the policy and its tests exist
+   (`CAPABILITY_ROLES`, `guardWith`), but the 403 path is only unit-tested at the
+   policy level; no test drives a real request as a `viewer` role.
 5. **Backup and restore** — no test, no runbook.
 6. **Data retention and deletion** — absent; privacy decision open.
 7. **Encryption at rest** — absent.

@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { ok, fail, audit, readJson, bodyError } from "@/lib/api-helpers";
 import { answerCopilot } from "@/lib/ai/copilot";
 import { currentPrincipal, scopeFor } from "@/lib/session";
-import { guard, isRefusal } from "@/lib/auth-gate";
+import { guardWith, isRefusal } from "@/lib/auth-gate";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,7 +11,7 @@ export const maxDuration = 60;
 /** GET /api/copilot — knowledge-base stats for the UI. */
 export async function GET() {
   // SEC-001: even the knowledge-base counts describe a licensed corpus.
-  const gate = await guard();
+  const gate = await guardWith("read");
   if (isRefusal(gate)) return gate;
 
   const { KNOWLEDGE } = await import("@/lib/ai/knowledge");
@@ -27,7 +27,7 @@ export async function POST(req: Request) {
   // SEC-001 / SEC-012: the copilot answers questions about a named patient's
   // regimen. Authenticate BEFORE reading the body, so an unauthenticated caller
   // cannot use this endpoint as a free model proxy or a prompt-injection probe.
-  const gate = await guard();
+  const gate = await guardWith("read");
   if (isRefusal(gate)) return gate;
 
   let body: { question?: string; history?: { role: "user" | "assistant"; content: string }[] };

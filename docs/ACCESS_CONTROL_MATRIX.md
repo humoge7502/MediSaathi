@@ -56,29 +56,38 @@ lookup (fail-closed). The proxy (`src/proxy.ts`) adds rate limits and a
 cross-origin mutation check (403) but is **not** the authentication authority.
 
 A static coverage test — `apps/web/tests/auth-gate.test.ts` — fails if a new
-`route.ts` under `src/app/api` neither calls `guard()` nor is on the explicit
-public/exception list, or if an allowlist entry names a route that no longer
-exists (a stale grant). 10 tests.
+`route.ts` under `src/app/api` neither authenticates nor is on the explicit
+public/exception list, if an allowlist entry names a route that no longer exists
+(a stale grant), or if any route falls back to bare `guard()` instead of
+`guardWith(capability)`. 16 tests.
 
-## 3. Authorisation — the part that is NOT implemented
+## 3. Authorisation — role capabilities (provisional default)
 
-**Roles exist and are recorded, but no route checks them.** A user with role
-`viewer` can call every route a `clinician` or `owner` can. This is the known
-gap stated in `docs/global-platform/SECURITY_ARCHITECTURE.md` ("Role enforcement
-per resource — ABSENT"). The fix is a policy decision (which role may do what)
-as well as code, and is tracked in `docs/MASTER_EXECUTION_TRACKER.md` (P3).
+**Implemented 2026-12-27.** Every guarded route now calls
+`guardWith(capability)` instead of `guard()`, so authentication and the role
+check cannot drift apart at a new write route. The policy lives as data in
+`CAPABILITY_ROLES` (`src/lib/auth-gate.ts`):
 
-| Capability | Any authenticated user today? |
-|---|---|
-| Read patient scope | yes |
-| Run verify / build plan | yes |
-| Resolve a queue item | yes |
-| Log a dose action | yes |
-| Add a caregiver | yes |
-| Reset demo data | yes (also `MEDISAATHI_ALLOW_DEMO_RESET`) |
-| Run the eval suite | unauthenticated (see above) |
+| Capability | Roles allowed | Routes |
+|---|---|---|
+| `read` | owner, admin, clinician, reviewer, caregiver, viewer | analytics, copilot, metrics, plans GET, queue GET, queue/history, family GET, reminders GET |
+| `care_write` | owner, admin, clinician, reviewer, caregiver | doses/action, family POST, reminders POST |
+| `clinical_write` | owner, admin, clinician, reviewer | verify, plans POST, queue POST (resolve) |
+| `admin` | owner, admin | seed (demo reset) |
 
-**Not claimed:** least-privilege enforcement, RBAC, MFA/SSO.
+Refusal is `403 {"ok":false,"error":"forbidden for this role"}` — distinct from
+the gate's `401`, so a client can tell "not logged in" from "not permitted".
+A principal whose stored role is unrecognised is degraded to `viewer` by
+`principalFromToken`, so it can read but not write.
+
+**This policy is a provisional engineering default, not a clinical or
+professional determination.** Which role may approve a prescription, resolve a
+pharmacist queue or act for a patient is a professional-responsibility question
+that needs human sign-off; the table above is the conservative starting point
+and changing it is a reviewable one-line diff. The anonymous/demo principal is
+role `owner`, so the dev-open demo and e2e surface are unaffected.
+
+**Not claimed:** MFA/SSO, per-object ACLs, segregation-of-duties enforcement.
 
 ## 4. Tenant and patient isolation
 
@@ -111,4 +120,5 @@ Treating it as admin-only is an open decision.
 
 | Date | Change |
 |---|---|
-| 2026-12-27 | Initial matrix. Verified by reading routes; added `tests/auth-gate.test.ts` route-coverage gate. Role enforcement confirmed absent. |
+| 2026-12-27 | Initial matrix. Verified by reading routes; added `tests/auth-gate.test.ts` route-coverage gate. Role enforcement was confirmed absent. |
+| 2026-12-27 (later, same day) | **Role enforcement implemented**, not merely recorded: `guardWith(capability)` + `CAPABILITY_ROLES` in `src/lib/auth-gate.ts`; all 11 guarded routes converted; 16 tests including a gate that fails if any route reverts to bare `guard()`. The capability table is a provisional engineering default — registered as **HRD-18** for professional-responsibility sign-off. |

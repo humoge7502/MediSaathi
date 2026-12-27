@@ -4,7 +4,7 @@ import {
   prescriptionInScope, prescriptionClaimable,
 } from "@/lib/api-helpers";
 import { scopeFor } from "@/lib/session";
-import { guard, isRefusal } from "@/lib/auth-gate";
+import { guardWith, isRefusal } from "@/lib/auth-gate";
 import { scheduleFor, slotDates } from "@/lib/safety/adherence";
 import { PlanBlockedError, assertPlanAllowed, blockedReason } from "@/lib/queue";
 
@@ -19,7 +19,7 @@ export const maxDuration = 60;
  */
 export async function POST(req: Request) {
   // SEC-001: starting a therapy plan creates a patient's medication schedule.
-  const gate = await guard();
+  const gate = await guardWith("clinical_write");
   if (isRefusal(gate)) return gate;
 
   let body: { prescriptionId?: string };
@@ -229,7 +229,7 @@ export async function POST(req: Request) {
 /** GET /api/plans — active plan with today's doses. */
 export async function GET() {
   // SEC-001: the active plan and its doses are patient data.
-  const gate = await guard();
+  const gate = await guardWith("read");
   if (isRefusal(gate)) return gate;
 
   const principal = gate;

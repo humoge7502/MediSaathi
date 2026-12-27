@@ -34,7 +34,7 @@
  */
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { requirePrincipal, type Principal } from "@/lib/session";
+import { requirePrincipal, type Principal, type Role } from "@/lib/session";
 
 /** Paths that serve no patient data and must stay reachable without a session.
  *
@@ -136,6 +136,66 @@ async function anonymousPrincipalForGate(): Promise<Principal> {
 /** Narrow the union without an `as` cast at every call site. */
 export function isRefusal(value: Principal | Response): value is Response {
   return value instanceof Response;
+}
+
+/**
+ * Least-privilege capabilities (SEC-001 / role enforcement).
+ *
+ * WHAT WAS WRONG. `guard()` authenticated the caller but nobody checked WHAT
+ * the caller's role may do — a `viewer` could call every route a `clinician`
+ * or `owner` could. The role was recorded on the session and then ignored.
+ *
+ * THIS POLICY IS A PROVISIONAL ENGINEERING DEFAULT, pending product/clinical
+ * sign-off. It is deliberately conservative and named here as data, so that
+ * changing a role's powers is a reviewable diff rather than an invisible edit.
+ *
+ *   read            any authenticated role (viewer included)
+ *   care_write      owner, admin, clinician, reviewer, caregiver
+ *                   -- dose acknowledgement / reminders / family coordination
+ *   clinical_write  owner, admin, clinician, reviewer
+ *                   -- verify, plans, queue resolution
+ *   admin           owner, admin
+ *                   -- demo reset
+ *
+ * The anonymous/demo principal has role `owner`, so the dev-open e2e surface is
+ * unaffected. A principal whose stored role is invalid is already degraded to
+ * `viewer` by `principalFromToken`, so it can read but not write.
+ */
+export type Capability = "read" | "clinical_write" | "care_write" | "admin";
+
+export const CAPABILITY_ROLES: Readonly<Record<Capability, ReadonlySet<Role>>> = {
+  read: new Set<Role>(["owner", "admin", "clinician", "reviewer", "caregiver", "viewer"]),
+  care_write: new Set<Role>(["owner", "admin", "clinician", "reviewer", "caregiver"]),
+  clinical_write: new Set<Role>(["owner", "admin", "clinician", "reviewer"]),
+  admin: new Set<Role>(["owner", "admin"]),
+};
+
+/** True when `role` may perform `capability`. Pure; no I/O. */
+export function roleAllows(role: Role, capability: Capability): boolean {
+  return CAPABILITY_ROLES[capability].has(role);
+}
+
+/**
+ * The authenticated-and-authorised gate. Use this instead of `guard()` so the
+ * role check cannot be forgotten at a new write route.
+ */
+export async function guardWith(
+  capability: Capability,
+  requestId?: string,
+): Promise<Principal | Response> {
+  const principal = await guard(requestId);
+  if (isRefusal(principal)) return principal;
+  if (!roleAllows(principal.role, capability)) return forbidden(requestId);
+  return principal;
+}
+
+function forbidden(requestId?: string): Response {
+  const headers: Record<string, string> = {};
+  if (requestId) headers["x-request-id"] = requestId;
+  return NextResponse.json(
+    { ok: false, error: "forbidden for this role" },
+    { status: 403, headers },
+  );
 }
 
 function refusal(requestId?: string): Response {

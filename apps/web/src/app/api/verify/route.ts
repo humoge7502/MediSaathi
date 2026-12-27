@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { ok, fail, bumpMetric, audit, readJson, bodyError } from "@/lib/api-helpers";
 import { ensureScopePatient } from "@/lib/session";
-import { guard, isRefusal } from "@/lib/auth-gate";
+import { guardWith, isRefusal } from "@/lib/auth-gate";
 import { runSafetyPlane, overallConfidence } from "@/lib/safety/engine";
 import { DEFAULT_THRESHOLD_SET_ID } from "@/lib/safety/gate";
 import { applyRegimenEscalation } from "@/lib/regimen-state";
@@ -23,7 +23,7 @@ export async function POST(req: Request) {
   // medicines and the patient's declared contexts. Authenticate BEFORE reading
   // the body, so an anonymous caller cannot write patient rows at all — and so
   // the expensive perception tier is never reached without a session.
-  const gate = await guard();
+  const gate = await guardWith("clinical_write");
   if (isRefusal(gate)) return gate;
 
   let body: { text?: string; contexts?: string[] };

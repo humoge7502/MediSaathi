@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { ok, fail, audit, readJson, bodyError } from "@/lib/api-helpers";
 import { currentPrincipal, scopeFor } from "@/lib/session";
-import { guard, isRefusal } from "@/lib/auth-gate";
+import { guardWith, isRefusal } from "@/lib/auth-gate";
 import { catchUpGuidance } from "@/lib/safety/adherence";
 
 export const runtime = "nodejs";
@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
  */
 export async function POST(req: Request) {
   // SEC-001: marking a dose taken or skipped writes patient adherence history.
-  const gate = await guard();
+  const gate = await guardWith("care_write");
   if (isRefusal(gate)) return gate;
 
   let body: { doseId?: string; action?: string };

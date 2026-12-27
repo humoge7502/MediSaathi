@@ -4,7 +4,7 @@ import {
   prescriptionInScope,
 } from "@/lib/api-helpers";
 import { currentPrincipal, scopeFor } from "@/lib/session";
-import { guard, isRefusal } from "@/lib/auth-gate";
+import { guardWith, isRefusal } from "@/lib/auth-gate";
 import { normalizeLine, runSafetyPlane, overallConfidence } from "@/lib/safety/engine";
 import { DEFAULT_THRESHOLD_SET_ID } from "@/lib/safety/gate";
 import { applyRegimenEscalation } from "@/lib/regimen-state";
@@ -41,7 +41,7 @@ export async function GET(req: Request) {
   // a plain Request (the integration suite drives it directly).
   // SEC-001: the confirm queue is the professional review surface. It must not
   // be readable without a session — every row in it names a patient's medicine.
-  const principal = await guard();
+  const principal = await guardWith("read");
   if (isRefusal(principal)) return principal;
 
   const scope = await scopeFor(principal);
@@ -102,7 +102,7 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   // SEC-001: accepting or rejecting a confirmed medicine identity is a clinical
   // decision. Authenticate before reading the body or the row.
-  const gate = await guard();
+  const gate = await guardWith("clinical_write");
   if (isRefusal(gate)) return gate;
 
   let body: {

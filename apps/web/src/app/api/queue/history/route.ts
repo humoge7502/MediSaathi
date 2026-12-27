@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { ok, fail, prescriptionInScope } from "@/lib/api-helpers";
 import { scopeFor } from "@/lib/session";
-import { guard, isRefusal } from "@/lib/auth-gate";
+import { guardWith, isRefusal } from "@/lib/auth-gate";
 import { queueHistory } from "@/lib/queue";
 
 export const runtime = "nodejs";
@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
  *  not hand out. */
 export async function GET(req: Request) {
   // SEC-001: this is a patient's review audit trail. Authenticate first.
-  const gate = await guard();
+  const gate = await guardWith("read");
   if (isRefusal(gate)) return gate;
 
   const id = new URL(req.url).searchParams.get("prescriptionId");

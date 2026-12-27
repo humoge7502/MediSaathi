@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { ok } from "@/lib/api-helpers";
-import { guard, isRefusal } from "@/lib/auth-gate";
+import { guardWith, isRefusal } from "@/lib/auth-gate";
 import { SNAPSHOT } from "@/lib/safety/dataset";
 import { INTERACTIONS, CONTRAINDICATIONS, BRANDS } from "@/lib/safety/dataset";
 import { runSafetyPlane } from "@/lib/safety/engine";
@@ -27,7 +27,7 @@ export const dynamic = "force-dynamic";
  */
 export async function GET() {
   // SEC-001: per-organisation counters. Authenticate before reading them.
-  const principal = await guard();
+  const principal = await guardWith("read");
   if (isRefusal(principal)) return principal;
 
   const metrics = await db.metric.findMany({

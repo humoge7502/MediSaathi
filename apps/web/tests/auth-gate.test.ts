@@ -26,7 +26,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
-import { authRequired, isPublicPath } from "@/lib/auth-gate";
+import { authRequired, isPublicPath, roleAllows, CAPABILITY_ROLES } from "@/lib/auth-gate";
 
 const API_DIR = join(import.meta.dir, "..", "src", "app", "api");
 
@@ -141,18 +141,31 @@ describe("route coverage — every API route authenticates or is named", () => {
     expect(routes.map((r) => r.path)).toContain("/api/verify");
   });
 
-  test("every non-public route calls guard() and honours its Response", () => {
+  test("every non-public route calls guard()/guardWith() and honours its Response", () => {
     const offenders: string[] = [];
     for (const { file, path } of routes) {
       if (isPublicPath(path)) continue;
       if (UNAUTHENTICATED_BY_DESIGN.has(path)) continue;
       const src = readFileSync(file, "utf8");
-      const callsGuard = /\bawait\s+guard\s*\(|<guard>|\bguard\s*\(/.test(src);
+      const callsGuard = /\bawait\s+guard(?:With)?\s*\(|<guard>|\bguard\s*\(/.test(src);
       const honoursRefusal = /\bisRefusal\s*\(|\binstanceof\s+Response\b/.test(src);
       if (!callsGuard) offenders.push(`${path}: does not call guard()`);
       else if (!honoursRefusal) offenders.push(`${path}: calls guard() but never narrows the Response`);
     }
     expect(offenders).toEqual([]);
+  });
+
+  test("every guarded route uses guardWith(capability) — not bare guard()", () => {
+    // `guard()` only authenticates; `guardWith(capability)` also enforces that
+    // the authenticated role may perform that class of action. A write route
+    // reverting to bare guard() would silently reopen the role gap.
+    const bare: string[] = [];
+    for (const { file, path } of routes) {
+      const src = readFileSync(file, "utf8");
+      if (!/\bawait\s+guard\s*\(/.test(src)) continue;
+      bare.push(path);
+    }
+    expect(bare).toEqual([]);
   });
 
   test("every route in the auth-gate allowlist actually exists", () => {
@@ -168,6 +181,45 @@ describe("route coverage — every API route authenticates or is named", () => {
     const paths = new Set(routes.map((r) => r.path));
     for (const p of UNAUTHENTICATED_BY_DESIGN.keys()) {
       expect(paths.has(p), `${p} is exceptional in this test but has no route file`).toBe(true);
+    }
+  });
+});
+
+describe("role policy � least privilege (provisional default)", () => {
+  test("viewer can read but cannot write", () => {
+    expect(roleAllows("viewer", "read")).toBe(true);
+    expect(roleAllows("viewer", "care_write")).toBe(false);
+    expect(roleAllows("viewer", "clinical_write")).toBe(false);
+    expect(roleAllows("viewer", "admin")).toBe(false);
+  });
+
+  test("caregiver can do care writes but not clinical writes or admin", () => {
+    expect(roleAllows("caregiver", "care_write")).toBe(true);
+    expect(roleAllows("caregiver", "clinical_write")).toBe(false);
+    expect(roleAllows("caregiver", "admin")).toBe(false);
+  });
+
+  test("clinician and reviewer can do clinical writes but not admin", () => {
+    for (const r of ["clinician", "reviewer"] as const) {
+      expect(roleAllows(r, "clinical_write")).toBe(true);
+      expect(roleAllows(r, "admin")).toBe(false);
+    }
+  });
+
+  test("owner and admin can do everything", () => {
+    for (const r of ["owner", "admin"] as const) {
+      for (const c of ["read", "care_write", "clinical_write", "admin"] as const) {
+        expect(roleAllows(r, c), `${r} should allow ${c}`).toBe(true);
+      }
+    }
+  });
+
+  test("every role is covered by every capability set (no gaps, no unknown)", () => {
+    const roles = ["owner", "admin", "clinician", "reviewer", "caregiver", "viewer"] as const;
+    for (const c of Object.keys(CAPABILITY_ROLES) as (keyof typeof CAPABILITY_ROLES)[]) {
+      for (const r of roles) {
+        expect(typeof roleAllows(r, c)).toBe("boolean");
+      }
     }
   });
 });

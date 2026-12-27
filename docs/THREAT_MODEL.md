@@ -31,7 +31,7 @@
 | T1 | **Unauthenticated access** to patient data | `guard()` on every patient-data route; fail-closed; allowlist exact-match | Tests added for route coverage (`tests/auth-gate.test.ts`); live 401 over HTTP is e2e-level only |
 | T2 | **Cross-patient** access (IDOR) | id-taking routes check the row's patient is in scope; foreign id answers the same 404 as missing | SQLite lacks RLS; review-dependent |
 | T3 | **Cross-organisation** access | every patient query via `scopeFor(principal)` filtered by `organizationId`; query cannot compile without a principal | single-patient-per-org model; no multi-patient selection yet |
-| T4 | **Privilege escalation via roles** | role vocabulary validated; unknown → viewer | **No per-route role enforcement** — any authenticated role can do any action (see `ACCESS_CONTROL_MATRIX.md` §3) |
+| T4 | **Privilege escalation via roles** | role vocabulary validated; unknown → viewer; **`guardWith(capability)` enforces a least-privilege table on every guarded route** (2026-12-27) | policy is a provisional engineering default pending professional-responsibility sign-off (**HRD-18**); no per-object ACLs or segregation of duties |
 | T5 | **Stolen/expired/revoked session** replay | token hash stored; revoked/expired/idle rejected; logout + password change revoke | no MFA/SSO; no device list |
 | T6 | **Credential stuffing / account enumeration** | login constant-work scrypt (dummy hash for unknown emails), same 401 for wrong password and unknown email | no rate-limit specifically on login beyond proxy's generic bucket; no lockout |
 | T7 | **CSRF / cross-origin mutation** | proxy rejects mutating requests with a non-matching `Origin` (403); cookie `SameSite=Lax`, `HttpOnly` | — |
@@ -57,7 +57,8 @@ Nothing here is an audit result.
 
 ## 4. Highest-priority open items (engineering)
 
-1. **Role enforcement per route** (T4) — no RBAC yet.
+1. **Role-policy approval** (T4) — enforcement is implemented; the capability
+   table itself needs professional-responsibility sign-off (**HRD-18**).
 2. **Shared rate limiting / counters** (T20, SEC-005) — per-process only.
 3. **Encryption at rest / key management** — absent.
 4. **Backup and restore, tested** — absent.
