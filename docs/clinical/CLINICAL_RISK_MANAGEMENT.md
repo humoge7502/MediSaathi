@@ -230,12 +230,15 @@ for this repository means a named test, not a claim.
 |---|---|---|
 | Inherent safety by design | 6 | Separate identity fields; no I/O in decision path; refusal as success; required principal argument; default-deny auth; deterministic plane |
 | Protective measures in software | 8 | Confidence gate; confirm queue; `UNKNOWN` state; alias law; severity law; citation verification; scope refusal; exact-match allowlist |
-| Information for safety | 3 | Intended-use limits; finite-corpus disclosure (planned); population limits (planned) |
+| Information for safety | 3 | Intended-use limits; finite-corpus disclosure (planned); population limits (**implemented 2026-12-27 as a software refusal gate in both tiers**, boundary pending clinical approval) |
 
-**Information for safety is the weakest category: 2 of 3 disclosures are planned
-but not implemented.** ISO 14971 treats information for safety as the least
-effective control, so relying on it for H-02 and H-09 while not actually
-delivering it is a genuine gap, not a documentation formality.
+**Information for safety is the weakest category: the finite-corpus disclosure
+(H-02) is still planned, not implemented.** H-09 was moved out of a disclosure
+into an implemented fail-closed refusal gate on 2026-12-27 (both tiers), but
+its boundary is the engineering default, not an approved clinical limit
+(HRD-10). ISO 14971 treats information for safety as the least effective
+control; relying on a disclosure that does not exist for H-02 remains a genuine
+gap, not a documentation formality.
 
 ---
 
@@ -251,7 +254,7 @@ delivering it is a genuine gap, not a documentation formality.
 | H-06 | Critical/Remote | Reduce | **Not signed** |
 | H-07 | Catastrophic/Improbable | Accept | **Not signed** |
 | H-08 | Critical/Occasional | Reduce | **Not signed** |
-| H-09 | Critical/Occasional | **Reduce — weak; control absent** | **Not signed** |
+| H-09 | Critical/Occasional | **Reduce — control IMPLEMENTED in both tiers 2026-12-27** (`population.py` / `population.ts`, refuses before any finding); boundary + wording unapproved (**HRD-10**) | **Not signed** |
 | H-10 | Serious/Occasional | Reduce | **Not signed** |
 
 **No residual risk has been accepted by a qualified person.** Under ISO 14971 the

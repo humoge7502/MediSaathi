@@ -69,7 +69,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 | P2-5 | Approve the population boundary + wording | **HUMAN_REVIEW_REQUIRED** | HRD-10 — gate default is over-inclusive, not clinically approved |
 | P2-6 | Corpus-coverage disclosure (H-02) | **HUMAN_REVIEW_REQUIRED** | HRD-11 — wording is a clinical communication decision |
 | P2-7 | Formal clinical rule approval workflow / registry | **NOT_STARTED** | HRD-12; no reviewer exists; T6 = 0 |
-| P2-8 | Clinical hazard log deliverable | **NOT_STARTED** | hazard entries exist inside `docs/clinical/CLINICAL_RISK_MANAGEMENT.md` (H-01..H-10) but no separate log file |
+| P2-8 | Clinical hazard log deliverable | **IMPLEMENTED** | `docs/CLINICAL_HAZARD_LOG.md` — H-01..H-10 indexed with measured control state, test evidence and blocking human decision (HRD-10/11/18/03/12); every residual risk still **Not signed**. Source `docs/clinical/CLINICAL_RISK_MANAGEMENT.md` residual table updated (H-09 no longer "control absent"; information-for-safety count corrected). |
 | P2-9 | Clinically review the boundary | **HUMAN_REVIEW_REQUIRED** | same authority as HRD-10 |
 | P2-10 | Incidents process / patient harm reporting | **NOT_STARTED** | `docs/clinical/INCIDENT_MANAGEMENT.md` exists; not reconciled with mandate names |
 
