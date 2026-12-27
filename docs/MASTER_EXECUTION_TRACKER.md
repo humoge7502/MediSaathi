@@ -33,7 +33,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 | P0-3 | Author master execution tracker | **TESTED** | this file |
 | P0-4 | Author current architecture summary | **IMPLEMENTED** | `docs/ARCHITECTURE_CURRENT.md` |
 | P0-5 | Author release-readiness decision | **IMPLEMENTED** | `docs/RELEASE_READINESS.md` |
-| P0-6 | Author/refresh repository audit deliverable | **IMPLEMENTED** | mapped to `docs/audit/REPOSITORY_AUDIT.md` + `docs/audit/PROJECT_ANALYSIS_2026-10.md`; see baseline §7 |
+| P0-6 | Author/refresh repository audit deliverable | **IMPLEMENTED** | `docs/REPOSITORY_AUDIT.md` (2026-12-27) — F-01..F-20 current findings with the mandate's required fields (component, problem, severity, evidence, impact, fix, autonomous?, test). Prior `docs/audit/REPOSITORY_AUDIT.md` (2026-09-10) kept as historical. |
 | P0-7 | Verify prior docs against code (do not trust history) | **IN_PROGRESS** | three stale licensing claims corrected (baseline §5); several "missing" claims in old docs are stale (e.g. `NOTICE` exists now) |
 
 ---
