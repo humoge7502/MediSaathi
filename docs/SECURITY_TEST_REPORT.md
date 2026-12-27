@@ -20,7 +20,7 @@
 | Python tests | `pytest apps/api -q` | **600 passed** (was 584 before `test_rate_store.py` +16) |
 | Web typecheck | `bun run typecheck` | exit 0 |
 | Web lint | `bun run lint` | exit 0 |
-| Web tests | `bun test tests/` | **610 passed / 33 files** (11,160 assertions) |
+| Web tests | `bun test tests/` | **632 passed / 34 files** (11,256 assertions) |
 | Cross-engine parity | `python eval/parity/parity.py`, `bun run parity` | 164/164, law v13 |
 | CI on PR #1 head `aa2a222` | GitHub Actions `52142648525` | success — all 6 jobs including `container` and `web-e2e` (Playwright + axe) |
 

@@ -48,7 +48,7 @@ lawful, clinically-governed product.
 | Evidence provenance | Six tiers defined; interaction corpus 9,656/9,660 DDInter-derived; 571 of 1,267 contraindication rules carry no citation. **T6 = 0** |
 | Security | SEC-001 authentication enforcement and tenant isolation tests exist; not re-audited this pass. **No full Phase Three audit yet** |
 | Engineering gates | API 577, web 573, parity 164/164 v13, selftest 18/18, eval gate passed, claims gates OK, ruff/tsc/eslint clean. **One reproducible run of the full API suite after the flake fix** |
-| Commercial | Zero customers, zero interviews, zero revenue recorded. No price approved. Billing not built |
+| Commercial | Zero customers, zero interviews, zero revenue recorded. No price approved. Billing foundation exists (models/service/disabled provider/admin read route; `docs/BILLING_FOUNDATIONS.md`) but **payment collection is disabled**, no plan or price is seeded, no plan-limit enforcement is wired into product routes and there is no billing UI |
 | Regulatory | Assessments only; no classification, no approval |
 | Investment | Preparation documents only; no cap table, no raise |
 

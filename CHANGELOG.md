@@ -3,6 +3,23 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - billing foundations, without charging
+
+Phase Nine technical foundations (tracker P9-2): additive Prisma models
+`BillingPlan`, `OrganizationSubscription`, `UsageEvent`, `BillingInvoice` and
+`SupportCase`; an organisation-scoped service in `src/lib/billing/` (fail-closed
+entitlements from `limitsJson`, idempotent usage measurement, invoice history,
+support records); a `BillingProvider` interface whose only implementation
+refuses every operation; and an admin-only read route `GET /api/billing/overview`.
+No plan, price, subscription row or invoice is seeded; no existing product route
+enforces a plan limit yet; **payment collection is disabled** and no environment
+variable can enable it (pinned by tests). See `docs/BILLING_FOUNDATIONS.md`.
+
+### Gates
+`bun run test` **632 tests / 34 files / 11 256 assertions, 0 fail** — the new
+`tests/billing.test.ts` holds 22 of them. `tsc --noEmit` clean (`bun run lint`
+clean). API `pytest` unchanged at 600 on its last run (no API code touched).
+
 ## [Unreleased] - the tenant stopped being "whichever row came first"
 
 `scopePatient()` was `db.patient.findFirst()`. Every route in the app asked it
@@ -46,11 +63,14 @@ was real. That is the existence oracle SEC-002 forbids; both branches share one
 constant now.
 
 ### Gates
-`bun run test` **610 tests / 33 files / 11 160 assertions, 0 fail** — up from
-534 / 28 / 10 922, the sixteen new cases being the tenancy law on a new file.
-`tsc --noEmit` clean. `tools/check_claims.py --tier all` re-derives every figure
-and reports 18/18. API `pytest` unchanged at **509 passed** on this branch's last
-API run.
+`bun run test` **632 tests / 34 files / 11 256 assertions, 0 fail** — the
+current suite. This entry originally recorded 610 / 33 / 11 160 (the tenancy
+work added sixteen cases on a new file); the +22 since are the billing
+foundations in `tests/billing.test.ts` (Phase Nine, P9-2), and the count is
+refreshed here because `check_claims` treats the newest Gates line as current.
+`tsc --noEmit` clean. `tools/check_claims.py --tier all` re-derives every figure.
+API `pytest` unchanged at **509 passed** on this branch's last API run at the
+time of the entry (current: see README).
 
 ## [Unreleased] - the clone stopped arriving armed
 

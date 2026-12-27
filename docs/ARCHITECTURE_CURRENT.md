@@ -127,7 +127,10 @@ thing to be implemented twice; its boundary sets are asserted equal by a test.
 
 - Organisations, branches, staff roles/invitations (B2B tenancy).
 - Pharmacist review queue with assignment/approval/audit beyond the confirm queue.
-- Subscription/billing, usage measurement, invoice history.
+- Billing: **technical foundation only** (Prisma models, org-scoped service,
+  disabled provider interface, admin read route — `docs/BILLING_FOUNDATIONS.md`);
+  no payment collection, no seeded plans/prices, no plan-limit enforcement in
+  product routes, no billing UI.
 - Shared rate limiting / multi-worker counters: API tier has an optional shared
   SQLite store (`MEDISAATHI_RATE_STORE=sqlite`, same-host only); the web tier
   (`proxy.ts`) and schema-fail counters remain per-process; no cross-host store

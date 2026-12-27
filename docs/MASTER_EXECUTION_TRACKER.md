@@ -150,7 +150,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 | ID | Task | Status | Evidence |
 |---|---|---|---|
 | P9-1 | Business docs (model, pricing, ICP, sales) | **IMPLEMENTED (docs, unvalidated)** | `business/` now carries the 9 mandated files as pointers to `docs/business/*` + `docs/fundraising/FIVE_YEAR_FINANCIAL_MODEL.md`; none validated by a customer; no customer/revenue exists |
-| P9-2 | Billing / subscription foundations in code | **NOT_STARTED** | must not activate payment collection before entity/tax/pricing approved |
+| P9-2 | Billing / subscription foundations in code | **IMPLEMENTED (foundation) — payment collection disabled** | 2026-12-28: additive Prisma models `BillingPlan`, `OrganizationSubscription`, `UsageEvent`, `BillingInvoice`, `SupportCase`; org-scoped service `src/lib/billing/service.ts` (entitlements fail-closed, usage idempotency, invoice/support reads); provider interface with one disabled implementation (`src/lib/billing/provider.ts`); admin-only read route `GET /api/billing/overview`; 22 tests (`tests/billing.test.ts`). **No prices, plans, subscription rows or payment collection are seeded/activated**; no plan-limit enforcement wired into product routes; no UI; payment integration requires HRD-15/16 and legal/tax/terms decisions. See `docs/BILLING_FOUNDATIONS.md` |
 | P9-3 | Pricing approval | **HUMAN_REVIEW_REQUIRED** | HRD-16 — no customer, no interview, no revenue recorded anywhere |
 
 ---

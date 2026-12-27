@@ -38,6 +38,10 @@ model Organization {
   patients  Patient[]
   metrics   Metric[]
   users     User[]
+  subscriptions OrganizationSubscription[]
+  usageEvents   UsageEvent[]
+  invoices      BillingInvoice[]
+  supportCases  SupportCase[]
 }
 
 model Patient {
@@ -305,4 +309,115 @@ model Session {
 
   @@index([userId])
   @@index([expiresAt])
+}
+
+// ============================================================================
+// B2B billing foundations (Phase Nine, tracker P9-2) — ADDITIVE ONLY.
+//
+// No price, plan, subscription or invoice is seeded by the application. Every
+// row in these tables must be entered by an operator/administrator; payment
+// collection is not wired at all (see src/lib/billing/provider.ts, which has no
+// implementation that can charge). `priceMinor` is nullable on purpose: a plan
+// without an approved price (HRD-16) is a plan with no price, not a guess.
+//
+// Every table that belongs to a clinic carries organizationId and every access
+// path in src/lib/billing/service.ts filters by it (SEC-002 law).
+// ============================================================================
+
+// A subscription plan (catalogue entry). `code` is the stable identifier stored
+// on subscriptions. `limitsJson` is a JSON object of feature -> non-negative
+// integer limit, e.g. {"patients": 250}. Unreadable or absent limits resolve to
+// "not configured" (never to unlimited) — see resolveEntitlement().
+model BillingPlan {
+  id              String   @id @default(cuid())
+  code            String   @unique
+  name            String
+  description     String   @default("")
+  priceMinor      Int? // smallest currency unit; NULL until a human approves a price
+  currency        String   @default("INR")
+  billingInterval String   @default("month") // month | year
+  limitsJson      String   @default("{}")
+  active          Boolean  @default(false) // an unapproved plan is inactive
+  createdAt       DateTime @default(now())
+  subscriptions   OrganizationSubscription[]
+}
+
+// One organisation's subscription. `status` is a standard billing-lifecycle
+// token (SUBSCRIPTION_STATUSES in src/lib/billing/types.ts), not a commercial
+// term. Only `active` and `trialing` grant an entitlement.
+model OrganizationSubscription {
+  id                 String   @id @default(cuid())
+  organizationId     String
+  organization       Organization @relation(fields: [organizationId], references: [id])
+  planCode           String
+  plan               BillingPlan @relation(fields: [planCode], references: [code])
+  status             String   @default("incomplete")
+  provider           String   @default("none") // none | manual | future integration id
+  providerRef        String?
+  currentPeriodStart DateTime?
+  currentPeriodEnd   DateTime?
+  cancelAtPeriodEnd  Boolean  @default(false)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+  invoices           BillingInvoice[]
+
+  @@index([organizationId, createdAt])
+}
+
+// Usage measurement: an append-only counter event for an organisation. Never
+// holds patient data — only a metric name, an integer quantity and an optional
+// caller-supplied idempotency key. The unique constraint makes a retried
+// request with the same key a no-op (SQLite treats NULL keys as distinct, so
+// events without a key are all recorded).
+model UsageEvent {
+  id             String   @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  metric         String
+  quantity       Int      @default(1)
+  occurredAt     DateTime @default(now())
+  idempotencyKey String?
+
+  @@unique([organizationId, metric, idempotencyKey])
+  @@index([organizationId, metric, occurredAt])
+}
+
+// Invoice history. Rows are records of what an operator/external billing system
+// issued; nothing here generates a charge or talks to a payment provider.
+model BillingInvoice {
+  id             String   @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  subscriptionId String?
+  subscription   OrganizationSubscription? @relation(fields: [subscriptionId], references: [id])
+  number         String
+  status         String   @default("draft") // draft | open | paid | void | uncollectible
+  amountMinor    Int
+  currency       String   @default("INR")
+  issuedAt       DateTime?
+  dueAt          DateTime?
+  paidAt         DateTime?
+  externalRef    String?
+  createdAt      DateTime @default(now())
+
+  @@unique([organizationId, number])
+  @@index([organizationId, createdAt])
+}
+
+// Customer support records. Deliberately free of patient identifiers: a case is
+// about a clinic's account/operation, and the UI/documentation must not ask for
+// patient details here (the subject field is short and validated by the service).
+model SupportCase {
+  id             String   @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  subject        String
+  category       String   @default("general")
+  status         String   @default("open") // open | pending | resolved | closed
+  priority       String   @default("normal") // low | normal | high | urgent
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  resolvedAt     DateTime?
+
+  @@index([organizationId, status])
 }
