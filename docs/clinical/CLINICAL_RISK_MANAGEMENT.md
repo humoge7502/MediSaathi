@@ -200,12 +200,12 @@ for this repository means a named test, not a claim.
 | Harm | Dose error; the most likely route to real harm in actual use |
 | Pre-control severity / probability | **Critical / Probable** |
 | Pre-control acceptability | **Unacceptable** |
-| Controls | (1) Intended use excludes these populations (document). (2) The system must refuse to present a dose verdict for a patient outside the validated population. |
-| Post-control severity / probability | Critical / **Occasional** |
-| Post-control acceptability | **Reduce** — and the reduction is weak |
-| **Evidence** | **NONE.** No test exists because no such guard exists. |
-| Remaining gap | **This is the weakest control in the file.** The intended-use document excludes these populations, but nothing in the software enforces that exclusion. A clinician using the product on a child receives a dose verdict computed against adult caps, with no indication that it does not apply. |
-| Required action | A population gate in `runSafetyPlane` (or at the route) that detects an out-of-population patient and returns an explicit refusal for dose and contraindication functions. `HUMAN_APPROVAL_REQUIRED` for the threshold and wording. |
+| Controls | (1) Intended use excludes these populations (document). (2) The system must refuse to present a dose verdict for a patient outside the validated population. **(3) IMPLEMENTED 2026-12-27, API tier only:** `apps/api/app/safety/population.py` + the gate in `assemble()` refuses before any finding rule fires. |
+| Post-control severity / probability | Critical / **Occasional** — until (3) is verified across BOTH tiers and the web tier's `runSafetyPlane` is gated too |
+| Post-control acceptability | **Reduce** — the API half is done; the web tier is not, and the control is unapproved |
+| **Evidence** | `apps/api/tests/test_population_gate.py` — 34 tests, incl. a refusal for every paediatric band, pregnancy, lactation and renal/hepatic context, an adult-prescription **control** (without it a gate refusing everything would pass), a confirm-round-trip survival test (RES-1's failure mode), and a plan-blocked assertion. **API tier only.** |
+| Remaining gap | **The control exists only in the API tier.** The self-contained Next.js product tier has its own safety plane (`apps/web/src/lib/safety/engine.ts`, `runSafetyPlane`) and no population gate: a clinician using the web app on a child still receives a dose verdict computed against adult caps. The boundary is deliberately over-inclusive and **has not been reviewed by a clinician** (HRD-10). |
+| Required action | (a) Port the gate to `apps/web` (fail-closed refusal before any finding, same boundary constants). (b) `HUMAN_APPROVAL_REQUIRED` (HRD-10) for the threshold and the wording. |
 
 ### H-10 — Alert fatigue causes a real alert to be dismissed
 
