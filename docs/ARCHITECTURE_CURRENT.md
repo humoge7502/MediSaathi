@@ -1,0 +1,134 @@
+# ARCHITECTURE_CURRENT.md — the system as it is, not as a diagram claims
+
+**Document ID:** ARCH-CURRENT-001
+**Version:** 1.0
+**Date:** 2026-12-27
+**Canonical long-form:** `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`
+
+> This is a summary written for the execution pass. Where it and
+> `docs/ARCHITECTURE.md` disagree, the code wins and this file is to be corrected.
+
+---
+
+## 1. Two tiers, one law
+
+```
+  browser
+     │
+     ▼
+┌───────────────────────────────┐          ┌─────────────────────────────────┐
+│ apps/web  (Next.js 16)        │  optional │ apps/api (FastAPI, Python)      │
+│  - routes: /api/verify,       │  HTTP     │  - perception (OCR / fixtures)  │
+│    /api/plans, /api/queue,    │ ◄───────► │  - deterministic SafetyEngine   │
+│    /api/doses/action,         │           │  - verdict assembly (gate law)  │
+│    /api/family, /api/reminders│           │  - SQLite WAL store             │
+│    /api/copilot, /api/auth/*  │           │  - NLG templates (en/ta/hi)     │
+│  - TS safety plane (mirror)   │           │                                 │
+│  - Prisma + SQLite            │           │                                 │
+│  - PWA + service worker       │           │                                 │
+└───────────────────────────────┘          └─────────────────────────────────┘
+        │                                          │
+        └──────────────┬───────────────────────────┘
+                       ▼
+         packages/contracts (Pydantic v2 boundary models, CONTEXT_CODES)
+         data/ (CSV/JSON rule tables + sources manifest + dataset approval manifest)
+```
+
+**The two-plane law:** the model *reads*, the deterministic rules *decide*. The
+AI layer may extract and explain; it never sets a verdict. Both engines are
+separate implementations over the same tables, pinned together by the shared
+164-case parity corpus (`eval/parity/golden.json`, law v13).
+
+**The gate law (first match wins):** unusable input → refusal; low-confidence
+fields → confirm queue; unmatched medicines → confirm queue; contraindication;
+severe interaction; duplicate; moderate interaction; otherwise `pass`. A
+plan may only be built when no queue item is outstanding.
+
+**Population gate (new, hazard H-09):** before every rule, the declared patient
+context is checked against an explicit exclusion set (paediatric, pregnancy,
+lactation, renal/hepatic). A match returns `refused` with a reason and no
+findings. Implemented in `apps/api/app/safety/population.py` and
+`apps/web/src/lib/safety/population.ts`; the two sets are asserted equal by
+test.
+
+**Context lowering:** declared contexts still lower specific dose ceilings and
+fire specific contraindications for *in-population* contexts (e.g. `age_over_65`
+→ citalopram 20 mg). Out-of-population contexts now refuse instead.
+
+---
+
+## 2. Web tier — where things live
+
+| Concern | Path |
+|---|---|
+| Safety plane (TS) | `apps/web/src/lib/safety/engine.ts` (`runSafetyPlane`), `dataset.ts`, `dose-caps.generated.ts`, `tables.generated.ts`, `frequency.ts`, `regimen.ts`, `gate.ts`, `population.ts` |
+| Auth / session | `src/lib/auth-gate.ts` (`guard()`), `src/lib/session.ts`, `src/lib/password.ts`, routes `src/app/api/auth/login`, `logout` |
+| Tenant/patient scope | `scopePatient()` convention in route handlers; see `src/lib/api-helpers.ts`; tests `tests/ownership.test.ts`, `tests/tenancy.test.ts` |
+| Verification route | `src/app/api/verify/route.ts` — extract → safety plane → regimen escalation → persisted verdict |
+| Queue / plans / doses | `src/app/api/queue`, `/plans`, `/doses/action`, `/reminders`, `/family` |
+| AI | `src/lib/ai/*` — copilot with three gates, retrieval, evals; breaker; circuit breaker; model llm only for extraction/explanation |
+| Data layer | `prisma/schema.prisma` — SQLite via Prisma; no migrations dir observed (push-based) |
+
+**Security posture (presence only, not re-audited this pass):** SEC-001
+authentication enforced via `guard()` on patient-data routes; session expiry and
+revocation in `session.ts`; CSRF/CSP nonce in `src/proxy.ts`; per-process rate
+limiting. See `docs/global-platform/SECURITY_ARCHITECTURE.md` and
+`docs/security/SECURITY_AUDIT.md` for the prior audit.
+
+---
+
+## 3. API tier — where things live
+
+| Concern | Path |
+|---|---|
+| App / routes | `apps/api/app/main.py`, `app/routers/api.py` (v1 prefix), `app/routers/judge.py` (gated) |
+| Safety engine | `app/safety/engine.py`, `dosing.py`, `frequency.py`, `regimen.py`, `population.py` |
+| Verdict assembly | `app/verdict.py` (`assemble`, gate law + population gate) |
+| Perception | `app/vision.py` (fixture parser / live vision, key-gated) |
+| Store | `app/store.py` — SQLite WAL; `app/db.py` |
+| NLG | `app/nlg/templates.py` — en/ta/hi |
+| Security middleware | `app/middleware_security.py` — request-id, limiter, headers; `app/bounded_body.py` |
+| FHIR | `app/fhir.py` |
+| Queue | `app/queue.py` |
+
+**Persistence** is SQLite in both tiers (separate databases). Multi-tenant
+institutional persistence (organisations, branches, RBAC roles) is **not
+implemented** — this remains an event/demo-shaped single-tenant product.
+
+---
+
+## 4. Data and its rights
+
+- `data/sources.json` — provenance (what a dataset is).
+- `data/dataset_approval.json` — approval decision per dataset (what it may be
+  used for); enforced by `tools/check_dataset_approval.py`.
+- `docs/DATASET_REGISTER.md`, `DATA_LICENSING_MATRIX.md`,
+  `DATA_QUARANTINE_REGISTER.md`, `CLINICAL_DATA_PROVENANCE.md`.
+- 7 of 8 clinical datasets are blocked for a commercial build (see registers).
+
+**There is one copy of each clinical table and two engines read it**: the
+Python tier loads the CSVs at runtime; the web tier reads generated TS modules
+(`tools/build_web_dataset.py`, `tools/build_dose_caps.py`) whose hashes are
+asserted equal in tests.
+
+---
+
+## 5. Duplicated logic (the architectural debt, stated plainly)
+
+The safety plane exists twice — Python and TypeScript — by design, pinned by
+the parity corpus. The cost is that every rule change must be made in both.
+Known divergence risks are tracked (TD-12 regimen corpus, TD-13 fragile stratum,
+TD-19/20 coverage) in `docs/TECH_DEBT.md`. The population gate is the latest
+thing to be implemented twice; its boundary sets are asserted equal by a test.
+
+---
+
+## 6. What the architecture does not yet support
+
+- Organisations, branches, staff roles/invitations (B2B tenancy).
+- Pharmacist review queue with assignment/approval/audit beyond the confirm queue.
+- Subscription/billing, usage measurement, invoice history.
+- Shared rate limiting / multi-worker counters (per-process, TD-7/TD-18).
+- Encryption at rest / key management.
+- Backup and restore runbooks and tests.
+- Regulatory-grade change control (rule registry, approvals).

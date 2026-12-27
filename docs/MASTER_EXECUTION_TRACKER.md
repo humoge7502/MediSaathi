@@ -1,0 +1,187 @@
+# MASTER_EXECUTION_TRACKER.md — the durable record of this mandate
+
+**Document ID:** GOV-TRACK-001
+**Version:** 1.0
+**Date:** 2026-12-27
+**Baseline:** `docs/EXECUTION_BASELINE.md`
+
+> **What this is.** The one place that says what is done, what is verified, and
+> what is blocked on a human. Every row has a status from the closed set below.
+> `HUMAN_REVIEW_REQUIRED` is never written as `VERIFIED`. No row claims clinical
+> validation, regulatory approval, a licence, a customer or revenue.
+>
+> **Statuses:** NOT_STARTED · IN_PROGRESS · IMPLEMENTED · TESTED · VERIFIED ·
+> HUMAN_REVIEW_REQUIRED · BLOCKED · DEFERRED
+
+---
+
+## Rule of use
+
+A row may only be moved to `TESTED` when a listed test exists and passes on
+the commit named in the Evidence column. `VERIFIED` additionally requires the
+result to be reproducible from the commands in `EXECUTION_BASELINE.md` §4. No
+row is `VERIFIED` for anything that depends on a human decision.
+
+---
+
+## Phase Zero — repository discovery
+
+| ID | Task | Status | Evidence / note |
+|---|---|---|---|
+| P0-1 | Inspect repository tree, history, PRs, CI | **TESTED** | `EXECUTION_BASELINE.md` §§1,4,8. PR #1 head, 3 failing CI jobs; branch 28 ahead of master, 2 behind |
+| P0-2 | Author execution baseline | **TESTED** | `docs/EXECUTION_BASELINE.md` |
+| P0-3 | Author master execution tracker | **TESTED** | this file |
+| P0-4 | Author current architecture summary | **IMPLEMENTED** | `docs/ARCHITECTURE_CURRENT.md` |
+| P0-5 | Author release-readiness decision | **IMPLEMENTED** | `docs/RELEASE_READINESS.md` |
+| P0-6 | Author/refresh repository audit deliverable | **IMPLEMENTED** | mapped to `docs/audit/REPOSITORY_AUDIT.md` + `docs/audit/PROJECT_ANALYSIS_2026-10.md`; see baseline §7 |
+| P0-7 | Verify prior docs against code (do not trust history) | **IN_PROGRESS** | three stale licensing claims corrected (baseline §5); several "missing" claims in old docs are stale (e.g. `NOTICE` exists now) |
+
+---
+
+## Phase One — dataset licensing (P0)
+
+| ID | Task | Status | Evidence |
+|---|---|---|---|
+| P1-1 | Machine-readable dataset approval manifest | **TESTED** | `data/dataset_approval.json`; `data/sources.json` unchanged as provenance record |
+| P1-2 | Enforcement gate, three separated modes | **TESTED** | `tools/check_dataset_approval.py`; structural mode in `make data-check` and a named CI step (`.github/workflows/ci.yml`) |
+| P1-3 | Negative-first gate tests | **TESTED** | `apps/api/tests/test_dataset_approval.py` — 25 tests; includes `test_commercial_mode_fails_today` |
+| P1-4 | Dataset register | **TESTED** | `docs/DATASET_REGISTER.md` — 16 datasets, counts measured |
+| P1-5 | Licensing matrix | **TESTED** | `docs/DATA_LICENSING_MATRIX.md` |
+| P1-6 | Quarantine register | **TESTED** | `docs/DATA_QUARANTINE_REGISTER.md` — 7 blocked, 7 of 8 clinical datasets |
+| P1-7 | Clinical data provenance | **TESTED** | `docs/CLINICAL_DATA_PROVENANCE.md` — 6 evidence tiers; T6 = 0 |
+| P1-8 | Human decisions register | **TESTED** | `docs/HUMAN_REQUIRED_DECISIONS.md` — 17 rows, HRD-01..17, no dangling references |
+| P1-9 | Clear the 571 uncited contraindication rows | **BLOCKED** | HRD-03 clinical attribution; engineering cannot decide which rules to keep |
+| P1-10 | Separate commingled strata (brands, salad) by provenance | **NOT_STARTED** | would reduce the commercial blocker; depends on direction from HRD-01/08 |
+| P1-11 | Obtain commercial licence / replacement for DDInter corpus | **HUMAN_REVIEW_REQUIRED** | HRD-02 — makes product unsellable |
+| P1-12 | Confirm UMLS licence held by operating entity | **HUMAN_REVIEW_REQUIRED** | HRD-07 |
+| P1-13 | Add `data/LICENSES/` full upstream licence texts | **NOT_STARTED** | CC BY requires the licence text be provided; `NOTICE` has the URLs |
+
+---
+
+## Phase Two — clinical safety and governance (P0/P1)
+
+| ID | Task | Status | Evidence |
+|---|---|---|---|
+| P2-1 | Population gate — API tier | **TESTED** | `apps/api/app/safety/population.py` + gate in `verdict.py` before every rule; `6acaed9` |
+| P2-2 | Population gate — web tier | **TESTED** | `apps/web/src/lib/safety/population.ts` + gate at top of `runSafetyPlane`; `b105d74` |
+| P2-3 | Gate tests, both tiers + cross-tier equality | **TESTED** | `apps/api/tests/test_population_gate.py` 34; `apps/web/tests/population-gate.test.ts` 23 |
+| P2-4 | Re-seal parity corpus for gated contexts | **TESTED** | v12→v13; 13 cases re-labelled with `pre_gate_expect`; both runners 164/164 |
+| P2-5 | Approve the population boundary + wording | **HUMAN_REVIEW_REQUIRED** | HRD-10 — gate default is over-inclusive, not clinically approved |
+| P2-6 | Corpus-coverage disclosure (H-02) | **HUMAN_REVIEW_REQUIRED** | HRD-11 — wording is a clinical communication decision |
+| P2-7 | Formal clinical rule approval workflow / registry | **NOT_STARTED** | HRD-12; no reviewer exists; T6 = 0 |
+| P2-8 | Clinical hazard log deliverable | **NOT_STARTED** | hazard entries exist inside `docs/clinical/CLINICAL_RISK_MANAGEMENT.md` (H-01..H-10) but no separate log file |
+| P2-9 | Clinically review the boundary | **HUMAN_REVIEW_REQUIRED** | same authority as HRD-10 |
+| P2-10 | Incidents process / patient harm reporting | **NOT_STARTED** | `docs/clinical/INCIDENT_MANAGEMENT.md` exists; not reconciled with mandate names |
+
+---
+
+## Phase Three — security and privacy (P0)
+
+| ID | Task | Status | Evidence |
+|---|---|---|---|
+| P3-1 | Authentication enforcement (SEC-001) | **IMPLEMENTED** | `auth-gate.ts`, `guard()`, commits `571ba01`, `e8ff206` — present; full audit not done this pass |
+| P3-2 | Tenant / patient isolation tests | **IMPLEMENTED** | `tenancy.test.ts`, `ownership.test.ts` (existing); not re-verified this pass |
+| P3-3 | Security audit of auth, session, RBAC, CSRF, uploads, LLM injection | **NOT_STARTED** | Phase Three not begun this pass |
+| P3-4 | Threat model / access-control matrix / privacy architecture | **NOT_STARTED** at mandate paths | `docs/global-platform/SECURITY_ARCHITECTURE.md`, `PRIVACY_ARCHITECTURE.md`, `docs/security/SECURITY_AUDIT.md` exist as inputs |
+| P3-5 | Backup/recovery, retention/deletion | **NOT_STARTED** | no `BACKUP_AND_RECOVERY.md`; deletion retention is HRD-09-adjacent privacy decision |
+| P3-6 | Shared rate limiting (SEC-005) | **NOT_STARTED** | limiter is per-process (TD-7/TD-18) |
+
+---
+
+## Phase Four — regulatory readiness (P1)
+
+| ID | Task | Status | Evidence |
+|---|---|---|---|
+| P4-1 | India CDSCO MDR-2017 classification assessment | **HUMAN_REVIEW_REQUIRED** | preparation doc exists at `docs/regulatory/INDIA_REGULATORY_ASSESSMENT.md`; classification is HRD-13 |
+| P4-2 | International assessment framework | **HUMAN_REVIEW_REQUIRED** | `docs/regulatory/{US,UK,EU,SINGAPORE}_REGULATORY_ASSESSMENT.md`; HRD-14 |
+| P4-3 | QMS plan | **IMPLEMENTED** | `docs/regulatory/QUALITY_MANAGEMENT_PLAN.md` (preparation artefact only) |
+| P4-4 | Confirm the 21 July 2026 CDSCO MDS guidance wording | **NOT_STARTED** | needs a primary-source fetch; not done this pass |
+
+---
+
+## Phase Five — enterprise product architecture (P1/P2)
+
+| ID | Task | Status | Evidence |
+|---|---|---|---|
+| P5-1 | Organisations / branches / roles | **NOT_STARTED** | current app is single-patient-scope product tier; no org model observed in this pass |
+| P5-2 | Pharmacist review workflow | **NOT_STARTED** | confirm queue exists; no role-based review workflow implemented |
+| P5-3 | Org-level analytics/reporting | **NOT_STARTED** | |
+| P5-4 | Multilingual instructions | **IMPLEMENTED** | NLG templates (`apps/api/app/nlg/templates.py`), spoken plan, en/ta/hi; no clinical approval of wording |
+
+---
+
+## Phase Six — AI and automation governance (P1)
+
+| ID | Task | Status | Evidence |
+|---|---|---|---|
+| P6-1 | Separate AI extraction from deterministic rules | **TESTED** | two-plane law in `docs/ARCHITECTURE.md`; copilot gated; parity pins engines |
+| P6-2 | AI governance docs / model register | **NOT_STARTED** | `docs/ai/AI_EVALUATION.md` exists; no model register |
+| P6-3 | Prompt-injection protections, structured outputs, fallbacks | **IMPLEMENTED** | partial; exhausted in existing code — not audited this pass |
+
+---
+
+## Phase Seven — testing and release engineering (P1)
+
+| ID | Task | Status | Evidence |
+|---|---|---|---|
+| P7-1 | Full suite green | **TESTED** | API 577; web 573/30 files/11,032 assertions; tsc + eslint; parity 164/164 v13; selftest 18/18; eval gate passed |
+| P7-2 | Process-global rate limiter test isolation | **TESTED** | `apps/api/tests/conftest.py` autouse fixture; full suite 577 in one run (`7527104`) |
+| P7-3 | Documented counts derived, not hand-typed | **TESTED** | `tools/check_claims.py --tier api|web` both OK after each count move |
+| P7-4 | CI green on PR #1 | **IN_PROGRESS / BLOCKED** | PR #1 `CONFLICTING`; 6 local commits not pushed; see baseline §8 |
+| P7-5 | Accessibility / performance / backup-restore tests | **NOT_STARTED** this pass | existing e2e not re-run |
+
+---
+
+## Phase Eight — customer-ready product (P2)
+
+| ID | Task | Status | Evidence |
+|---|---|---|---|
+| P8-1 | Clean B2B onboarding UI | **NOT_STARTED** | product is consumer-shaped; org onboarding absent |
+| P8-2 | Product requirements, onboarding playbook, pilot implementation guide | **HEADING EXISTS** | `docs/PRD.md`, `docs/business/PILOT_PROGRAMME.md`; not renamed to mandate paths |
+
+---
+
+## Phase Nine — business and revenue readiness (P3)
+
+| ID | Task | Status | Evidence |
+|---|---|---|---|
+| P9-1 | Business docs (model, pricing, ICP, sales) | **PREPARATION EXISTS** | `docs/business/*.md` — none validated by a customer |
+| P9-2 | Billing / subscription foundations in code | **NOT_STARTED** | must not activate payment collection before entity/tax/pricing approved |
+| P9-3 | Pricing approval | **HUMAN_REVIEW_REQUIRED** | HRD-16 — no customer, no interview, no revenue recorded anywhere |
+
+---
+
+## Phase Ten — investor and acquisition readiness (P3/P4)
+
+| ID | Task | Status | Evidence |
+|---|---|---|---|
+| P10-1 | Investor docs (pitch, cap table, valuation scenarios) | **PREPARATION EXISTS** | `docs/fundraising/*.md`; illustrative only |
+| P10-2 | Confirm traction | **NONE** | zero customers, zero interviews, zero revenue — must not be invented |
+| P10-3 | Cap table / equity decisions | **HUMAN_REVIEW_REQUIRED** | HRD-17 — founder decision |
+| P10-4 | Investor data room | **NOT_STARTED** | `docs/fundraising/DATA_ROOM_INDEX.md` exists as a checklist |
+
+---
+
+## Phase Eleven — documentation and project governance (P3)
+
+| ID | Task | Status | Evidence |
+|---|---|---|---|
+| P11-1 | README / CONTRIBUTING / SECURITY / CHANGELOG accurate | **IN_PROGRESS** | counts re-derived; docs reconciled where measured |
+| P11-2 | PR #1 finding-by-finding remediation report | **NOT_STARTED** | PR body read; the three "needs a human" findings map to HRD-02, HRD-10, HRD-03/provenance |
+| P11-3 | GitHub governance settings | **NOT_STARTED** | explicitly out of scope without repository-authorisation; do not change settings |
+| P11-4 | CODE_OF_CONDUCT / CODEOWNERS / templates | **NOT_STARTED** | templates exist under `.github/` |
+
+---
+
+## The one-page truth
+
+| Question | Answer, 2026-12-27 |
+|---|---|
+| Do the software gates pass on this branch? | **Yes** — API 577, web 573, parity 164/164, eval gate, claims gates, lint, typecheck |
+| Is the branch mergeable into master? | **No** — `CONFLICTING`, 6 commits unpushed; CI on the PR head red |
+| Can the product be sold? | **No** — 7 of 8 clinical datasets blocked by licence; HRD-01..09 unresolved |
+| Is a child still screened against adult maxima? | **No** (both tiers refuse since `6acaed9`/`b105d74`) — but the boundary is not clinically approved (HRD-10) |
+| Are any clinical rules clinician-approved? | **No** — T6 = 0 |
+| Is there a regulatory classification or approval? | **No** — assessment only, HRD-13 open |
+| Are there customers or revenue? | **No** — none recorded, none may be invented |
+| Release decision | **NOT READY FOR EXTERNAL PILOT** — see `docs/RELEASE_READINESS.md` |

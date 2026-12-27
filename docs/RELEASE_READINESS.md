@@ -1,0 +1,99 @@
+# RELEASE_READINESS.md — the release decision and the evidence for it
+
+**Document ID:** GOV-REL-001
+**Version:** 1.0
+**Date:** 2026-12-27
+**Baseline:** `docs/EXECUTION_BASELINE.md`
+
+---
+
+## The decision (choose exactly one of the mandate's four)
+
+# NOT READY FOR EXTERNAL PILOT
+
+This is the lowest of the four statuses and it is the correct one. The section
+below states the evidence for choosing it rather than a stronger status, and
+what would have to change to move up.
+
+---
+
+## Why not a stronger status
+
+The four possible statuses are ordered. To choose a stronger one, every
+requirement of the lower ones must be met first.
+
+| Requirement to be "READY FOR CONTROLLED WORKFLOW EVALUATION" | State |
+|---|---|
+| No patient-data function depends on unlicensed data | **Fails** — 7 of 8 clinical datasets are blocked for commercial use; even a *controlled evaluation* would need the data rights settled or a non-commercial arrangement with a clear legal basis (HRD-01..09) |
+| The clinical boundary of the product is approved by a qualified clinician | **Fails** — the H-09 population gate exists, but its boundary and wording are an engineering default, not approved (HRD-10) |
+| A qualified clinical reviewer is appointed | **Fails** — no clinical lead exists (HRD-12); T6 (clinician-approved rules) = 0 |
+| Regulatory position is documented for the intended market | **Fails** — preparation-only assessment, no classification (HRD-13) |
+| Unapproved clinical rules are not enabled in a way that implies approval | **Partly** — the gate and provenance records are honest, but no rule is clinician-approved and the UI still presents deterministic verdicts with disclaimers |
+| No data-protection decision left unmade | **Fails** — consent/retention decisions open (HRD-09-adjacent, privacy decisions) |
+| Branch is mergeable and CI is green | **Fails** — PR #1 `CONFLICTING`, 6 commits unpushed; CI on the PR head is red in 3 jobs |
+
+None of these is a software-quality problem. **All the software gates pass**
+(API 577, web 573, parity 164/164, eval gate, claims, lint, typecheck) — and the
+decision is still the lowest status, because passing tests is not the same as a
+lawful, clinically-governed product.
+
+---
+
+## What evidence supports the lowest status — and what has genuinely improved
+
+| Area | State, measured |
+|---|---|
+| Patient safety (H-09) | The population gate now refuses out-of-population verdicts in **both** tiers, before any finding rule. A child's prescription is no longer screened against adult maxima. **Boundary not clinically approved** |
+| Data licensing | A machine-readable approval manifest and an enforcing gate exist; a commercial build fails with 7 violations by design, so the restriction cannot be forgotten. **The licences themselves are unresolved** |
+| Evidence provenance | Six tiers defined; interaction corpus 9,656/9,660 DDInter-derived; 571 of 1,267 contraindication rules carry no citation. **T6 = 0** |
+| Security | SEC-001 authentication enforcement and tenant isolation tests exist; not re-audited this pass. **No full Phase Three audit yet** |
+| Engineering gates | API 577, web 573, parity 164/164 v13, selftest 18/18, eval gate passed, claims gates OK, ruff/tsc/eslint clean. **One reproducible run of the full API suite after the flake fix** |
+| Commercial | Zero customers, zero interviews, zero revenue recorded. No price approved. Billing not built |
+| Regulatory | Assessments only; no classification, no approval |
+| Investment | Preparation documents only; no cap table, no raise |
+
+---
+
+## The minimum path to the next status
+
+To move to **READY FOR CONTROLLED WORKFLOW EVALUATION**, in order:
+
+1. **HRD-15** — incorporate and assign IP (a licence and a contract need a legal person).
+2. **HRD-02 / HRD-01 / HRD-05 / HRD-04 / HRD-06** — settle the data rights or
+   restrict the build to licensed/non-commercial data with a documented basis.
+3. **HRD-10 / HRD-12** — appoint a clinical lead, approve the population boundary
+   and the disclosure wording, and define rule approval.
+4. **HRD-11 / HRD-03** — attribute or retire the 571 uncited contraindication rules;
+   approve the coverage-disclosure wording.
+5. **HRD-13** — obtain the India regulatory classification.
+6. **Merge gate** — resolve the master conflict (CRLF/LF data hashing), push the
+   six local commits, and get PR #1's CI green.
+7. **Phase Three** — complete the security audit (session, authorisation,
+   uploads, LLM injection) and backup/restore.
+
+**Not a prerequisite, and explicitly not a claim:** a green test suite does not
+move this decision, a polished repository does not move it, and no document
+created here constitutes an approval.
+
+---
+
+## What may be done today
+
+- Local evaluation, development, teaching, and demonstration under the
+  NonCommercial terms that apply to most of the data — with attribution and
+  `NOTICE` intact.
+- Controlled workflow evaluation with real clinicians **only if the data-rights
+  and clinical-governance decisions above are made**, which they are not.
+
+## What must not be done today
+
+- Any external pilot, any commercial deployment, any statement of clinical
+  validation or regulatory approval, any claim the data asset is owned.
+
+---
+
+## Change log
+
+| Date | Change |
+|---|---|
+| 2026-12-27 | Initial decision. Status: NOT READY FOR EXTERNAL PILOT. Selected because every higher status requires data rights and clinical approval that do not exist, despite all software gates passing. |
