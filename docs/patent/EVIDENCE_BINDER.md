@@ -8,10 +8,10 @@ that reads as a legal conclusion requires review by a registered patent professi
 
 ## 0. Provenance of this binder
 
-- engine git SHA: `46940c7-dirty`
-- dataset snapshot id: `fe38cf3f446d01d9`
-- cross-engine parity corpus `eval/parity/golden.json` sha256: `bcb1b1c6cddf6ba8601da683f7e575592bbdb27ec59c11e4ae288d3321f53b3d`
-- generated: 2026-12-24T16:23:09+00:00
+- engine git SHA: `d27810b-dirty`
+- dataset snapshot id: `a136fa96a4088d0c`
+- cross-engine parity corpus `eval/parity/golden.json` sha256: `fa991d2661b92e5e018f3d364d181772a8a7c0566601062639eca36aa74bf45a`
+- generated: 2026-12-27T11:34:40+00:00
 - archived runs referenced: 83
 
 All eight experiments have an archived run; no gaps.
@@ -20,28 +20,28 @@ All eight experiments have an archived run; no gaps.
 
 | file | sha256 |
 |---|---|
-| `data/brands.csv` | `9e641166c239b2a941f044205f2222d32de35f4af96326b371a39ef1e00b60d3` |
-| `data/cases_manifest.json` | `bffd63ed0f513e8df97156cf4119ee1d8be19a56a57624db5c936bab15261ead` |
-| `data/contraindications.csv` | `6c9fc6fd76a3f62ef47255833f05f53bcc145ec0d67d397c5d43ba99519739f4` |
-| `data/corpus/adversarial.jsonl` | `7f6627fbdecd74adece6ea99a3a68c97e81ffd339a97584a6a99401157775405` |
-| `data/corpus/cases.jsonl` | `b2fce125d72d85d07d3e595fae56f477d06b447dab6b1eadd7c5731a41a86dc7` |
-| `data/corpus/codebook.json` | `212da6de2ec8a41e9c56939e722ed675541af582cde963f07193098429ca1379` |
-| `data/corpus/regimen.jsonl` | `cc4d42556262904d8c26a0431f0962bfcd469b57ba408be52b734098028dbd91` |
-| `data/corpus/splits.json` | `91dbb0999eeb3bff6e216b692ac3bd23b0954b1385b8da2fd10f1ef8d54a5cf5` |
-| `data/eval_labels.csv` | `aa4248ad3d0fe3aa8630f1251719911642265a37f249e35bab2a269aa88f8bbd` |
-| `data/interactions.csv` | `354053d5738ff07fe1c6956f48ad573158d25acecac638ea277451382ddc9f20` |
-| `data/reference/adherence_studies.json` | `d17d56941c679f8ae0dc132c50fa83e9eb157aed18be4f2b49df17cd8fbbf339` |
-| `data/reference/dose_caps.csv` | `4ca1976300bb37e508fe991457df411fbe82df450c8acb188073d48d490fcd2c` |
-| `data/reference/faers_pvpi_signals.csv` | `cd53be066a9931c7f2031cffb02a0e77bfdd34f28a847abe66d4c5af068f5e97` |
-| `data/reference/molecule_aliases.csv` | `a96d3278c4ca53147a3533db1502d3f05633c26e3f3a30b8fe4a7b5fb02af110` |
+| `data/brands.csv` | `43c06896c498bfcc20f9c2548fe3cfa5b090af7254c03c2804ebc7c17aa6fb97` |
+| `data/cases_manifest.json` | `d586deeab127a2d8bdca5eac7a212a932ef678515722bfd21bb5ae4e7e7e7678` |
+| `data/contraindications.csv` | `cfc5b755b555eb59f394c5a53dd875b746f04f26c4ff2112e25799c3099e50e2` |
+| `data/corpus/adversarial.jsonl` | `cd91eebc30f5c7a5f643426a0cee9a10a7f9efef835802e3f0ece4c6b9615fd1` |
+| `data/corpus/cases.jsonl` | `8b270c1a79034cd231f60f372cb3449cfd732062c444f77710814475f53e64c3` |
+| `data/corpus/codebook.json` | `51cb5806e907199c76d8aeeaa21a94b9dac62d26288064e0b2d7c9ad44a8ecea` |
+| `data/corpus/regimen.jsonl` | `7a81ff194e125f7609c5affa7d6d7d80c8f6376a55d3e74490c2f6f9047be192` |
+| `data/corpus/splits.json` | `8ec31186e3ff81f82a28d7103391e519bc21d75c6444410b795c53ca47a415ab` |
+| `data/eval_labels.csv` | `bb647840c912d57bd4cf273e3c1813996992011aecae12ad72771ac67975ae26` |
+| `data/interactions.csv` | `fbdf9d08f533aaaf78002f2d6a3a44eee72d28cb78d5f7271dcfb17fa09a5af8` |
+| `data/reference/adherence_studies.json` | `052ce325613d3c3716d737d24857ece59c0badd1e515681cdabd3ce3e5530921` |
+| `data/reference/dose_caps.csv` | `4d7f61d9f9b9c96b62b9c5edac555559e43cbc9482b97903755693944d0af760` |
+| `data/reference/faers_pvpi_signals.csv` | `c880d23acfcb454529f09fe73b00b2e29a17c82b3586573e30856ad81af724c2` |
+| `data/reference/molecule_aliases.csv` | `a9e7d105a8b47f42bdb16aba0eda190205515aba01ed6e53af946eeb5939bd6e` |
 | `data/reference/molecule_identity_reach.json` | `6d8623e30797d382c410c1b6623414461a41adee5cbfdbea8a982e4617199c24` |
-| `data/reference/molecule_merges.csv` | `e1c62afa942174a1734ebcd7c64017d594a6ae79a2b60384b003ec5e177667c5` |
-| `data/reference/pmbjp_molecule_repairs.csv` | `5bf3117e63aad1d0c5d62fa9f75782fc7c04c5232d6becda34218ac83919fbc4` |
-| `data/reference/pmbjp_repair_reach.json` | `044302dbf7c0d7c8d48a4185c994ae1ab62fce4c026bc47dea215fabbe80d9ab` |
-| `data/reference/qt_prolonging.csv` | `08d714a2a1e022f8e52c0f2d858b69e4e5b5d56ea4c041b07e0bf0649876b0f9` |
-| `data/reference/rxnorm_molecule_map.csv` | `4f11a7b328ffd88f4aa3acb053d5a190f2110a0160aded4d897fb3200b35eeff` |
-| `data/reference/salad_confusables.csv` | `23293d17aff45aace760ca020fe900901fefd0791f2bc1dfd68f99d6b6b8b59f` |
-| `data/sources.json` | `0bacbb2646c36c763d2bdc59340223744af2293208311fbb3c0de9fb592dea07` |
+| `data/reference/molecule_merges.csv` | `e7b1833fe02da5dcff257f5ef1dbb038eab7183fedbb7ca35b61993e076b19b8` |
+| `data/reference/pmbjp_molecule_repairs.csv` | `5c982d01ff39aa9921f27bef2fa40feabe83d8f632be8ee9b8a4f34c911f0782` |
+| `data/reference/pmbjp_repair_reach.json` | `4257e2a53449a85d97d03f2cd927dba4444aa4f2da0ea8a904a2b50671b68813` |
+| `data/reference/qt_prolonging.csv` | `961a54c82b9cfaeab1fdf1679076b930efddcf0937d21fc64c2c88f70d9b82dd` |
+| `data/reference/rxnorm_molecule_map.csv` | `5117f4493dd45a7521049a7b46e33933d99d90b98ea93b213a64754a89d2b636` |
+| `data/reference/salad_confusables.csv` | `2728499cbea09944d43d82d625e5a9c068e0d0087d7c71ad4df7e7ad930547a7` |
+| `data/sources.json` | `c6d4c3784409cb61187961b8340d48e82be3f05a5c94bb365f21f9a50196f4e4` |
 
 ## 2. E-A — Baseline ladder (the technical-effect core)
 

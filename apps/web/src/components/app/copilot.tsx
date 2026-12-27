@@ -53,7 +53,7 @@ export function CopilotPanel() {
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1.3fr_1fr]">
-      <div className="vy-hairline-card flex min-h-[32rem] flex-col">
+      <div className="vy-hairline-card flex min-h-[32rem] min-w-0 flex-col">
         {/* role="log": an append-only transcript, where only the new node is
             read. Without it the answer lands below the fold of the aural cursor
             and a listener never knows anything arrived — the `busy` line is the
@@ -80,13 +80,13 @@ export function CopilotPanel() {
           {messages.map((m, i) =>
             m.role === "user" ? (
               <div key={i} className="flex justify-end">
-                <div className="max-w-[80%] rounded-2xl rounded-br-md px-4 py-2.5 text-sm text-white" style={{ background: "var(--vy-pine)" }}>
+                <div className="max-w-[80%] break-words rounded-2xl rounded-br-md px-4 py-2.5 text-sm text-white" style={{ background: "var(--vy-pine)" }}>
                   {m.text}
                 </div>
               </div>
             ) : (
               <div key={i} className="flex justify-start">
-                <div className={`max-w-[88%] rounded-2xl rounded-bl-md px-4 py-3 text-sm leading-relaxed ${kindClass(m.result?.kind)}`}>
+                <div className={`max-w-[88%] break-words rounded-2xl rounded-bl-md px-4 py-3 text-sm leading-relaxed ${kindClass(m.result?.kind)}`}>
                   <KindBadge kind={m.result?.kind} guarded={m.result?.guarded} />
                   <p className="whitespace-pre-wrap">{m.text}</p>
                   {m.result && m.result.citations.length > 0 && (
@@ -118,7 +118,10 @@ export function CopilotPanel() {
               onKeyDown={(e) => e.key === "Enter" && ask(input)}
               placeholder="Ask about a medicine, food, alcohol, missed doses…"
               aria-label="Ask the copilot"
-              className="flex-1 rounded-full border bg-background px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[color:var(--ring)]"
+              // min-w-0 lets the flex item shrink below the input's intrinsic
+              // min-content width (215px on Linux fonts): without it the
+              // 320px grid column was sized to 323px by this one row.
+              className="min-w-0 flex-1 rounded-full border bg-background px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[color:var(--ring)]"
             />
             <button
               onClick={() => ask(input)}
@@ -132,7 +135,7 @@ export function CopilotPanel() {
         </div>
       </div>
 
-      <div className="space-y-4">
+      <div className="min-w-0 space-y-4">
         <div className="vy-hairline-card p-5">
           <p className="vy-eyebrow">Three gates, in order</p>
           <ol className="mt-3 list-decimal space-y-2 pl-4 text-sm text-muted-foreground">

@@ -43,6 +43,16 @@ export default defineConfig({
       // and drive the full surface with no login step. Explicit here, never
       // implied, and never a real deployment's environment.
       MEDISAATHI_AUTH_DEV_OPEN: "1",
+      // The suite seeds + writes through the shared "anon" proxy bucket
+      // (60 writes/min default): 44 journeys in well under a minute
+      // exhaust it, and the seed POSTs that start later specs 429
+      // ("rate limit exceeded; slow down and retry") — every such
+      // failure was the limiter, not the journey. This local test
+      // server is not a deployed surface (same reasoning as
+      // ALLOW_DEMO_RESET above), so its write budget is raised
+      // explicitly here; production defaults in src/proxy.ts are
+      // untouched and remain covered by the contract tests.
+      MEDISAATHI_RATE_WRITE: "600",
     },
     url: "http://localhost:3457/api/evidence",
     reuseExistingServer: true,

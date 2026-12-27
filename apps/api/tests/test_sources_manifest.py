@@ -351,7 +351,13 @@ def test_notice_exists_and_attributes_the_noncommercial_sources() -> None:
 def test_license_does_not_claim_the_data_is_cc_by() -> None:
     """The previous tail said "files under data/ are licensed CC-BY 4.0" over a
     corpus embedding CC BY-NC-SA material. That grant was never the project's to
-    make, and its removal is the reason this test exists."""
+    make, and its removal is the reason this test exists.
+
+    Resolved with master's PR #2 (license-detection fix): the data notice was
+    moved out of LICENSE into NOTICE so the MIT text is machine-detectable. The
+    NonCommercial warning therefore lives in NOTICE (and data/sources.json), not
+    in LICENSE; this test checks the warning is not lost, wherever it lives.
+    """
     with open(os.path.join(ROOT, "LICENSE"), encoding="utf-8") as f:
         text = f.read()
     # Match the grant as it was actually written, not the bare phrase: the
@@ -360,6 +366,9 @@ def test_license_does_not_claim_the_data_is_cc_by() -> None:
     # carried "Citation required" and a trailing dash; the quotation does not.
     assert "files under data/ are licensed CC-BY 4.0. Citation required" not in text, (
         "LICENSE still asserts a blanket CC-BY grant over data/")
-    assert "NonCommercial" in text, (
-        "LICENSE no longer warns that part of data/ is NonCommercial")
-    assert "NOTICE" in text, "LICENSE does not point at the attribution record"
+    # The NonCommercial warning must survive the move out of LICENSE (PR #2).
+    with open(os.path.join(ROOT, "NOTICE"), encoding="utf-8") as f:
+        notice = f.read()
+    assert "NonCommercial" in notice, (
+        "NOTICE no longer warns that part of data/ is NonCommercial")
+    assert "data/sources.json" in notice, "NOTICE does not point at the attribution record"
