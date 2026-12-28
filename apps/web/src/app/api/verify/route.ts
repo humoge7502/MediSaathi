@@ -56,7 +56,7 @@ export async function POST(req: Request) {
   const scope = await ensureScopePatient(principal);
   let extraction;
   try {
-    extraction = await extractPrescriptionLines(text);
+    extraction = await extractPrescriptionLines(text, principal.organizationId);
   } catch {
     extraction = { lines: [], engine: "deterministic-fallback" as const, llmMs: 0, note: "Extraction crashed — refusing rather than guessing." };
   }

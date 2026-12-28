@@ -19,9 +19,12 @@ import { DOSAGE_ADVICE_PATTERNS, EMERGENCY_PATTERNS } from "./knowledge";
 import { retrieve } from "./retrieval";
 import { modelEgressDisabled } from "./extraction";
 import { modelBreaker } from "./breaker";
+import { configuredModelLabel, recordAiFailure } from "./failure-log";
 
 export interface CopilotRequest {
   question: string;
+  /** Optional, for privacy-safe failure attribution only (never stored with the question). */
+  organizationId?: string | null;
   activeMolecules: string[]; // user's current plan molecules for context
   history?: { role: "user" | "assistant"; content: string }[];
 }
@@ -192,6 +195,15 @@ export async function answerCopilot(req: CopilotRequest): Promise<CopilotRespons
         !(err instanceof Error && err.message.includes("egress disabled"))) {
       modelBreaker.failure();
     }
+    // Privacy-safe failure event: error name/code only, never the question.
+    await recordAiFailure({
+      stage: "copilot",
+      error: err,
+      latencyMs: Date.now() - t0,
+      organizationId: req.organizationId ?? null,
+      breakerState: modelBreaker.state,
+      model: configuredModelLabel(),
+    });
     return {
       kind: "service_unavailable",
       answer: "The language service is unavailable right now, so I can't generate an answer — I won't improvise on medication topics. The deterministic safety checks (interactions, contraindications, dose caps) still run without any AI, so your plan verification remains fully active.",

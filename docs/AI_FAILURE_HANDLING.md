@@ -31,13 +31,38 @@
 - The copilot never sets a safety verdict — it explains findings the
   deterministic engine produced.
 
-## 4. Failure logging with privacy
+## 4. Failure logging with privacy (implemented 2026-12-28)
 
-- Eval/copilot failures are recorded as counts/status (no raw patient text
-  padded into logs). Error paths avoid echoing patient content.
+- A model-call failure in **copilot** or **prescription extraction** writes one
+  `AiFailureEvent` row. The record is an **allowlist**, not a redaction pass:
+  `organizationId` (nullable), `stage` (`extraction` / `copilot` / `evals`),
+  `provider` (default `zai`), `model` (optional, from `MEDISAATHI_AI_MODEL`, if
+  pattern-safe), `errorName` and `errorCode` (pattern-checked; an error name
+  carrying text becomes the generic `Error`), `breakerState`, and a bounded
+  `latencyMs`. **No prompt, question, answer, prescription text or provider
+  response body is accepted** — extra properties on the input object are
+  ignored, and the input type has no content field.
+- `recordAiFailure` swallows its own write errors: a logging failure must never
+  change a safety path or break the deterministic fallback. The caught write
+  error is not logged (it could carry provider text). `listAiFailures` reads
+  the bucket for one organisation (or the unattributed `null` bucket).
+- Source: `src/lib/ai/failure-log.ts`; call sites: the model-call `catch` in
+  `src/lib/ai/copilot.ts` (`answerCopilot`, org id passed from `/api/copilot`)
+  and in `src/lib/ai/extraction.ts` (`extractPrescriptionLines(text, orgId?)`,
+  org id passed from `/api/verify`). Tests: `apps/web/tests/ai-failure-log.test.ts`
+  (11 tests / 47 assertions).
+- Eval/copilot failures also remain recorded as counts/status elsewhere; error
+  paths avoid echoing patient content.
 
 ## 5. Honest gaps
 
-- No model-version tracking, so a behaviour change cannot be tied to a model change.
-- Failure rates and alerting are **not monitored centrally** (`docs/THREAT_MODEL.md` T15).
+- No model-version tracking register: `MEDISAATHI_AI_MODEL` (optional,
+  pattern-checked) is only a label for failure events; it is null when unset
+  and does not pin the model. A behaviour change cannot yet be tied to a model
+  change.
+- Failure rates and alerting are **not monitored centrally**
+  (`docs/THREAT_MODEL.md` T15): events are stored but there is no dashboard,
+  threshold alert, retention policy or read API/UI for them.
+- Logging of model failures via the web tier does not cover the FastAPI
+  perception tier's internal counters; no shared correlation id across tiers.
 - Emergency-escalation wording has not been clinically reviewed.

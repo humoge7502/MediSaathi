@@ -3,6 +3,29 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - AI failures are logged without the patient's text
+
+Phase Six: new `AiFailureEvent` model + `src/lib/ai/failure-log.ts`. The record is
+an allowlist — organisation id (nullable), stage, provider, optional model
+label, pattern-checked error name/code, breaker state and bounded latency —
+and has **no content columns**; extra properties on the input object (prompt,
+question, answer, prescription text, provider response) are ignored. The
+copilot model-call catch (`answerCopilot`, org id passed from `/api/copilot`)
+and the extraction catch (`extractPrescriptionLines(text, orgId?)`, org id
+passed from `/api/verify`) call `recordAiFailure`, which swallows its own write
+errors so logging can never alter a safety path or the deterministic fallback.
+`listAiFailures` reads one organisation's bucket; `configuredModelLabel` reads
+an optional `MEDISAATHI_AI_MODEL` label (pattern-checked, null when unset).
+11 new tests in `tests/ai-failure-log.test.ts` (no content in persisted rows,
+org scoping/order/limit, write-failure swallowed, label validation). Still no
+central dashboard/alerting, no read API/UI for failures, no pinned model
+version, and no cross-tier correlation id.
+
+### Gates
+`bun run test` **687 tests / 38 files / 11 527 assertions, 0 fail** — the new
+`tests/ai-failure-log.test.ts` adds 11 tests. `tsc --noEmit` clean, `eslint`
+clean. API `pytest` unchanged at 600 on its last run (no API code touched).
+
 ## [Unreleased] - a Team tab for invitations
 
 Phase Five A/B admin UI: the workspace gains a **Team** tab
@@ -27,7 +50,7 @@ revoke → revoked; cleans its own row via Prisma. Local Playwright runs on
 email delivery still; an operator must send the link out-of-band.
 
 ### Gates
-`bun run test` **676 tests / 37 files / 11 480 assertions, 0 fail** (the +10
+`bun run test` **687 tests / 38 files / 11 527 assertions, 0 fail** (the +10
 assertions are from the tree-walking status/placeholder laws; no new bun test
 file — the browser test is Playwright). `tsc --noEmit` clean, `eslint` clean.
 API `pytest` unchanged at 600 on its last run (no API code touched).
@@ -55,7 +78,7 @@ test measured ~24–36 s (the full auth suite: 14 passed, 1.5 m incl. server
 boot). Admin invitation management UI and email delivery are still absent.
 
 ### Gates
-`bun run test` **676 tests / 37 files / 11 480 assertions, 0 fail** (the +5
+`bun run test` **687 tests / 38 files / 11 527 assertions, 0 fail** (the +5
 assertions are the status-law writer set; no bun test was added — the browser
 test is Playwright). `tsc --noEmit` clean, `eslint` clean. API `pytest`
 unchanged at 600 on its last run (no API code touched).
@@ -84,7 +107,7 @@ P5-1 updated. No invitation UI, no email delivery, no organisation
 registration/branches/multi-patient selection yet.
 
 ### Gates
-`bun run test` **676 tests / 37 files / 11 480 assertions, 0 fail** — the new
+`bun run test` **687 tests / 38 files / 11 527 assertions, 0 fail** — the new
 `tests/staff-invitation.test.ts` adds 18 tests. `tsc --noEmit` clean, `eslint`
 clean. API `pytest` unchanged at 600 on its last run (no API code touched).
 
@@ -108,7 +131,7 @@ reminders and family directly and asserts the audit rows carry
 the queue-review tests cover authenticated `actorId` at the service level.
 
 ### Gates
-`bun run test` **658 tests / 36 files / 11 480 assertions, 0 fail** — the new
+`bun run test` **658 tests / 36 files / 11 527 assertions, 0 fail** — the new
 `tests/audit-attribution.test.ts` adds 3 tests. `tsc --noEmit` clean, `eslint`
 clean. API `pytest` unchanged at 600 on its last run (no API code touched).
 
@@ -136,7 +159,7 @@ violations), then unassigns; the fixture user is deleted afterwards.
 `USER_WORKFLOWS` and `docs/TESTING.md` updated.
 
 ### Gates
-`bun run test` **655 tests / 35 files / 11 480 assertions, 0 fail** (assertion
+`bun run test` **655 tests / 35 files / 11 527 assertions, 0 fail** (assertion
 count moved from 11 347 as the new controls enter tree-walking checks; test
 count unchanged — the e2e spec is Playwright, not `bun test`). `tsc --noEmit`
 clean, `eslint` clean. Local Playwright: `product.spec.ts` + `wcag22.spec.ts`
@@ -173,7 +196,7 @@ accessibility laws make that a separate increment); no escalation/approval
 record workflow yet. See `docs/REVIEW_WORKFLOW.md`.
 
 ### Gates
-`bun run test` **655 tests / 35 files / 11 480 assertions, 0 fail** — the new
+`bun run test` **655 tests / 35 files / 11 527 assertions, 0 fail** — the new
 `tests/queue-review.test.ts` adds 23 tests. `tsc --noEmit` and `eslint` clean.
 API `pytest` unchanged at 600 on its last run (no API code touched).
 

@@ -367,6 +367,30 @@ model StaffInvitation {
 }
 
 // ============================================================================
+// Privacy-safe AI failure events (Phase Six, docs/AI_FAILURE_HANDLING.md).
+// The allowlist in src/lib/ai/failure-log.ts is the whole schema: stage,
+// provider, model, error NAME/CODE (pattern-checked), breaker state, latency.
+// NEVER prompt, answer, question, prescription text or provider response —
+// extras on the input object are ignored. `organizationId` is a plain nullable
+// scalar (no FK) so a failure can be recorded even if an org row is gone.
+// ============================================================================
+model AiFailureEvent {
+  id             String   @id @default(cuid())
+  organizationId String?
+  stage          String
+  provider       String   @default("zai")
+  model          String?
+  errorName      String
+  errorCode      String?
+  breakerState   String?
+  latencyMs      Int      @default(0)
+  createdAt      DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([organizationId, createdAt])
+}
+
+// ============================================================================
 // B2B billing foundations (Phase Nine, tracker P9-2) — ADDITIVE ONLY.
 //
 // No price, plan, subscription or invoice is seeded by the application. Every

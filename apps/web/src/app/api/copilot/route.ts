@@ -59,7 +59,7 @@ export async function POST(req: Request) {
     : null;
   const activeMolecules = [...new Set((plan?.medications ?? []).flatMap((m) => m.molecule.split("+").map((s) => s.trim())))];
 
-  const res = await answerCopilot({ question, activeMolecules, history });
+  const res = await answerCopilot({ question, activeMolecules, history, organizationId: principal.organizationId });
 
   await audit(
     "copilot.query",
