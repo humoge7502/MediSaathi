@@ -36,9 +36,9 @@
 - A model-call failure in **copilot** or **prescription extraction** writes one
   `AiFailureEvent` row. The record is an **allowlist**, not a redaction pass:
   `organizationId` (nullable), `stage` (`extraction` / `copilot` / `evals`),
-  `provider` (default `zai`), `model` (optional, from `MEDISAATHI_AI_MODEL`, if
-  pattern-safe), `errorName` and `errorCode` (pattern-checked; an error name
-  carrying text becomes the generic `Error`), `breakerState`, and a bounded
+  `provider` (default `zai`), `model` (the pattern-safe `MEDISAATHI_AI_MODEL`
+  label when configured), `errorName` and `errorCode` (pattern-checked; an error
+  name carrying text becomes the generic `Error`), `breakerState`, and a bounded
   `latencyMs`. **No prompt, question, answer, prescription text or provider
   response body is accepted** — extra properties on the input object are
   ignored, and the input type has no content field.
@@ -56,13 +56,16 @@
 
 ## 5. Honest gaps
 
-- No model-version tracking register: `MEDISAATHI_AI_MODEL` (optional,
-  pattern-checked) is only a label for failure events; it is null when unset
-  and does not pin the model. A behaviour change cannot yet be tied to a model
-  change.
+- Model pinning is required at runtime, but no populated deployment register
+  exists: `MEDISAATHI_AI_MODEL` is now a required, pattern-checked identifier
+  sent as the explicit request `model`; the deployed model's version/hash,
+  provider contract and prompt/eval mapping are not recorded. A behaviour
+  change cannot yet be tied to a recorded deployed model hash beyond the
+  operator's identifier.
 - Failure rates and alerting are **not monitored centrally**
-  (`docs/THREAT_MODEL.md` T15): events are stored but there is no dashboard,
-  threshold alert, retention policy or read API/UI for them.
+  (`docs/THREAT_MODEL.md` T15): events are stored and there is a read-only
+  org-scoped admin API and Team panel section (2026-12-28), but no dashboard,
+  threshold alert or retention policy.
 - Logging of model failures via the web tier does not cover the FastAPI
   perception tier's internal counters; no shared correlation id across tiers.
 - Emergency-escalation wording has not been clinically reviewed.

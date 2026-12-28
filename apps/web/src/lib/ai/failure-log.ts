@@ -17,6 +17,9 @@
  * a reason to change a verdict or fail a verification.
  */
 import { db } from "@/lib/db";
+import { isSafeModelLabel } from "./model-config";
+
+export { configuredModelLabel } from "./model-config";
 
 export type AiFailureStage = "extraction" | "copilot" | "evals";
 
@@ -45,7 +48,6 @@ export interface SanitizedAiFailure {
 const STAGES: ReadonlySet<string> = new Set(["extraction", "copilot", "evals"]);
 const SAFE_NAME = /^[A-Za-z][A-Za-z0-9]{0,39}$/;
 const SAFE_CODE = /^[A-Z0-9_]{1,40}$/;
-const SAFE_MODEL = /^[A-Za-z0-9._:-]{1,80}$/;
 const SAFE_PROVIDER = /^[a-z][a-z0-9_-]{0,30}$/;
 const BREAKER_STATES: ReadonlySet<string> = new Set(["closed", "open", "half_open"]);
 const MAX_LATENCY_MS = 600_000;
@@ -74,8 +76,7 @@ export function sanitizeAiFailure(input: AiFailureInput): SanitizedAiFailure {
     typeof input.provider === "string" && SAFE_PROVIDER.test(input.provider)
       ? input.provider
       : "zai";
-  const model =
-    typeof input.model === "string" && SAFE_MODEL.test(input.model) ? input.model : null;
+  const model = isSafeModelLabel(input.model) ? input.model : null;
   const breakerState =
     typeof input.breakerState === "string" && BREAKER_STATES.has(input.breakerState)
       ? input.breakerState
@@ -94,12 +95,6 @@ export async function recordAiFailure(input: AiFailureInput): Promise<void> {
     // Monitoring gap only — never let a log write change a safety path. The
     // caught value is not logged because it might echo provider text.
   }
-}
-
-/** The configured model label for failure events, if one is set. Unset → null. */
-export function configuredModelLabel(): string | null {
-  const raw = process.env.MEDISAATHI_AI_MODEL;
-  return typeof raw === "string" && SAFE_MODEL.test(raw) ? raw : null;
 }
 
 export interface AiFailureView {

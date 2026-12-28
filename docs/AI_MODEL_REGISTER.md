@@ -1,25 +1,43 @@
-# AI_MODEL_REGISTER — templates for every model in the path (register NOT populated)
+# AI_MODEL_REGISTER — required runtime pin; deployed values NOT populated
 
 **Document ID:** AI-REG-001
-**Version:** 1.0
-**Date:** 2026-12-27
-**Status:** **incomplete — no pinned model-version register exists**
+**Version:** 1.1
+**Date:** 2026-12-28
+**Status:** **runtime model pin implemented; deployment model identifiers/versions not recorded**
 
 > A model register pins *which* model produced output, so a result can be
 > reproduced and a change detected. This file records what is *known from the
-> code today* and states plainly what is not tracked. It is deliberately not
-> filled with guesses.
+> code today* and states plainly what is not tracked. Deployment values must be
+> supplied by the operator of the actual deployment; they are deliberately not
+> guessed or invented here.
+
+## Runtime pin contract (implemented 2026-12-28)
+
+- Every web chat call — copilot, prescription extraction and the eval judge —
+  requires `MEDISAATHI_AI_MODEL`. The value is validated in
+  `apps/web/src/lib/ai/model-config.ts` against
+  `^[A-Za-z0-9._:-]{1,80}$`.
+- The exact identifier is sent in the provider request as the explicit `model`
+  field. No web chat call silently falls back to the SDK/provider default.
+- Unset or malformed values fail closed: extraction uses its deterministic
+  splitter, the copilot returns `service_unavailable`, and the eval judge is
+  unavailable. A failure event is recorded as `ConfigError` with code
+  `AI_MODEL_UNSET` or `AI_MODEL_INVALID` and no model label.
+- `MEDISAATHI_DISABLE_MODEL_EGRESS=1` stops all three chat paths, including the
+  eval judge. `MEDISAATHI_AI_MODEL` is carried in `.env.example`,
+  `apps/web/.env.example` and `docker-compose.yml`.
 
 ## Known model touchpoints (from code)
 
 | Use | File | Provider/SDK | Model selection |
 |---|---|---|---|
-| Copilot answers | `apps/web/src/lib/ai/copilot.ts` | `z-ai-web-dev-sdk` (`ZAI.create()`) | not pinned in code/env; SDK default |
-| Prescription extraction (web) | `apps/web/src/lib/ai/extraction.ts` | `z-ai-web-dev-sdk` | not pinned in code/env; SDK default |
-| Copilot evaluation | `apps/web/src/lib/ai/evals.ts` | `z-ai-web-dev-sdk` | not pinned |
+| Copilot answers | `apps/web/src/lib/ai/copilot.ts` | `z-ai-web-dev-sdk` (`ZAI.create()`) | `MEDISAATHI_AI_MODEL` required; explicit request `model`; unset/invalid ⇒ service unavailable |
+| Prescription extraction (web) | `apps/web/src/lib/ai/extraction.ts` | `z-ai-web-dev-sdk` | `MEDISAATHI_AI_MODEL` required; explicit request `model`; unset/invalid ⇒ deterministic fallback |
+| Copilot evaluation | `apps/web/src/lib/ai/evals.ts` | `z-ai-web-dev-sdk` | `MEDISAATHI_AI_MODEL` required; explicit request `model` + egress guard; unset/invalid ⇒ judge unavailable |
 | Vision / API tier perception | `apps/api/app/vision.py` | OpenAI-compatible endpoint | `MEDISAATHI_VISION_MODEL` env (example: `gemini-2.0-flash`), `MEDISAATHI_VISION_BASE_URL` |
 
-Kill switch: `MEDISAATHI_DISABLE_MODEL_EGRESS=1` disables outbound model calls.
+Kill switch: `MEDISAATHI_DISABLE_MODEL_EGRESS=1` disables outbound model calls
+in copilot, extraction and the eval judge.
 Circuit breaker: `modelBreaker` (threshold 3, cooldown 30 s) in `breaker.ts`.
 
 ## What each register entry must record (when populated)
@@ -31,9 +49,12 @@ Circuit breaker: `modelBreaker` (threshold 3, cooldown 30 s) in `breaker.ts`.
 
 ## Honest gaps
 
-- No pinned model identifier, provider contract or model-version tracking is
-  recorded for the `z-ai-web-dev-sdk` calls.
+- No deployment model identifier, version/hash, provider contract, prompt
+  template version or evaluation-dataset version is recorded for the
+  `z-ai-web-dev-sdk` calls. The runtime code now refuses an unpinned call, but
+  populating these deployment values requires the actual deployment
+  configuration.
 - No evaluation result in this repository is clinical evidence; none may be
   described as clinical performance.
-- Populating this register is an engineering task that needs the
-  deployment's actual provider configuration; it cannot be invented here.
+- No model is used to make a final medication-safety decision; deterministic
+  rules and human review remain the decision path.

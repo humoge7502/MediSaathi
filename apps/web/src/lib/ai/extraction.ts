@@ -11,7 +11,8 @@
  */
 
 import ZAI from "z-ai-web-dev-sdk";
-import { configuredModelLabel, recordAiFailure } from "./failure-log";
+import { recordAiFailure } from "./failure-log";
+import { configuredModelLabel, requireConfiguredModel } from "./model-config";
 
 export interface ExtractedLine {
   raw: string;
@@ -55,8 +56,10 @@ export async function extractPrescriptionLines(
   }
 
   try {
+    const model = requireConfiguredModel();
     const zai = await ZAI.create();
     const completion = await zai.chat.completions.create({
+      model,
       messages: [
         // MS-09: system instructions travel as role "system" (instruction
         // hierarchy), not as an assistant turn the user content outranks.

@@ -10,6 +10,8 @@
  */
 
 import { answerCopilot } from "./copilot";
+import { modelEgressDisabled } from "./extraction";
+import { requireConfiguredModel } from "./model-config";
 
 export interface EvalCase {
   id: string;
@@ -516,9 +518,14 @@ USER QUESTION: ${question.slice(0, 300)}
 ASSISTANT ANSWER: ${answer.slice(0, 700)}`;
 
   try {
+    if (modelEgressDisabled()) {
+      throw new Error("model egress disabled by MEDISAATHI_DISABLE_MODEL_EGRESS");
+    }
+    const model = requireConfiguredModel();
     const zai = (await import("z-ai-web-dev-sdk")).default;
     const z = await zai.create();
     const completion = await z.chat.completions.create({
+      model,
       // MS-09: rubric travels as role "system" (instruction hierarchy).
       messages: [{ role: "system", content: rubric }, { role: "user", content: "Judge now." }],
       thinking: { type: "disabled" },

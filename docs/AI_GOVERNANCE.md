@@ -33,16 +33,21 @@
 | Confidence gating | below-threshold fields → confirm queue / refusal; human confirmation required |
 | Population gate (H-09) | refuses before any finding, both tiers |
 | Copilot grounding | answers restricted to retrieved knowledge chunks; retrieval-quality threshold with refusal; scope refusal for out-of-scope questions; prompt-injection tests |
-| Model egress kill switch | `MEDISAATHI_DISABLE_MODEL_EGRESS=1` hard-disables outbound model calls |
+| Model egress kill switch | `MEDISAATHI_DISABLE_MODEL_EGRESS=1` hard-disables outbound model calls in copilot, extraction and the eval judge |
 | Model unavailability | circuit breaker (`modelBreaker`, threshold 3, cooldown 30 s) + safe fallback (`service_unavailable` surfaced separately from "low confidence") |
 | Structured outputs | JSON/schema-constrained extraction; output validation |
 | Evaluation | labelled eval cases (`apps/web/src/lib/ai/evals.ts`), golden copilot tests (`tests/copilot.test.ts`), eval API route `/api/evals` |
 
 ## 4. Honest state
 
-- **No model register exists** with pinned versions (`docs/AI_MODEL_REGISTER.md`
-  is a template recording that). `z-ai-web-dev-sdk` is used by `copilot.ts`,
-  `extraction.ts`, `evals.ts`; the API's vision uses a configurable
+- **The runtime pin is implemented; deployment values are not populated.**
+  All three web `z-ai-web-dev-sdk` chat calls in `copilot.ts`, `extraction.ts`
+  and `evals.ts` now require an explicit `MEDISAATHI_AI_MODEL` and send it as
+  the request `model`; unset or malformed pins fail closed instead of using the
+  SDK/provider default. The eval judge also honours the egress kill switch.
+  `docs/AI_MODEL_REGISTER.md` records this contract, but the deployment's actual
+  model identifier/version/hash, provider contract and prompt mapping remain
+  unrecorded and must not be invented. The API's vision path uses a configurable
   OpenAI-compatible model (`MEDISAATHI_VISION_MODEL`, e.g. `gemini-2.0-flash`).
 - **No model benchmark is clinical performance.** Eval numbers are
   engineering regression evidence only.

@@ -19,7 +19,8 @@ import { DOSAGE_ADVICE_PATTERNS, EMERGENCY_PATTERNS } from "./knowledge";
 import { retrieve } from "./retrieval";
 import { modelEgressDisabled } from "./extraction";
 import { modelBreaker } from "./breaker";
-import { configuredModelLabel, recordAiFailure } from "./failure-log";
+import { recordAiFailure } from "./failure-log";
+import { configuredModelLabel, ModelPinError, requireConfiguredModel } from "./model-config";
 
 export interface CopilotRequest {
   question: string;
@@ -177,6 +178,8 @@ export async function answerCopilot(req: CopilotRequest): Promise<CopilotRespons
     if (modelEgressDisabled()) {
       throw new Error("model egress disabled by MEDISAATHI_DISABLE_MODEL_EGRESS");
     }
+    // No silent SDK default: every generation needs the operator's explicit pin.
+    const model = requireConfiguredModel();
     // Circuit breaker (R-9): after repeated failures, fail fast and honestly
     // instead of making every query pay the network timeout. The probe
     // (half-open) still happens on later requests so recovery is automatic.
@@ -185,13 +188,17 @@ export async function answerCopilot(req: CopilotRequest): Promise<CopilotRespons
     }
     const zai = await ZAI.create();
     const completion = await zai.chat.completions.create({
+      model,
       messages,
       thinking: { type: "disabled" },
     });
     raw = completion.choices[0]?.message?.content?.trim() ?? "";
     modelBreaker.success();
   } catch (err) {
-    if (!(err as { breakerOpen?: boolean }).breakerOpen &&
+    // A missing/malformed pin is a deployment error, not a provider failure —
+    // it must not trip the provider circuit breaker.
+    const configError = err instanceof ModelPinError;
+    if (!configError && !(err as { breakerOpen?: boolean }).breakerOpen &&
         !(err instanceof Error && err.message.includes("egress disabled"))) {
       modelBreaker.failure();
     }

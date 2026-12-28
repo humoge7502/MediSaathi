@@ -61,6 +61,10 @@ services:
       # therefore silenced one egress path and kept the other open — the worse
       # failure mode, because the switch appeared to work.
       - MEDISAATHI_DISABLE_MODEL_EGRESS=${MEDISAATHI_DISABLE_MODEL_EGRESS:-0}
+      # Required web AI model pin (src/lib/ai/model-config.ts). An empty value
+      # is passed through as empty and the app fails closed instead of using a
+      # provider/SDK default. Model identifiers are not secrets.
+      - MEDISAATHI_AI_MODEL=${MEDISAATHI_AI_MODEL:-}
       # X-Forwarded-For is honoured ONLY when this is 1 (src/proxy.ts). Behind a
       # reverse proxy the rate limiter keys every request to the proxy's own
       # address without it, so the limits below stop being per-client; on the bare

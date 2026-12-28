@@ -108,6 +108,10 @@ because a fix nobody re-runs is a fix that can regress silently):
   compose file used to pass it only to `api`, so an operator who set it for a
   privacy demo silenced one egress path and left the other open — the MS-03 bug
   class exactly, and the worse variant because the switch looked like it worked.
+- **`MEDISAATHI_AI_MODEL` reaches the web container.** It is required for all
+  three web `z-ai-web-dev-sdk` chat calls; blank/unset fails closed inside the
+  app (never the SDK default). The operator must supply the actual model
+  identifier; it is not invented in this repository.
 - **Schema is never pushed at boot** (MS-05). Run `docker compose run --rm
   schema` once per fresh volume — it is a no-op when the schema already
   matches — or run `prisma migrate deploy` in your deploy pipeline. The
@@ -150,6 +154,7 @@ Both tiers read `.env` (gitignored). The complete, documented set is in
 | `NEXT_PUBLIC_SITE_URL` | web | Canonical origin for `/sitemap.xml`, `/robots.txt` and page metadata. **Read at BUILD time** — the routes are prerendered, so a container environment alone cannot change it (see the container notes) | `http://localhost:3000` |
 | `MEDISAATHI_VISION_KEY` | api | Live vision path (optional; sealed fixtures demo without it) | empty |
 | `MEDISAATHI_VISION_MODEL/BASE_URL/TIMEOUT_S` | api | Any OpenAI-compatible vision endpoint | gemini-2.0-flash via Google |
+| `MEDISAATHI_AI_MODEL` | web | **Required** model identifier for copilot, extraction and eval chat calls. Sent as the explicit request `model`; unset or malformed fails closed (deterministic extraction fallback, copilot unavailable, judge unavailable), never the SDK/provider default. `docker-compose.yml` passes it through; the identifier is not a secret | unset ⇒ LLM path unavailable |
 | `MEDISAATHI_CORS` | api | Allowed web origin | `http://localhost:3000` |
 | `MEDISAATHI_RATE_WRITE/READ` (+ `_WINDOW`s) | both | Per-client sliding-window limits. The web tier reads the same four names in `src/proxy.ts` through `envPositiveNumber`: a set-but-empty or non-numeric value falls back to the default instead of becoming `0`, which would deny every write | 60/300 per 60 s |
 | `MEDISAATHI_RATE_STORE` | both | `memory` (default, per-process) or `sqlite` (share one budget across worker processes on the same host / database file — SEC-005). API uses `MEDISAATHI_DB_PATH`; web uses its Prisma `DATABASE_URL` (`RateLimitHit` table, created by `db push`). Without `sqlite` the limiter is per-process | `memory` |
@@ -192,9 +197,13 @@ tier server-side.
 
 ## AI provider
 
-- Web copilot: `z-ai-web-dev-sdk` (server-side only; keys never reach the
-  browser). When unavailable, the copilot **refuses visibly** — that is a
-  designed tier, not a failure.
+- Web copilot, extraction and eval judge: `z-ai-web-dev-sdk` (server-side only;
+  keys never reach the browser). **Model pin:** `MEDISAATHI_AI_MODEL` is
+  required and sent as the explicit `model`; unset/malformed disables the LLM
+  path (deterministic extraction fallback, copilot unavailable, judge
+  unavailable), never the SDK default. `MEDISAATHI_DISABLE_MODEL_EGRESS=1` stops
+  all three paths, including the eval judge. When unavailable, the copilot
+  **refuses visibly** — that is a designed tier, not a failure.
 - API vision: any OpenAI-compatible endpoint (Google Gemini, OpenAI, or local
   Ollama/vLLM for on-prem hospital deployments). Provider abstraction means
   no vendor lock-in; the safety plane is provider-agnostic.

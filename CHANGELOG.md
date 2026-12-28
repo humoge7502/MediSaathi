@@ -3,6 +3,32 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - pinned web AI model and eval egress guard
+
+AI governance/security, 2026-12-28:
+
+- Added `apps/web/src/lib/ai/model-config.ts`: every web `z-ai-web-dev-sdk`
+  chat call (copilot, extraction and eval judge) now requires
+  `MEDISAATHI_AI_MODEL` and sends it as the explicit request `model`. Unset or
+  malformed values fail closed with `ConfigError` (`AI_MODEL_UNSET` /
+  `AI_MODEL_INVALID`); a provider/SDK default is never used silently.
+- The eval judge now honours `MEDISAATHI_DISABLE_MODEL_EGRESS`, closing the
+  previous path that could call a model after the kill switch. A configuration
+  error is not counted towards the provider circuit breaker.
+- Configuration is carried through `apps/web/.env.example`, the root
+  `.env.example`, the web service in `docker-compose.yml`, `docs/DEPLOYMENT.md`,
+  `docs/AI_GOVERNANCE.md` and `docs/AI_MODEL_REGISTER.md`. No deployment model
+  identifier, version/hash or provider contract is invented or recorded; the
+  operator must supply the actual value.
+- Tests: new `tests/ai-model-config.test.ts` — 4 tests / 28 assertions. Full web
+  suite **737 tests / 45 files / 12 125 assertions**, 0 fail; API unchanged at
+  600. `bun run typecheck` and `bun run lint` pass. No clinical-performance
+  claim.
+
+### Gates
+`bun run test` **737 tests / 45 files / 12 125 assertions, 0 fail**. API
+unchanged at 600. `bun run typecheck`, `bun run lint` pass.
+
 ## [Unreleased] - patient e2e row locator
 
 Test fix, 2026-12-28:
