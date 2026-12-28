@@ -140,7 +140,8 @@ thing to be implemented twice; its boundary sets are asserted equal by a test.
 - Pharmacist review queue: **assignment + comments + attribution backend, and the
   review-console UI for assignment/comments** (`docs/REVIEW_WORKFLOW.md`,
   `src/lib/queue-review.ts`, `src/components/app/console.tsx`); escalation
-  workflow, approval records and turnaround analytics not built.
+  workflow and approval records not built; org-level turnaround is available via
+  `/api/analytics/org` and the Insights organisation operations panel (P5-3).
 - Billing: **technical foundation only** (Prisma models, org-scoped service,
   disabled provider interface, admin read route — `docs/BILLING_FOUNDATIONS.md`);
   no payment collection, no seeded plans/prices, no plan-limit enforcement in

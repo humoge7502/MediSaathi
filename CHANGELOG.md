@@ -3,6 +3,30 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - organisation operations UI on Insights (P5-3)
+
+Product/analytics, 2026-12-29:
+
+- Added `apps/web/src/components/app/org-analytics.tsx` and mounted it below
+  the patient adherence view in the Insights tab. It reads the existing
+  `GET /api/analytics/org?days=30` endpoint and renders aggregate KPI cards
+  (open reviews, resolved, median turnaround, prescriptions), follow-up
+  workload and prescription-verdict counts. No patient identifiers are
+  rendered. Loading has skeleton cards; failure shows an explicit unavailable
+  message rather than zeros. The patient view still renders for a new patient
+  with no adherence data.
+- Extended the existing product e2e workspace test to open Insights and assert
+  the organisation panel. Local product suite 17/17; WCAG 2.2 + theme 26/26.
+  Web unit suite **747 tests / 46 files / 12 154 assertions**, 0 fail (two
+  additional structural assertions are exercised by the new component); API 600. `bun run typecheck`, `bun run lint`, `next build` pass.
+- Docs updated: `docs/ORG_ANALYTICS.md`, `docs/REVIEW_WORKFLOW.md`,
+  `docs/ARCHITECTURE_CURRENT.md`, tracker P5-3 and `TECH_DEBT` RES-60.
+  Release decision unchanged: NOT READY FOR EXTERNAL PILOT.
+
+### Gates
+`bun run test` **747 tests / 46 files / 12 154 assertions, 0 fail**. API
+unchanged at 600. `bun run typecheck` and `bun run lint` pass.
+
 ## [Unreleased] - failed sign-in audit event (T15)
 
 Security/observability, 2026-12-28:

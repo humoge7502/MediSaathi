@@ -71,6 +71,13 @@ test("workspace opens with all ten sections and can create/select a patient", as
   const patientRow = page.getByRole("listitem").filter({ hasText: patientName });
   await expect(patientRow).toBeVisible();
   await expect(patientRow).toContainText("Active");
+  // The Insights tab carries both the patient adherence view and the read-only
+  // organisation operations panel. The panel still renders when the newly
+  // selected patient has no adherence data yet.
+  await page.getByRole("button", { name: "Insights", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Organisation operations" })).toBeVisible();
+  await expect(page.getByText("Last 30 days · aggregate counts for your organisation, no patient identifiers.")).toBeVisible();
+  await expect(page.getByText("Open reviews", { exact: true })).toBeVisible();
 });
 
 test("verify: warfarin + aspirin → severe interaction with DDInter source", async ({ page }) => {

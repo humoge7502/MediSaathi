@@ -129,7 +129,11 @@ Local run 2026-12-28: **1 passed** (16.7 s).
   reviewer): absent. No separate review-case list or review-status beyond the
   queue state.
 - **Approval records** distinct from the queue transition: absent.
-- **Turnaround / workflow-completion analytics**: absent.
+- **Turnaround / workflow-completion analytics**: org-level aggregate queue
+  turnaround exists in `getOrgAnalytics` / `GET /api/analytics/org` and is shown
+  in the Insights organisation operations panel (`docs/ORG_ANALYTICS.md`,
+  2026-12-29); per-reviewer, approval-record or workflow-completion reporting is
+  absent.
 - **Reviewer directory scope**: `/api/queue/reviewers` returns id/email/role for
   clinical_write staff of the caller's organisation; this is staff data, not
   patient data, but showing emails in the select is a product/privacy choice to

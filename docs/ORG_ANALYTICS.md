@@ -2,8 +2,7 @@
 
 **Document ID:** OPS-ANALYTICS-001
 **Date:** 2026-12-28
-**Status:** backend service + read route implemented and tested; **no UI, no
-export, no scheduled report.**
+**Status:** backend service + read route + Insights UI implemented and tested; **no export, no scheduled report.**
 
 ## What it reports (one organisation, last N days; default 30, clamped 1–365)
 
@@ -45,9 +44,20 @@ export, no scheduled report.**
   isolation from clinic B, `days=1` boundary filtering, empty-org zeros, route
   wiring (`days=abc` → 30, `days=9999` → 365).
 
+## UI
+
+`apps/web/src/components/app/org-analytics.tsx` is mounted below the patient
+adherence view in the Insights tab. It fetches `/api/analytics/org?days=30`
+through the shared client helper and renders aggregate KPI cards (open reviews,
+resolved in window, median turnaround, prescriptions), follow-up workload and
+prescription-verdict counts. Loading shows skeleton cards; an API failure shows
+an explicit unavailable message rather than zeros. No patient identifiers are
+returned or rendered. The existing product e2e workspace test asserts the panel
+is visible (product 17/17 and WCAG/theme 26/26 locally, 2026-12-29).
+
 ## Not built / open
 
-- No UI panel or downloadable report; no CSV/PDF export.
+- No downloadable report; no CSV/PDF export.
 - No per-branch / per-clinician breakdown (no branches exist yet).
 - No scheduled reports, rollups or retention policy for analytics.
 - Turnaround is measured only over in-window resolutions of in-window-resolved

@@ -6,8 +6,18 @@ import { useEffect, useState } from "react";
 import { api, type Analytics } from "@/lib/client";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton, SkeletonCard, SkeletonHeading } from "@/components/ui/skeleton";
+import { OrgAnalyticsPanel } from "@/components/app/org-analytics";
 
 export function InsightsPanel({ refreshKey }: { refreshKey: number }) {
+  return (
+    <div className="space-y-8">
+      <PatientInsightsPanel refreshKey={refreshKey} />
+      <OrgAnalyticsPanel refreshKey={refreshKey} />
+    </div>
+  );
+}
+
+function PatientInsightsPanel({ refreshKey }: { refreshKey: number }) {
   const [data, setData] = useState<{ analytics: Analytics | null; hasPlan: boolean } | null>(null);
 
   useEffect(() => {
