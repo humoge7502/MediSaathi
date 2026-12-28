@@ -1,8 +1,8 @@
 /**
  * Status-message law (bun test) — WCAG 2.1 SC 4.1.3 (Status Messages).
  *
- * Nine surfaces in this product write to the server (the ninth is the invite
- * acceptance page), and before this pass a
+ * Ten surfaces in this product write to the server (the ninth is the invite
+ * acceptance page, the tenth the Team invitations panel), and before this pass a
  * listener heard nothing from any of them: the guardrail that refuses a double
  * dose appeared in a card that mounted with its own text (rule 1 — a live region
  * announces text that changed inside a node the accessibility tree already had,
@@ -203,6 +203,7 @@ describe("every write announces", () => {
       join("app", "evidence.tsx"),
       join("app", "family.tsx"),
       join("app", "reminders.tsx"),
+      join("app", "team.tsx"),
       join("app", "today.tsx"),
       join("app", "verify.tsx"),
       "workspace.tsx",

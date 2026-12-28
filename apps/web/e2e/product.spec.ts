@@ -3,7 +3,7 @@
  *
  * Covers (in order):
  *   1. Landing story + live metrics
- *   2. Workspace launch + all seven sections
+ *   2. Workspace launch + all eight sections
  *   3. Verify: severe interaction with source, triple whammy, confirm queue,
  *      injection text inert
  *   4. Review console: gate law -> persisted queue -> human resolution
@@ -53,9 +53,9 @@ test("landing page tells the story and loads live metrics", async ({ page }) => 
   await expect(page.getByText(/interaction rules/).first()).toBeVisible();
 });
 
-test("workspace opens with all seven sections", async ({ page }) => {
+test("workspace opens with all eight sections", async ({ page }) => {
   await openWorkspace(page);
-  for (const tab of ["Verify", "Review", "Today", "Insights", "Copilot", "Family", "Evidence"]) {
+  for (const tab of ["Verify", "Review", "Team", "Today", "Insights", "Copilot", "Family", "Evidence"]) {
     await expect(page.getByRole("button", { name: tab, exact: true })).toBeVisible();
   }
 });

@@ -1,0 +1,231 @@
+"use client";
+
+/**
+ * Team panel — staff invitations (Phase Five A/B).
+ *
+ * Administrators create an invitation for an email + role; the API returns a
+ * one-time link that this panel shows ONCE (the token is never stored raw and
+ * cannot be re-read). Pending invitations can be revoked. There is no email
+ * delivery — the admin sends the link out-of-band.
+ *
+ * Capability: the underlying routes require `admin`; a read-only role sees the
+ * API's 403 message through AlertLine. This panel is a writer, so it follows
+ * the status-message law: success via StatusLine, failures via AlertLine, no
+ * raw aria-live regions, and a skeleton (not prose) while the first load runs.
+ */
+import { useCallback, useEffect, useState } from "react";
+import { api, post } from "@/lib/client";
+import { ROLES } from "@/lib/roles";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Skeleton, SkeletonCard, SkeletonHeading, SkeletonRows } from "@/components/ui/skeleton";
+import { AlertLine, StatusLine } from "@/components/ui/status-line";
+
+interface Invitation {
+  id: string;
+  email: string;
+  role: string;
+  status: "pending" | "accepted" | "revoked" | "expired";
+  createdAt: string;
+  expiresAt: string;
+  acceptedAt: string | null;
+  revokedAt: string | null;
+  invitedById: string | null;
+}
+
+export function TeamPanel() {
+  const [invitations, setInvitations] = useState<Invitation[] | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState<string>("clinician");
+  const [busy, setBusy] = useState(false);
+  const [inviteLink, setInviteLink] = useState<string | null>(null);
+
+  const refresh = useCallback(async () => {
+    try {
+      const r = await api<{ invitations: Invitation[] }>("/api/staff/invitations");
+      setInvitations(r.invitations);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not load invitations");
+    }
+  }, []);
+
+  useEffect(() => {
+    api<{ invitations: Invitation[] }>("/api/staff/invitations")
+      .then((r) => setInvitations(r.invitations))
+      .catch((e) => setError(e instanceof Error ? e.message : "Could not load invitations"))
+      .finally(() => setLoading(false));
+  }, []);
+
+  async function create(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setNotice(null);
+    setError(null);
+    setInviteLink(null);
+    try {
+      const r = await post<{ invitation: Invitation; token: string }>("/api/staff/invitations", {
+        email: email.trim(),
+        role,
+      });
+      // Shown once; the server only stores the SHA-256 of the token.
+      setInviteLink(`${window.location.origin}/invite/${r.token}`);
+      setNotice("Invitation created. The one-time link is shown below — it cannot be shown again.");
+      setEmail("");
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not create the invitation");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function revoke(id: string) {
+    setBusy(true);
+    setNotice(null);
+    setError(null);
+    try {
+      await post("/api/staff/invitations/revoke", { invitationId: id });
+      setNotice("Invitation revoked.");
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not revoke the invitation");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="space-y-6">
+        <SkeletonCard className="flex items-end justify-between gap-4">
+          <div className="max-w-3xl space-y-2">
+            <Skeleton className="h-2.5 w-40" />
+            <Skeleton className="h-3 w-full" />
+            <Skeleton className="h-3 w-4/5" />
+          </div>
+        </SkeletonCard>
+        <SkeletonCard>
+          <SkeletonHeading />
+          <SkeletonRows count={3} />
+        </SkeletonCard>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="vy-hairline-card p-5">
+        <p className="vy-eyebrow">Team</p>
+        <p className="mt-1 max-w-3xl text-xs text-muted-foreground">
+          Invite colleagues to this organisation. Each invitation is a one-time link for a specific email and role; the
+          link is shown once and expires after seven days. Only administrators can invite, and only an owner may invite
+          another owner. There is no email delivery — send the link through a trusted channel yourself.
+        </p>
+        <div className="mt-3 flex flex-col">
+          <StatusLine text={notice} />
+          <AlertLine text={error} />
+        </div>
+      </div>
+
+      <form onSubmit={create} className="vy-hairline-card space-y-3 p-5">
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="min-w-[14rem] flex-1">
+            <label htmlFor="invite-email" className="text-xs font-medium">
+              Email
+            </label>
+            <input
+              id="invite-email"
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="colleague@clinic.example"
+              className="mt-1 w-full rounded-full border bg-background px-3 py-1.5 text-xs outline-none focus:ring-2 focus:ring-[color:var(--ring)]"
+            />
+          </div>
+          <div>
+            <label htmlFor="invite-role" className="text-xs font-medium">
+              Role
+            </label>
+            <select
+              id="invite-role"
+              value={role}
+              onChange={(e) => setRole(e.target.value)}
+              className="mt-1 rounded-full border bg-background px-3 py-1.5 text-xs outline-none focus:ring-2 focus:ring-[color:var(--ring)]"
+            >
+              {ROLES.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button
+            type="submit"
+            disabled={busy || !email.trim()}
+            className="rounded-full px-4 py-1.5 text-xs font-semibold text-white transition-transform hover:scale-[1.02] disabled:opacity-40"
+            style={{ background: "var(--vy-pine)" }}
+          >
+            Create invitation
+          </button>
+        </div>
+      </form>
+
+      {inviteLink && (
+        <div className="vy-hairline-card p-5">
+          <label htmlFor="invite-link" className="text-xs font-medium">
+            One-time invitation link
+          </label>
+          <input
+            id="invite-link"
+            readOnly
+            value={inviteLink}
+            onFocus={(e) => e.currentTarget.select()}
+            className="mt-1 w-full rounded-lg border bg-background px-3 py-2 font-mono text-xs outline-none focus:ring-2 focus:ring-[color:var(--ring)]"
+          />
+          <p className="mt-1 text-[11px] text-muted-foreground">
+            Send this link to the colleague through a trusted channel. It is not stored and cannot be shown again.
+          </p>
+        </div>
+      )}
+
+      <section aria-label="Invitations">
+        {invitations && invitations.length === 0 ? (
+          <EmptyState title="No invitations yet">
+            Press <strong>Create invitation</strong> above to generate a one-time link for a colleague. Invited staff
+            open that link to choose a password and sign in.
+          </EmptyState>
+        ) : (
+          <ul className="space-y-3">
+            {(invitations ?? []).map((inv) => (
+              <li key={inv.id} className="vy-hairline-card p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="font-mono text-sm">{inv.email}</p>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">
+                      role {inv.role} · {inv.status} · expires {inv.expiresAt.slice(0, 10)}
+                    </p>
+                  </div>
+                  {inv.status === "pending" && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        void revoke(inv.id);
+                      }}
+                      className="rounded-full border px-4 py-1.5 text-xs font-semibold transition-colors hover:bg-secondary disabled:opacity-40"
+                    >
+                      Revoke
+                    </button>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}

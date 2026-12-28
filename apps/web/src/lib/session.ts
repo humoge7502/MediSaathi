@@ -46,21 +46,15 @@ import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { ROLES, isRole, type Role } from "@/lib/roles";
+
+// Re-exported so the long-standing imports from "@/lib/session" keep working;
+// the vocabulary itself lives in the client-safe @/lib/roles module.
+export { ROLES, isRole };
+export type { Role };
 
 /** The cookie name. Prefixed so it cannot collide with a framework cookie. */
 export const SESSION_COOKIE = "medisaathi_session";
-
-/**
- * The role vocabulary. A String column in the schema (Prisma has no enum on
- * SQLite), so this array is the authority and `isRole` is the only reader
- * allowed to trust a stored value.
- */
-export const ROLES = ["owner", "admin", "clinician", "reviewer", "caregiver", "viewer"] as const;
-export type Role = (typeof ROLES)[number];
-
-export function isRole(value: unknown): value is Role {
-  return typeof value === "string" && (ROLES as readonly string[]).includes(value);
-}
 
 export interface Principal {
   organizationId: string;

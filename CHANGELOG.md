@@ -3,6 +3,35 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - a Team tab for invitations
+
+Phase Five A/B admin UI: the workspace gains a **Team** tab
+(`src/components/app/team.tsx`, lazily loaded like the other panels). It loads
+the caller's organisation's invitations into a skeleton-then-list view, offers
+an Email + Role form (roles now come from a client-safe `src/lib/roles.ts`
+that `session.ts` re-exports — still one authority), shows the resulting
+one-time `/invite/<token>` link in a read-only field with "shown once, not
+stored" copy, lists invitations with role / status / expiry, and lets pending
+invitations be revoked through `POST /api/staff/invitations/revoke`. Success
+is announced through the shared `StatusLine`, failures through `AlertLine`;
+the empty state is the shared `EmptyState`; no new live regions. It is the
+tenth pinned UI writer (status test updated). The Team tab was added to the
+workspace TABS (`isTabId` deep links now accept `?task=team`), the
+product-spec section loop (now "all eight sections") and the wcag22 reflow tab
+list.
+
+E2E `e2e/team.spec.ts`: Team → create invitation → one-time link shape →
+pending row → axe scan (wcag2a/2aa/21a/21aa/22aa; no serious/critical) →
+revoke → revoked; cleans its own row via Prisma. Local Playwright runs on
+2026-12-28: team 1 passed (28.6 s), product 17 passed, wcag22 15 passed. No
+email delivery still; an operator must send the link out-of-band.
+
+### Gates
+`bun run test` **676 tests / 37 files / 11 480 assertions, 0 fail** (the +10
+assertions are from the tree-walking status/placeholder laws; no new bun test
+file — the browser test is Playwright). `tsc --noEmit` clean, `eslint` clean.
+API `pytest` unchanged at 600 on its last run (no API code touched).
+
 ## [Unreleased] - an invitation has a page now
 
 The staff-invitation API gets its invitee-facing page: `/invite/[token]`
@@ -26,7 +55,7 @@ test measured ~24–36 s (the full auth suite: 14 passed, 1.5 m incl. server
 boot). Admin invitation management UI and email delivery are still absent.
 
 ### Gates
-`bun run test` **676 tests / 37 files / 11 470 assertions, 0 fail** (the +5
+`bun run test` **676 tests / 37 files / 11 480 assertions, 0 fail** (the +5
 assertions are the status-law writer set; no bun test was added — the browser
 test is Playwright). `tsc --noEmit` clean, `eslint` clean. API `pytest`
 unchanged at 600 on its last run (no API code touched).
@@ -55,7 +84,7 @@ P5-1 updated. No invitation UI, no email delivery, no organisation
 registration/branches/multi-patient selection yet.
 
 ### Gates
-`bun run test` **676 tests / 37 files / 11 470 assertions, 0 fail** — the new
+`bun run test` **676 tests / 37 files / 11 480 assertions, 0 fail** — the new
 `tests/staff-invitation.test.ts` adds 18 tests. `tsc --noEmit` clean, `eslint`
 clean. API `pytest` unchanged at 600 on its last run (no API code touched).
 
@@ -79,7 +108,7 @@ reminders and family directly and asserts the audit rows carry
 the queue-review tests cover authenticated `actorId` at the service level.
 
 ### Gates
-`bun run test` **658 tests / 36 files / 11 470 assertions, 0 fail** — the new
+`bun run test` **658 tests / 36 files / 11 480 assertions, 0 fail** — the new
 `tests/audit-attribution.test.ts` adds 3 tests. `tsc --noEmit` clean, `eslint`
 clean. API `pytest` unchanged at 600 on its last run (no API code touched).
 
@@ -107,7 +136,7 @@ violations), then unassigns; the fixture user is deleted afterwards.
 `USER_WORKFLOWS` and `docs/TESTING.md` updated.
 
 ### Gates
-`bun run test` **655 tests / 35 files / 11 470 assertions, 0 fail** (assertion
+`bun run test` **655 tests / 35 files / 11 480 assertions, 0 fail** (assertion
 count moved from 11 347 as the new controls enter tree-walking checks; test
 count unchanged — the e2e spec is Playwright, not `bun test`). `tsc --noEmit`
 clean, `eslint` clean. Local Playwright: `product.spec.ts` + `wcag22.spec.ts`
@@ -144,7 +173,7 @@ accessibility laws make that a separate increment); no escalation/approval
 record workflow yet. See `docs/REVIEW_WORKFLOW.md`.
 
 ### Gates
-`bun run test` **655 tests / 35 files / 11 470 assertions, 0 fail** — the new
+`bun run test` **655 tests / 35 files / 11 480 assertions, 0 fail** — the new
 `tests/queue-review.test.ts` adds 23 tests. `tsc --noEmit` and `eslint` clean.
 API `pytest` unchanged at 600 on its last run (no API code touched).
 

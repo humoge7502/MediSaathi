@@ -1,0 +1,68 @@
+/**
+ * Team panel e2e (Phase Five A/B staff invitations UI).
+ *
+ * Runs in the main (dev-open) e2e suite against the production standalone build
+ * on :3457. Drives the Team tab: create an invitation for a unique email, see
+ * the one-time link, run axe with the new panel visible, check the invitation
+ * row shows pending, then revoke it and see the status update. Removes its own
+ * invitation row with Prisma in afterAll.
+ */
+import { test, expect } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { PrismaClient } from "@prisma/client";
+import { join } from "node:path";
+
+const DB_URL = `file:${join(__dirname, "..", "db", "custom.db")}`;
+const prisma = new PrismaClient({ datasources: { db: { url: DB_URL } } });
+const email = `e2e.team.${Date.now()}@example.invalid`;
+
+test.afterAll(async () => {
+  await prisma.staffInvitation.deleteMany({ where: { email } });
+  await prisma.$disconnect();
+});
+
+test("team panel: create an invitation, see the one-time link, axe passes, revoke", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /Launch the live product/i }).click();
+  await expect(page.getByRole("heading", { name: "Vaidya workspace" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Team", exact: true }).click();
+  await expect(page.getByText("Invite colleagues to this organisation.")).toBeVisible();
+
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Role").selectOption("clinician");
+  await page.getByRole("button", { name: "Create invitation" }).click();
+  await expect(
+    page.getByText("Invitation created. The one-time link is shown below — it cannot be shown again."),
+  ).toBeVisible();
+
+  const linkInput = page.getByLabel("One-time invitation link");
+  await expect(linkInput).toBeVisible();
+  const link = await linkInput.inputValue();
+  expect(link).toMatch(/^http:\/\/localhost:3457\/invite\/[A-Za-z0-9_-]{32,}$/);
+
+  const row = page.locator("li.vy-hairline-card").filter({ hasText: email }).first();
+  await expect(row).toBeVisible();
+  await expect(row).toContainText("pending");
+
+  // axe with the panel and the one-time link visible.
+  const axe = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  const serious = axe.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+  if (serious.length > 0) {
+    console.log(
+      "axe violations (team panel):",
+      JSON.stringify(
+        serious.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.slice(0, 5).map((n) => n.target) })),
+        null,
+        2,
+      ),
+    );
+  }
+  expect(serious).toEqual([]);
+
+  await row.getByRole("button", { name: "Revoke" }).click();
+  await expect(page.getByText("Invitation revoked.")).toBeVisible();
+  await expect(row).toContainText("revoked");
+});

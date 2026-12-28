@@ -38,9 +38,9 @@
   read comments. Escalation workflow and approval-record workflow are not built.
 - **Absent:** organisation onboarding, branches, role-based navigation,
   institutional analytics, secure exports, multi-patient selection. **Staff
-  invitations exist as an admin API with token acceptance**
-  (`docs/STAFF_INVITATIONS.md`) — no invite UI or email delivery. See tracker
-  Phase Five.
+  invitations have a Team tab** in the workspace (admin create/list/revoke,
+  one-time link shown once) and a public `/invite/[token]` acceptance page
+  (`docs/STAFF_INVITATIONS.md`); no email delivery. See tracker Phase Five.
 
 ## 3. Roles (implemented by capability gate, provisional policy HRD-18)
 

@@ -2,10 +2,11 @@
 
 **Document ID:** ORG-INV-001
 **Date:** 2026-12-28
-**Status:** backend + **public invitation acceptance page** implemented and
-tested; **no admin invitation management UI, no email delivery, no
-organisation registration, branches or multi-patient selection.**
-**Invitee page:** `/invite/[token]` → `src/components/invite-accept.tsx`.
+**Status:** backend + **public acceptance page** + **workspace Team tab (admin
+create/list/revoke with the one-time link shown once)** implemented and tested;
+**no email delivery, no organisation registration, branches or multi-patient
+selection.** **Invitee page:** `/invite/[token]` → `src/components/invite-accept.tsx`.
+**Admin UI:** workspace tab "Team" → `src/components/app/team.tsx`.
 
 ## What it is
 
@@ -88,6 +89,29 @@ scan (no serious/critical) → password → accepted status → `page.request`
 **14 passed** (1.5 m incl. server boot; timeout raised to 120 s because the
 browser test takes ~24–36 s). CI runs the suite in the `web-e2e` job.
 
+## Admin Team tab (workspace)
+
+`src/components/app/team.tsx`, mounted as the "Team" tab in
+`src/components/workspace.tsx` (tenth pinned UI writer in
+`tests/status.test.ts`; roles list comes from the client-safe `src/lib/roles.ts`
+that `session.ts` re-exports). It loads `GET /api/staff/invitations` into a
+skeleton-then-list view, offers an Email + Role form that posts
+`POST /api/staff/invitations`, shows the resulting one-time link
+(`<origin>/invite/<token>`) in a read-only field with "shown once, not stored"
+copy (StatusLine announces "Invitation created…"), lists invitations with role
+/ status / expiry, and lets a pending invitation be revoked
+(`POST /api/staff/invitations/revoke`; "Invitation revoked."). Empty state is
+the shared `EmptyState`; errors go through `AlertLine`; a read-only role sees
+the API 403 message. No email is sent.
+
+E2E `e2e/team.spec.ts` (main dev-open suite) drives it: open Team → create →
+one-time link matches `/invite/<token>` → row shows pending → axe scan
+(wcag2a/2aa/21a/21aa/22aa; no serious/critical) → revoke → status revoked;
+its invitation row is deleted via Prisma afterwards. The "Team" tab was added
+to the product-spec section loop and the wcag22 reflow tab list; local runs:
+team 1 passed, product 17 passed, wcag22 15 passed (2026-12-28). Full web
+suite: 676 tests / 37 files / 11,480 assertions, 0 fail.
+
 ## Tests
 
 `apps/web/tests/staff-invitation.test.ts` — **18 tests / 98 assertions** against
@@ -111,9 +135,8 @@ tests cover them).
 
 ## Not built / open
 
-- **Admin invitation management UI** (invite/list/revoke screens) — absent; the
-  invitee acceptance page exists at `/invite/[token]`.
-- No email delivery — an operator must share the token/link manually.
+- No email delivery — an operator must share the token/link manually (the Team
+  tab shows the link once; the invitee page is `/invite/[token]`).
 - No organisation registration, branches, organisation settings, or multi-patient
   selection (single-patient-per-org still).
 - No deactivation / role-change / remove-user flow; no password reset flow.

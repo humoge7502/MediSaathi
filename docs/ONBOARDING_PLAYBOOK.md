@@ -10,8 +10,8 @@
 > (returned once, not stored raw, no email delivery) and the invitee accepts it
 > at `POST /api/auth/accept-invite` with a password, which creates the user with
 > the invited role and sets a session. The invitee-facing acceptance page exists
-> at `/invite/[token]`; there is no admin invitation management UI or email
-> delivery. This playbook
+> at `/invite/[token]` and an admin can create/list/revoke invitations in the
+> workspace "Team" tab; there is still no email delivery. This playbook
 > describes the manual, human-operated steps a controlled evaluation would
 > require — it is a plan, not a working feature.
 
