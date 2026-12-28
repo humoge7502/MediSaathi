@@ -3,6 +3,28 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - failed sign-in audit event (T15)
+
+Security/observability, 2026-12-28:
+
+- `POST /api/auth/login` now writes an `auth.login_failed` audit row on invalid
+  credentials: normalized email capped at 254 chars, reason `invalid_credentials`,
+  `actorId` null, and `organizationId` only when the account exists. The password
+  and token are never stored. Missing-field 400s are not logged.
+- The existing auth e2e test was extended in place to assert both wrong-password
+  and unknown-email rows, org attribution, null actor and absence of the password;
+  auth e2e ran **18/18** locally. Web unit suite unchanged at **747 tests /
+  46 files / 12 152 assertions**, API 600. Typecheck, lint and next build pass.
+- Docs updated: threat model T15, access-control matrix, repository audit F-26,
+  tracker P3-12, security report, release readiness and `TECH_DEBT` RES-59.
+  No central alerting/dashboard/tamper-evidence; unknown-email rows have null org
+  and are not exposed through org-scoped audit read. Release decision unchanged:
+  NOT READY FOR EXTERNAL PILOT.
+
+### Gates
+`bun run test` **747 tests / 46 files / 12 152 assertions, 0 fail**. API
+unchanged at 600. `bun run typecheck` and `bun run lint` pass.
+
 ## [Unreleased] - login-specific proxy rate budget (T6)
 
 Security, 2026-12-28:

@@ -46,7 +46,20 @@ export async function POST(req: Request) {
     "scrypt$32768$8$1$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
   const passwordOk = await verifyPassword(password, encoded);
 
-  if (!user || !passwordOk) return fail("Invalid email or password", 401);
+  if (!user || !passwordOk) {
+    // T15: make failed authentication visible to security review without ever
+    // recording the credential. A failed password check proves no actor, so
+    // actorId stays null; organisationId is only the account's org when the
+    // account exists. The email is normalized and capped so an attacker cannot
+    // stuff an unbounded string into an audit row. Missing-field 400s above are
+    // not credential attempts and are not logged here.
+    await audit(
+      "auth.login_failed",
+      { email: email.slice(0, 254), reason: "invalid_credentials" },
+      user ? { organizationId: user.organizationId, actorId: null } : { actorId: null },
+    );
+    return fail("Invalid email or password", 401);
+  }
 
   // A credential change or an operator action revokes sessions; a revoked user
   // must not be able to log back in and silently re-establish authority.

@@ -115,7 +115,8 @@ test.describe("authentication enforced over HTTP", () => {
     expect((await request.get("/api/metrics", { headers: cookie(token) })).status()).toBe(401);
   });
 
-  test("wrong password and unknown email return the same 401 body", async ({ request }) => {
+  test("wrong password and unknown email return the same 401 body and are audited without an actor", async ({ request }) => {
+    const before = new Date();
     const wrong = await request.post("/api/auth/login", {
       data: { email: "owner@e2e.invalid", password: "definitely-the-wrong-password" },
     });
@@ -126,6 +127,28 @@ test.describe("authentication enforced over HTTP", () => {
     expect(unknown.status()).toBe(401);
     expect(await wrong.json()).toEqual(await unknown.json());
     expect(await wrong.json()).toEqual({ ok: false, error: "Invalid email or password" });
+
+    const failures = await prisma.auditLog.findMany({
+      where: { action: "auth.login_failed", createdAt: { gte: before } },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    });
+    const parsed = failures.map((row) => ({
+      row,
+      meta: JSON.parse(row.metaJson) as { email?: string; reason?: string },
+    }));
+    const ownerFailure = parsed.find((f) => f.meta.email === "owner@e2e.invalid");
+    const unknownFailure = parsed.find((f) => f.meta.email === "nobody@e2e.invalid");
+    expect(ownerFailure?.meta.reason).toBe("invalid_credentials");
+    expect(unknownFailure?.meta.reason).toBe("invalid_credentials");
+    expect(ownerFailure?.row.actorId).toBeNull();
+    expect(unknownFailure?.row.actorId).toBeNull();
+    const owner = await prisma.user.findUnique({ where: { email: "owner@e2e.invalid" } });
+    expect(ownerFailure?.row.organizationId).toBe(owner?.organizationId);
+    expect(unknownFailure?.row.organizationId).toBeNull();
+    for (const failure of parsed) {
+      expect(failure.row.metaJson).not.toContain(PASSWORD);
+      expect(failure.row.metaJson).not.toContain("definitely-the-wrong-password");
+    }
   });
 
   test("a successful login sets an HttpOnly cookie and never echoes the password or token", async ({ request }) => {

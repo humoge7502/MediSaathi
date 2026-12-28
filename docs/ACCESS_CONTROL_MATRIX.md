@@ -75,6 +75,10 @@ cross-origin mutation check (403) but is **not** the authentication authority.
 (`MEDISAATHI_RATE_LOGIN`, default 10 per 60 s, separate from the generic
 write/read limits). It counts all login attempts, not only failures, and is
 not an account lockout; per-client keys require `MEDISAATHI_TRUST_PROXY=1`.
+Failed sign-ins write an actorless `auth.login_failed` audit row (normalized
+email capped at 254 chars, organization id only when the account exists, never
+the password/token); rows for unknown emails have null organisation and are not
+exposed through the org-scoped audit read.
 
 A static coverage test — `apps/web/tests/auth-gate.test.ts` — fails if a new
 `route.ts` under `src/app/api` neither authenticates nor is on the explicit
@@ -150,3 +154,4 @@ The remaining exposure is a compromised admin session, or a deployment with
 | 2026-12-27 (later, same day) | **Role enforcement implemented**, not merely recorded: `guardWith(capability)` + `CAPABILITY_ROLES` in `src/lib/auth-gate.ts`; all 11 guarded routes converted; 16 tests including a gate that fails if any route reverts to bare `guard()`. The capability table is a provisional engineering default — registered as **HRD-18** for professional-responsibility sign-off. |
 | 2026-12-28 | **Threat T14 cost gate:** `POST /api/evals` now calls `guardWith("admin")` before reading the body; `GET` stays public (case list only, no model call). Audit rows (`evals.run`, `evals.failed`) carry organisation and actor attribution. New `tests/evals-gate.test.ts` (8 tests / 17 assertions) pins the 401/403 zero-model-call contract and the source ordering; `tests/limits.test.ts` cost laws still pass. |
 | 2026-12-28 | **T6 login budget:** `POST /api/auth/login` gets its own proxy bucket (`l:`) and budget (`MEDISAATHI_RATE_LOGIN`, default 10 per 60 s; `_WINDOW`, default 60 s), separate from generic write/read limits. Counts all login attempts, not an account lockout; per-client keys require `MEDISAATHI_TRUST_PROXY=1`. Env examples, compose, deployment table and e2e-auth harness updated; tests in `proxy.security.test.ts`. |
+| 2026-12-28 | **Failed-login audit:** failed `POST /api/auth/login` attempts write `auth.login_failed` audit rows with normalized email capped at 254 chars, reason `invalid_credentials`, actorId null; organizationId only when the account exists; no password/token. Existing auth e2e test extended in place (18 tests). |
