@@ -55,6 +55,19 @@ export type { Role };
 
 /** The cookie name. Prefixed so it cannot collide with a framework cookie. */
 export const SESSION_COOKIE = "medisaathi_session";
+/** The selected-patient cookie for multi-patient organisations. It is not an
+ *  authentication credential: every use re-verifies the patient belongs to the
+ *  authenticated principal's organisation. */
+export const ACTIVE_PATIENT_COOKIE = "medisaathi_patient";
+/** Roles allowed to switch the active patient. Kept conservative until
+ *  per-patient assignment exists; viewer/caregiver accounts keep the legacy
+ *  first-patient scope. This mirrors the clinical_write capability set. */
+const PATIENT_SELECTION_ROLES: ReadonlySet<Role> = new Set<Role>([
+  "owner",
+  "admin",
+  "clinician",
+  "reviewer",
+]);
 
 export interface Principal {
   organizationId: string;
@@ -160,6 +173,15 @@ async function readSessionCookie(): Promise<string | null> {
   }
 }
 
+async function readActivePatientId(): Promise<string | null> {
+  try {
+    const jar = await cookies();
+    return jar.get(ACTIVE_PATIENT_COOKIE)?.value ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** Exported for the session-expiry/revocation tests (tests/session.test.ts):
  *  it is the one place that decides whether a raw token is a live session.
  *  Not a public API — callers outside this module should use `requirePrincipal`. */
@@ -230,6 +252,16 @@ export async function scopeFor(
   ageYears: number | null;
   sex: string | null;
 } | null> {
+  const selected = PATIENT_SELECTION_ROLES.has(principal.role)
+    ? await readActivePatientId()
+    : null;
+  if (selected) {
+    const patient = await db.patient.findFirst({
+      where: { id: selected, organizationId: principal.organizationId },
+      select: { id: true, organizationId: true, name: true, contexts: true, ageYears: true, sex: true },
+    });
+    if (patient) return patient;
+  }
   return await db.patient.findFirst({
     where: { organizationId: principal.organizationId },
     orderBy: { createdAt: "asc" },

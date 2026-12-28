@@ -30,7 +30,7 @@
 |---|---|---|---|
 | T1 | **Unauthenticated access** to patient data | `guard()` on every patient-data route; fail-closed; allowlist exact-match | Tests added for route coverage (`tests/auth-gate.test.ts`); live 401 over HTTP is e2e-level only |
 | T2 | **Cross-patient** access (IDOR) | id-taking routes check the row's patient is in scope; foreign id answers the same 404 as missing | SQLite lacks RLS; review-dependent |
-| T3 | **Cross-organisation** access | every patient query via `scopeFor(principal)` filtered by `organizationId`; query cannot compile without a principal | single-patient-per-org model; no multi-patient selection yet |
+| T3 | **Cross-organisation** access | every patient query via `scopeFor(principal)` filtered by `organizationId`; active-patient cookie is re-verified against that org | multi-patient selection exists for owner/admin/clinician/reviewer; no per-patient staff assignment yet |
 | T4 | **Privilege escalation via roles** | role vocabulary validated; unknown → viewer; **`guardWith(capability)` enforces a least-privilege table on every guarded route** (2026-12-27) | policy is a provisional engineering default pending professional-responsibility sign-off (**HRD-18**); no per-object ACLs or segregation of duties |
 | T5 | **Stolen/expired/revoked session** replay | token hash stored; revoked/expired/idle rejected; logout, password change and admin-issued reset revoke all sessions; reset tokens are hashed, 30-minute, single-use | no MFA/SSO; no device list |
 | T6 | **Credential stuffing / account enumeration** | login constant-work scrypt (dummy hash for unknown emails), same 401 for wrong password and unknown email | no rate-limit specifically on login beyond proxy's generic bucket; no lockout |

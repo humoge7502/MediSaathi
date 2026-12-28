@@ -52,6 +52,8 @@ only the literal `"1"` opens the surface, for the cold-clone demo and e2e.
 | `/api/doses/action` | POST | ✅ | patient data |
 | `/api/family` | GET, POST | ✅ | patient data. `GET ?code=` is a **bearer-capability path**: a valid join code resolves that link's own patient across organisations without a session; no-code GET requires `read`. `POST acknowledge_by_code` accepts a valid code without a session, scoped to `link.patientId` and audited to the patient's organisation with `actorId: null`; all other POST actions require `care_write` |
 | `/api/family/revoke` | POST | ✅ | revoke one caregiver link for the served patient — `care_write`; org/patient-scoped conditional update; foreign/missing/already-revoked id 404; audit `family.revoked` carries only the code hint |
+| `/api/patients` | GET, POST | ✅ | patient registry — `clinical_write`; org-scoped list/create; create validates name/age/sex/contexts (contexts restricted to `CONTEXT_LABELS`, deduped) |
+| `/api/patients/select` | POST | ✅ | set the active-patient HttpOnly cookie (`medisaathi_patient`) — `clinical_write`; same-organisation patient check; `scopeFor` re-verifies the cookie on every request |
 | `/api/reminders` | GET, POST | ✅ | patient data |
 | `/api/analytics` | GET | ✅ | patient data |
 | `/api/analytics/org` | GET | ✅ | organisation-level aggregate counts (no patient identifiers) — `read`; org from principal; `days` default 30, clamp 1..365 |
@@ -87,7 +89,7 @@ check cannot drift apart at a new write route. The policy lives as data in
 |---|---|---|
 | `read` | owner, admin, clinician, reviewer, caregiver, viewer | analytics, analytics/org, copilot, metrics, plans GET, queue GET, queue/history, queue/comment GET, family GET, reminders GET, account/password (own password; service requires a real authenticated user) |
 | `care_write` | owner, admin, clinician, reviewer, caregiver | doses/action, family POST, family/revoke, reminders POST |
-| `clinical_write` | owner, admin, clinician, reviewer | verify, plans POST, queue POST (resolve), queue/assign, queue/comment POST, queue/reviewers |
+| `clinical_write` | owner, admin, clinician, reviewer | verify, plans POST, queue POST (resolve), queue/assign, queue/comment POST, queue/reviewers, patients GET/POST, patients/select |
 | `admin` | owner, admin | seed (demo reset), billing/overview, staff/invitations (GET/POST), staff/invitations/revoke, staff/password-resets, audit, audit/export, ai/failures |
 
 Refusal is `403 {"ok":false,"error":"forbidden for this role"}` — distinct from

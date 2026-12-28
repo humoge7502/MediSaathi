@@ -18,12 +18,14 @@ const FamilyPanel = dynamic(() => import("@/components/app/family").then((m) => 
 const EvidencePanel = dynamic(() => import("@/components/app/evidence").then((m) => m.EvidencePanel));
 const ReviewConsole = dynamic(() => import("@/components/app/console").then((m) => m.ReviewConsole));
 const TeamPanel = dynamic(() => import("@/components/app/team").then((m) => m.TeamPanel));
+const PatientsPanel = dynamic(() => import("@/components/app/patients").then((m) => m.PatientsPanel));
 const AccountPanel = dynamic(() => import("@/components/app/account").then((m) => m.AccountPanel));
 
 const TABS = [
   { id: "verify", label: "Verify" },
   { id: "review", label: "Review" },
   { id: "team", label: "Team" },
+  { id: "patients", label: "Patients" },
   { id: "today", label: "Today" },
   { id: "insights", label: "Insights" },
   { id: "copilot", label: "Copilot" },
@@ -157,6 +159,7 @@ export function Workspace({
         {tab === "verify" && <VerifyPanel onPlanStarted={refresh} />}
         {tab === "review" && <ReviewConsole />}
         {tab === "team" && <TeamPanel />}
+        {tab === "patients" && <PatientsPanel />}
         {tab === "today" && <TodayPanel refreshKey={refreshKey} />}
         {tab === "insights" && <InsightsPanel refreshKey={refreshKey} />}
         {tab === "copilot" && <CopilotPanel />}

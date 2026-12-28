@@ -20,7 +20,7 @@
 | Python tests | `pytest apps/api -q` | **600 passed** (was 584 before `test_rate_store.py` +16) |
 | Web typecheck | `bun run typecheck` | exit 0 |
 | Web lint | `bun run lint` | exit 0 |
-| Web tests | `bun test tests/` | **729 passed / 43 files** (12,046 assertions) |
+| Web tests | `bun test tests/` | **733 passed / 44 files** (12,097 assertions) |
 | Cross-engine parity | `python eval/parity/parity.py`, `bun run parity` | 164/164, law v13 |
 | CI on PR #1 head `568a441` | GitHub Actions `52162131144` | success — all 6 jobs including `container` and `web-e2e` (Playwright + axe) |
 | Auth-enforced HTTP e2e | `bunx playwright test --config playwright.auth.config.ts` | **18 passed** (2026-12-28; 15 HTTP-only tests plus three browser flows: login page → Account tab, reset page → login → Account tab, and invitation) against the production standalone build on `:3458` with `MEDISAATHI_AUTH_DEV_OPEN` **unset**, throwaway DB `db/e2e-auth.db`; wired into the CI `web-e2e` job |
@@ -42,6 +42,7 @@ accessibility re-audit by hand, a backup/restore drill, load/performance test.
 | Public-path prefix bypass | `auth-gate.test.ts` | `/api/evidence/private` is not public |
 | Cross-patient access (direct object reference) | `apps/web/tests/ownership.test.ts` | dose action, plans, queue read/work-list/history/resolve; foreign id → same 404 as missing |
 | Cross-organisation access | `apps/web/tests/tenancy.test.ts` | two orgs on one DB; routes go through `scopeFor()` |
+| Multi-patient selection (org-scoped) | `apps/web/tests/patients.test.ts` (4 tests / 42 assertions), `e2e-auth/auth.spec.ts` (owner test extended in place), `e2e/product.spec.ts` | clinical roles only for `/api/patients` and `/api/patients/select`; list/create/select org-scoped; invalid name/age/sex/contexts 400; foreign patient 404; viewer 403; active-patient cookie is HttpOnly and re-verified in `scopeFor`; real HTTP create → select → `/api/patients` active id → `/api/plans` returns new patient; product UI creates/selects; WCAG reflow and dark axe cover Patients |
 | Forged / revoked / expired / idle session | `apps/web/tests/session.test.ts` (new) | drives the real `principalFromToken` against a temp Prisma SQLite DB: valid token resolves; forged resolves null; revocation (per-token and per-user) resolves null; expired / idle-beyond-cap resolves null; stored hash is not the raw token; a valid lookup slides `lastSeenAt`. **HTTP 401 path also covered** by `e2e-auth/auth.spec.ts` (18 tests) |
 | Privilege escalation | `apps/web/tests/auth-gate.test.ts`, `auth-gate-decisions.test.ts` (13) | role-policy tests (viewer cannot write; caregiver cannot do clinical writes or admin; clinician/reviewer cannot admin; owner/admin allow all) plus a gate failing if any route reverts to bare `guard()`. Unit-level 403 decision path via injected `GateDeps`; **HTTP-level role tests exist** (`e2e-auth/auth.spec.ts`). **Policy is provisional (HRD-18)** |
 | CSRF / cross-origin mutation | `apps/web/tests/proxy.security.test.ts` | origin check, rate limiter, client-key contract mirrored with API tier |
@@ -112,6 +113,11 @@ accessibility re-audit by hand, a backup/restore drill, load/performance test.
 - **Authentication enforcement**: implemented, route coverage now tested,
   and exercised over real HTTP against an auth-enforced production build
   (anonymous / forged / expired / revoked / logout-revoked, 2026-12-28).
+- **Multi-patient selection (2026-12-28)**: `scopeFor` honours an active-patient
+  HttpOnly cookie for owner/admin/clinician/reviewer, re-verified against the
+  caller's organisation; `/api/patients` + `/api/patients/select` and the
+  workspace Patients tab support list/create/switch. Viewer/caregiver keep the
+  legacy first-patient scope; per-patient assignment is not built.
 - **Caregiver bearer paths (2026-12-28)**: `GET /api/family?code=...` resolves
   the code's own patient and events across organisations; `acknowledge_by_code`
   is a valid-code bearer action; all other `POST /api/family` actions remain
@@ -162,3 +168,4 @@ accessibility re-audit by hand, a backup/restore drill, load/performance test.
 | 2026-12-28 | v1.9: admin audit read/export (`/api/audit`, `/api/audit/export`) and AI-failure read API (`/api/ai/failures`), all admin-only and org-scoped. New `audit-query.ts` and `audit-query.test.ts` (6 tests / 44 assertions); auth-e2e viewer/owner assertions extended in place. Unit suite 726 / 43 files / 12 025 assertions. No UI/dashboard, alerting or tamper-evidence chain. |
 | 2026-12-28 | v1.10: revocable caregiver links — `CaregiverLink.revokedAt`, fail-closed checks on `GET ?code` and `acknowledge_by_code`, `POST /api/family/revoke`, Family panel Revoke button, invalid/revoked code error state. 3 new `family.test.ts` cases (file 21 tests / 294 assertions); product e2e family journey now revokes and asserts 403. Unit suite 729 / 43 files / 12 046 assertions. No code expiry yet. |
 | 2026-12-28 | v1.11: Team panel read-only Audit activity and AI failure log sections, loaded with invitations; Team e2e asserts headings and axe-scans them; WCAG reflow still passes. Unit suite unchanged at 729 / 43 files / 12 046 assertions; Team + WCAG browser suites 17 passed. No monitoring dashboard/alerting/tamper-evidence. |
+| 2026-12-28 | v1.12: multi-patient registry — `scopeFor` active-patient HttpOnly cookie (owner/admin/clinician/reviewer, re-verified against org); `src/lib/patients.ts`; `GET/POST /api/patients` and `POST /api/patients/select`; workspace Patients tab; 4 new `patients.test.ts` tests (42 assertions); auth-e2e owner test extended in place; product e2e creates/selects a patient; Patients added to WCAG/theme loops (aria-label fixed after axe mismatch). Unit suite 733 / 44 files / 12 097 assertions. No per-patient assignment/consent/edit/delete. |

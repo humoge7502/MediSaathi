@@ -1,7 +1,7 @@
 /**
  * Status-message law (bun test) — WCAG 2.1 SC 4.1.3 (Status Messages).
  *
- * Thirteen surfaces in this product write to the server (the ninth is the invite
+ * Fourteen surfaces in this product write to the server (the ninth is the invite
  * acceptance page, the tenth the Team invitations panel; the eleventh through
  * thirteenth are the account panel, sign-in form and reset-password page), and before this pass a
  * listener heard nothing from any of them: the guardrail that refuses a double
@@ -207,6 +207,7 @@ describe("every write announces", () => {
       join("app", "team.tsx"),
       join("app", "today.tsx"),
       join("app", "verify.tsx"),
+      join("app", "patients.tsx"),
       join("app", "account.tsx"),
       join("auth", "login-form.tsx"),
       join("auth", "reset-password.tsx"),

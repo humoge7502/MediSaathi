@@ -3,6 +3,39 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - multi-patient registry and active-patient selection
+
+Product/enterprise, 2026-12-28:
+
+- `scopeFor(principal)` now honours an HttpOnly `medisaathi_patient` cookie for
+  owner/admin/clinician/reviewer accounts, re-verifying on every request that
+  the selected patient belongs to the principal's organisation. Viewer and
+  caregiver roles keep the legacy first-patient scope; direct-handler/dev-open
+  callers with no request scope are unchanged. No schema change.
+- New `src/lib/patients.ts` and endpoints `GET/POST /api/patients` and
+  `POST /api/patients/select` — `clinical_write` only, organisation-scoped from
+  the principal: validated name/age/sex/contexts (contexts restricted to the
+  declared `CONTEXT_LABELS` and deduped), select verifies same-organisation
+  membership and sets the HttpOnly SameSite=Lax patient cookie (30 days), and
+  audits `patient.created` / `patient.selected` with ids only.
+- Workspace **Patients** tab: patient list with Active badge and Switch button,
+  Add patient form (name, age, sex, declared context checkboxes), shared
+  EmptyState, StatusLine/AlertLine announcements. Writer law now pins 14 files;
+  product/WCAG/theme tab loops include Patients.
+- Tests: `tests/patients.test.ts` (4 tests / 42 assertions); auth-e2e owner
+  test extended in place (create → select → `/api/patients` active id →
+  `/api/plans` returns the new patient); product e2e creates/selects a patient;
+  dark theme axe tour covers Patients (aria-label corrected to “Switch to …”
+  after `label-content-name-mismatch`); WCAG reflow includes Patients.
+- Not yet built: per-patient staff assignment, consent records, organisation
+  registration/branches/settings, patient edit/delete. Verify still asks for
+  visit contexts explicitly; profile contexts are stored for the patient record
+  and family view.
+
+### Gates
+`bun run test` **733 tests / 44 files / 12 097 assertions, 0 fail**.
+`bun run typecheck`, `bun run lint`, `next build` clean. API unchanged at 600.
+Auth-e2e 18 passed; product/WCAG/theme browser suites passed (17 + 17 + 9).
 ## [Unreleased] - Team panel audit and AI-failure visibility
 
 Observability/UI, 2026-12-28:

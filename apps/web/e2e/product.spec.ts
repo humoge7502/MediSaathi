@@ -53,11 +53,20 @@ test("landing page tells the story and loads live metrics", async ({ page }) => 
   await expect(page.getByText(/interaction rules/).first()).toBeVisible();
 });
 
-test("workspace opens with all nine sections", async ({ page }) => {
+test("workspace opens with all ten sections and can create/select a patient", async ({ page }) => {
   await openWorkspace(page);
-  for (const tab of ["Verify", "Review", "Team", "Today", "Insights", "Copilot", "Family", "Evidence", "Account"]) {
+  for (const tab of ["Verify", "Review", "Team", "Patients", "Today", "Insights", "Copilot", "Family", "Evidence", "Account"]) {
     await expect(page.getByRole("button", { name: tab, exact: true })).toBeVisible();
   }
+  await page.getByRole("button", { name: "Patients", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Patient registry" })).toBeVisible();
+  const patientName = `E2E Patient ${Date.now()}`;
+  await page.getByLabel("Patient name").fill(patientName);
+  await page.getByLabel("Age (years)").fill("45");
+  await page.getByLabel("Sex").selectOption("female");
+  await page.getByRole("button", { name: "Add patient" }).click();
+  await expect(page.getByText(`Patient ${patientName} created and selected.`)).toBeVisible();
+  await expect(page.getByText(patientName)).toBeVisible();
 });
 
 test("verify: warfarin + aspirin → severe interaction with DDInter source", async ({ page }) => {

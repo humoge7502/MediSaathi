@@ -189,6 +189,31 @@ test.describe("authentication enforced over HTTP", () => {
     expect(exportRes.status()).toBe(200);
     expect(exportRes.headers()["content-disposition"] ?? "").toContain("audit-org_e2e_auth.json");
     expect((await request.get("/api/ai/failures")).status()).toBe(200);
+    const patientName = `E2E Patient ${Date.now()}`;
+    const createdPatient = await request.post("/api/patients", {
+      data: { name: patientName, ageYears: 44, sex: "female", contexts: ["pregnancy"] },
+    });
+    expect(createdPatient.status()).toBe(200);
+    const createdBody = (await createdPatient.json()) as { data: { patient: { id: string } } };
+    const selected = await request.post("/api/patients/select", {
+      data: { patientId: createdBody.data.patient.id },
+    });
+    expect(selected.status()).toBe(200);
+    const list = await request.get("/api/patients");
+    expect(list.status()).toBe(200);
+    const listBody = (await list.json()) as {
+      data: { activePatientId: string; patients: { id: string; name: string; active: boolean }[] };
+    };
+    expect(listBody.data.activePatientId).toBe(createdBody.data.patient.id);
+    expect(
+      listBody.data.patients.some(
+        (p) => p.id === createdBody.data.patient.id && p.name === patientName && p.active,
+      ),
+    ).toBe(true);
+    const plans = await request.get("/api/plans");
+    expect(plans.status()).toBe(200);
+    const plansBody = (await plans.json()) as { data: { patient: { id: string; name: string } | null } };
+    expect(plansBody.data.patient?.name).toBe(patientName);
   });
 
   test("logout revokes the session server-side (old cookie refused)", async ({ request }) => {
