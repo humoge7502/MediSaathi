@@ -13,6 +13,7 @@
     "parity": "bun ../../eval/parity/parity.ts",
     "test": "bun test tests/ --timeout=20000",
     "e2e": "bun run build && bun run db:push && playwright test",
+    "e2e:auth": "playwright test --config playwright.auth.config.ts",
     "db:push": "node scripts/db-push.mjs",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",

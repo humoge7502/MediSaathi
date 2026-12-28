@@ -1,0 +1,202 @@
+/**
+ * HTTP-LEVEL AUTH TESTS (SEC-001 / SEC-009 evidence).
+ *
+ * Run against the production standalone build with authentication ENFORCED
+ * (MEDISAATHI_AUTH_DEV_OPEN unset) on its own port/database:
+ *
+ *   bunx playwright test --config playwright.auth.config.ts
+ *
+ * These are the tests docs/SECURITY_TEST_REPORT.md named as missing: real HTTP
+ * requests carrying no cookie, a forged cookie, an expired session, a revoked
+ * session and a valid session for each role — verifying 401 vs 403 at the
+ * network boundary, not through injected GateDeps. The fixture accounts carry
+ * no patient data.
+ */
+import { test, expect, type APIRequestContext } from "@playwright/test";
+import { PrismaClient } from "@prisma/client";
+import { createHash, randomBytes } from "node:crypto";
+import { join } from "node:path";
+
+const DB_URL = `file:${join(__dirname, "..", "db", "e2e-auth.db")}`;
+const PASSWORD = process.env.MEDISAATHI_E2E_PASSWORD || "e2e-auth-password-2026";
+const prisma = new PrismaClient({ datasources: { db: { url: DB_URL } } });
+
+test.afterAll(async () => {
+  await prisma.$disconnect();
+});
+
+async function userId(email: string): Promise<string> {
+  const user = await prisma.user.findUnique({ where: { email } });
+  if (!user) throw new Error(`fixture user missing: ${email}`);
+  return user.id;
+}
+
+/** Create a real Session row and return the RAW cookie value. */
+async function mintSession(email: string, opts: { expiresAt: Date; revokedAt?: Date | null }): Promise<string> {
+  const token = randomBytes(32).toString("base64url");
+  await prisma.session.create({
+    data: {
+      userId: await userId(email),
+      tokenHash: createHash("sha256").update(token).digest("hex"),
+      expiresAt: opts.expiresAt,
+      revokedAt: opts.revokedAt ?? null,
+    },
+  });
+  return token;
+}
+
+function cookie(token: string): Record<string, string> {
+  return { cookie: `medisaathi_session=${token}` };
+}
+
+async function login(request: APIRequestContext, email: string): Promise<void> {
+  const res = await request.post("/api/auth/login", { data: { email, password: PASSWORD } });
+  expect(res.status()).toBe(200);
+}
+
+async function sessionCookie(request: APIRequestContext): Promise<string> {
+  const { cookies } = await request.storageState();
+  const c = cookies.find((x) => x.name === "medisaathi_session");
+  if (!c) throw new Error("login did not set medisaathi_session");
+  return c.value;
+}
+
+test.describe("authentication enforced over HTTP", () => {
+  test("public endpoints answer without a session", async ({ request }) => {
+    expect((await request.get("/api/status")).status()).toBe(200);
+    expect((await request.get("/api/evidence")).status()).toBe(200);
+  });
+
+  test("protected read and write routes refuse an anonymous caller with 401", async ({ request }) => {
+    for (const path of ["/api/metrics", "/api/queue", "/api/billing/overview"]) {
+      const res = await request.get(path);
+      expect(res.status(), path).toBe(401);
+      expect(await res.json(), path).toEqual({ ok: false, error: "authentication required" });
+    }
+    for (const path of ["/api/doses/action", "/api/verify", "/api/plans", "/api/seed"]) {
+      const res = await request.post(path, { data: {} });
+      expect(res.status(), path).toBe(401);
+    }
+  });
+
+  test("a forged session cookie is refused with 401", async ({ request }) => {
+    const res = await request.get("/api/metrics", {
+      headers: cookie("forged-token-that-is-not-in-the-session-table"),
+    });
+    expect(res.status()).toBe(401);
+    expect(await res.json()).toEqual({ ok: false, error: "authentication required" });
+  });
+
+  test("an expired session row is refused with 401", async ({ request }) => {
+    const token = await mintSession("viewer@e2e.invalid", {
+      expiresAt: new Date(Date.now() - 60_000),
+    });
+    const res = await request.get("/api/metrics", { headers: cookie(token) });
+    expect(res.status()).toBe(401);
+  });
+
+  test("a live session works, and revoking the row refuses it with 401", async ({ request }) => {
+    const token = await mintSession("viewer@e2e.invalid", {
+      expiresAt: new Date(Date.now() + 3_600_000),
+    });
+    expect((await request.get("/api/metrics", { headers: cookie(token) })).status()).toBe(200);
+
+    await prisma.session.updateMany({
+      where: { tokenHash: createHash("sha256").update(token).digest("hex") },
+      data: { revokedAt: new Date() },
+    });
+    expect((await request.get("/api/metrics", { headers: cookie(token) })).status()).toBe(401);
+  });
+
+  test("wrong password and unknown email return the same 401 body", async ({ request }) => {
+    const wrong = await request.post("/api/auth/login", {
+      data: { email: "owner@e2e.invalid", password: "definitely-the-wrong-password" },
+    });
+    const unknown = await request.post("/api/auth/login", {
+      data: { email: "nobody@e2e.invalid", password: PASSWORD },
+    });
+    expect(wrong.status()).toBe(401);
+    expect(unknown.status()).toBe(401);
+    expect(await wrong.json()).toEqual(await unknown.json());
+    expect(await wrong.json()).toEqual({ ok: false, error: "Invalid email or password" });
+  });
+
+  test("a successful login sets an HttpOnly cookie and never echoes the password or token", async ({ request }) => {
+    const res = await request.post("/api/auth/login", {
+      data: { email: "viewer@e2e.invalid", password: PASSWORD },
+    });
+    expect(res.status()).toBe(200);
+    const setCookie = res.headers()["set-cookie"] ?? "";
+    expect(setCookie).toMatch(/medisaathi_session=/);
+    expect(setCookie).toMatch(/HttpOnly/i);
+    expect(setCookie).toMatch(/SameSite=Lax/i);
+    const token = await sessionCookie(request);
+    const text = await res.text();
+    expect(text).not.toContain(PASSWORD);
+    expect(text).not.toContain(token);
+  });
+
+  test("viewer can read but gets 403 on care, clinical and admin writes", async ({ request }) => {
+    await login(request, "viewer@e2e.invalid");
+    expect((await request.get("/api/metrics")).status()).toBe(200);
+
+    for (const path of ["/api/family", "/api/queue", "/api/verify", "/api/plans", "/api/doses/action", "/api/seed"]) {
+      const res = await request.post(path, { data: {} });
+      expect(res.status(), path).toBe(403);
+      expect(await res.json(), path).toEqual({ ok: false, error: "forbidden for this role" });
+    }
+    expect((await request.get("/api/billing/overview")).status()).toBe(403);
+  });
+
+  test("caregiver can reach care writes but not clinical or admin writes", async ({ request }) => {
+    await login(request, "caregiver@e2e.invalid");
+    // Passes the capability gate, then the handler's own validation/no-patient
+    // check answers 400 — proving the gate did not refuse it.
+    expect((await request.post("/api/family", { data: {} })).status()).toBe(400);
+    expect((await request.post("/api/queue", { data: {} })).status()).toBe(403);
+    expect((await request.post("/api/verify", { data: {} })).status()).toBe(403);
+    expect((await request.post("/api/seed", { data: {} })).status()).toBe(403);
+    expect((await request.get("/api/billing/overview")).status()).toBe(403);
+  });
+
+  test("clinician can reach clinical writes but not admin writes", async ({ request }) => {
+    await login(request, "clinician@e2e.invalid");
+    // 400 from the handler's body validation (not 401/403) = capability passed.
+    expect((await request.post("/api/queue", { data: {} })).status()).toBe(400);
+    expect((await request.post("/api/seed", { data: {} })).status()).toBe(403);
+    expect((await request.get("/api/billing/overview")).status()).toBe(403);
+  });
+
+  test("owner can read the admin-only billing overview (payment collection disabled)", async ({ request }) => {
+    await login(request, "owner@e2e.invalid");
+    const res = await request.get("/api/billing/overview");
+    expect(res.status()).toBe(200);
+    const body = (await res.json()) as { ok: boolean; data: { organizationId: string; paymentCollection: { enabled: boolean } } };
+    expect(body.ok).toBe(true);
+    expect(body.data.organizationId).toBe("org_e2e_auth");
+    expect(body.data.paymentCollection.enabled).toBe(false);
+  });
+
+  test("logout revokes the session server-side (old cookie refused)", async ({ request }) => {
+    await login(request, "owner@e2e.invalid");
+    const token = await sessionCookie(request);
+    expect((await request.get("/api/metrics")).status()).toBe(200);
+    expect((await request.post("/api/auth/logout")).status()).toBe(200);
+    // The cookie is cleared in the jar AND the row is revoked: replaying the
+    // old raw token explicitly must still be refused.
+    const replay = await request.get("/api/metrics", { headers: cookie(token) });
+    expect(replay.status()).toBe(401);
+  });
+
+  test("a cross-origin mutation is rejected by the proxy before the handler", async ({ request }) => {
+    const res = await request.post("/api/auth/login", {
+      headers: { origin: "https://evil.example" },
+      data: { email: "owner@e2e.invalid", password: PASSWORD },
+    });
+    expect(res.status()).toBe(403);
+    expect((await res.json()) as Record<string, unknown>).toEqual({
+      ok: false,
+      error: "cross-origin mutation rejected",
+    });
+  });
+});

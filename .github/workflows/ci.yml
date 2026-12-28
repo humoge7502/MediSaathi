@@ -172,6 +172,16 @@ jobs:
         run: xvfb-run -a bun run e2e
         env:
           NEXT_TELEMETRY_DISABLED: "1"
+      - name: E2E auth (HTTP-level 401/403 on the auth-enforced server)
+        working-directory: apps/web
+        # The production bundle was just built by the previous step. This suite
+        # boots its own server (scripts/auth-e2e-server.mjs) on :3458 with a
+        # throwaway database (db/e2e-auth.db) and MEDISAATHI_AUTH_DEV_OPEN unset
+        # — the default posture — so real HTTP requests exercise 401/403,
+        # forged/expired/revoked cookies, role boundaries and logout revocation.
+        run: bunx playwright test --config playwright.auth.config.ts
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
 
   # The deployment tier, gated. Nothing else in this workflow touches Docker, and
   # that is exactly how the tier collected its defects: no `.dockerignore` anywhere

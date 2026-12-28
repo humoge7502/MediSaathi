@@ -3,6 +3,28 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - authentication and roles proven over real HTTP
+
+The auth gate and role policy had unit tests with injected I/O edges and
+session logic tested against Prisma, but nothing had driven a real HTTP request
+with a forged, expired or revoked cookie against a running server. Added
+`apps/web/e2e-auth/auth.spec.ts` — 13 Playwright tests run by
+`playwright.auth.config.ts` against the production standalone build on its own
+port (`:3458`) with `MEDISAATHI_AUTH_DEV_OPEN` **unset** (authentication
+enforced) and a throwaway database built by `scripts/auth-e2e-server.mjs`
+(schema push + one org with owner/viewer/clinician/caregiver fixture accounts,
+no patient data). The spec uses real HTTP requests plus Prisma-created session
+rows: anonymous 401s on protected reads/writes; public endpoints 200; forged
+cookie 401; expired session 401; live session 200 then revoked row 401;
+wrong-password and unknown-email indistinguishable 401s; login sets an HttpOnly
+SameSite=Lax cookie and never echoes password or token; viewer can read but
+gets 403 on care/clinical/admin writes and billing overview; caregiver reaches
+care writes but not clinical/admin; clinician reaches clinical writes but not
+admin; owner reads billing overview (payment collection disabled); logout
+revokes the old cookie server-side; cross-origin mutation 403 before the
+handler. Wired into the CI `web-e2e` job as a step after the main e2e run.
+Local run 2026-12-28: **13 passed**. `docs/SECURITY_TEST_REPORT.md` updated.
+
 ## [Unreleased] - billing foundations, without charging
 
 Phase Nine technical foundations (tracker P9-2): additive Prisma models
