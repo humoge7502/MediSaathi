@@ -67,6 +67,7 @@ fire specific contraindications for *in-population* contexts (e.g. `age_over_65`
 | Verification route | `src/app/api/verify/route.ts` — extract → safety plane → regimen escalation → persisted verdict |
 | Queue / plans / doses | `src/app/api/queue`, `/plans`, `/doses/action`, `/reminders`, `/family` |
 | AI | `src/lib/ai/*` — copilot with three gates, retrieval, evals; breaker; circuit breaker; model llm only for extraction/explanation |
+| Audit / monitoring | `src/lib/audit-query.ts`; admin-only org-scoped `/api/audit`, `/api/audit/export`, `/api/ai/failures`; best-effort `AuditLog` writes; no tamper-evidence hash chain or dashboard/alerting |
 | Data layer | `prisma/schema.prisma` — SQLite via Prisma; no migrations dir observed (push-based) |
 
 **Security posture (presence only, not a complete audit):** authentication

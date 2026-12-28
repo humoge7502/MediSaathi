@@ -3,6 +3,34 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - admin audit and AI-failure read APIs
+
+Security monitoring / auditability, 2026-12-28:
+
+- `src/lib/audit-query.ts`: admin-only, organisation-scoped audit reader with
+  exact action filtering, clamped limits (list max 200; export max 5,000),
+  corrupt-metadata tolerance (`meta: null, metaUnreadable: true`), and an
+  honest `truncated` flag on export.
+- `GET /api/audit?limit=&action=` — recent audit events for the caller's
+  organisation; admin capability only; never accepts an org id from the caller.
+- `GET /api/audit/export?limit=&action=` — admin-only JSON attachment
+  (`audit-<org>.json`, `no-store`) with the same org-scoped view. No CSV
+  string-building, therefore no spreadsheet-formula injection surface.
+- `GET /api/ai/failures?limit=` — admin-only, org-scoped read of the existing
+  privacy-safe AI failure log (allowlisted metadata only; no prompt/answer/
+  prescription text columns).
+- Auth-enforced HTTP e2e now asserts viewer 403 and owner 200 on `/api/audit`,
+  `/api/audit/export` and `/api/ai/failures` (no new e2e test count; suite
+  remains 18).
+- Still absent: a monitoring UI/dashboard, alerting, centralised log shipping,
+  and audit tamper-evidence hash chain. This makes the existing log readable
+  and exportable; it does not claim the database is tamper-proof.
+
+### Gates
+`bun run test` **726 tests / 43 files / 12 025 assertions, 0 fail** — new
+`tests/audit-query.test.ts` (6 tests / 44 assertions). `bun run typecheck`,
+`bun run lint`, `next build` clean. API unchanged at 600.
+
 ## [Unreleased] - sign-in and password-management UI
 
 Auth UX, 2026-12-28:

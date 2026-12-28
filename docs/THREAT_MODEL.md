@@ -42,7 +42,7 @@
 | T12 | **Silent absence of a rule** ("no interaction found" for an uncovered pair) | coverage figures recorded (83 of 583 molecules addressed by no rule) | no corpus-coverage disclosure (H-02 / HRD-11) |
 | T13 | **Rule/data tampering** | manifest hashes (LF-normalised) checked by `make data-check`; generated tables hash-pinned | repo write access = trust root |
 | T14 | **Abuse of the unauthenticated eval route** | single-flight + reuse window (`run-guard.ts`) | `POST /api/evals` is unauthenticated (model cost, 300 s) — open decision |
-| T15 | **Secret leakage in logs** | request logging is metadata; credentials/tokens not logged | no central log review / monitoring this pass |
+| T15 | **Secret leakage in logs** | request logging is metadata; credentials/tokens not logged; admin-only org-scoped audit read/export and AI-failure read APIs (2026-12-28) | no central log review, dashboard, alerting or tamper-evidence chain |
 | T16 | **Dependency / supply chain** | pinned constraints, `pip-audit`, `bun audit`, gitleaks secret scan, container checks in CI | — |
 | T17 | **Data exfiltration via export** | FHIR/export paths gated by consent/verification (tests `test_export_consent.py`, `test_fhir_export_refuses_unverified_reads`) | not re-audited this pass |
 | T18 | **Operator misconfiguration opens the surface** | default is enforce; `MEDISAATHI_AUTH_DEV_OPEN=1` only opt-out and documented as never for deployment | if set in production, anonymous owner principal is served — must be treated as an incident |

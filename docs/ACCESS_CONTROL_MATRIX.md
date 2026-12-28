@@ -40,6 +40,9 @@ only the literal `"1"` opens the surface, for the cold-clone demo and e2e.
 | `/api/queue/comment` | GET, POST | ✅ | patient review comments — `read` / `clinical_write` |
 | `/api/queue/reviewers` | GET | ✅ | org staff directory (id, email, role) — `clinical_write` |
 | `/api/billing/overview` | GET | ✅ | billing state — `admin` |
+| `/api/audit` | GET | ✅ | admin-only, org-scoped audit events; `limit` clamp 1..200, exact `action` filter |
+| `/api/audit/export` | GET | ✅ | admin-only, org-scoped JSON attachment; max 5,000 rows; `truncated` flag; `no-store` |
+| `/api/ai/failures` | GET | ✅ | admin-only, org-scoped sanitized AI failure events (no content columns); max 200 |
 | `/api/staff/invitations` | GET, POST | ✅ | staff invitations (list / create; raw token returned once on create) — `admin`; only an owner may invite an owner |
 | `/api/staff/invitations/revoke` | POST | ✅ | revoke a pending invitation — `admin` |
 | `/api/auth/accept-invite` | POST | ❌ | **public by necessity** — the single-use invitation token is the credential; under the `/api/auth/` prefix, same-origin proxy check applies; sets a session cookie on success |
@@ -84,7 +87,7 @@ check cannot drift apart at a new write route. The policy lives as data in
 | `read` | owner, admin, clinician, reviewer, caregiver, viewer | analytics, analytics/org, copilot, metrics, plans GET, queue GET, queue/history, queue/comment GET, family GET, reminders GET, account/password (own password; service requires a real authenticated user) |
 | `care_write` | owner, admin, clinician, reviewer, caregiver | doses/action, family POST, reminders POST |
 | `clinical_write` | owner, admin, clinician, reviewer | verify, plans POST, queue POST (resolve), queue/assign, queue/comment POST, queue/reviewers |
-| `admin` | owner, admin | seed (demo reset), billing/overview, staff/invitations (GET/POST), staff/invitations/revoke, staff/password-resets |
+| `admin` | owner, admin | seed (demo reset), billing/overview, staff/invitations (GET/POST), staff/invitations/revoke, staff/password-resets, audit, audit/export, ai/failures |
 
 Refusal is `403 {"ok":false,"error":"forbidden for this role"}` — distinct from
 the gate's `401`, so a client can tell "not logged in" from "not permitted".

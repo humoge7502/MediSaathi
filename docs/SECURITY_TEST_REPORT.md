@@ -20,7 +20,7 @@
 | Python tests | `pytest apps/api -q` | **600 passed** (was 584 before `test_rate_store.py` +16) |
 | Web typecheck | `bun run typecheck` | exit 0 |
 | Web lint | `bun run lint` | exit 0 |
-| Web tests | `bun test tests/` | **720 passed / 42 files** (11,981 assertions) |
+| Web tests | `bun test tests/` | **726 passed / 43 files** (12,025 assertions) |
 | Cross-engine parity | `python eval/parity/parity.py`, `bun run parity` | 164/164, law v13 |
 | CI on PR #1 head `568a441` | GitHub Actions `52162131144` | success — all 6 jobs including `container` and `web-e2e` (Playwright + axe) |
 | Auth-enforced HTTP e2e | `bunx playwright test --config playwright.auth.config.ts` | **18 passed** (2026-12-28; 15 HTTP-only tests plus three browser flows: login page → Account tab, reset page → login → Account tab, and invitation) against the production standalone build on `:3458` with `MEDISAATHI_AUTH_DEV_OPEN` **unset**, throwaway DB `db/e2e-auth.db`; wired into the CI `web-e2e` job |
@@ -57,6 +57,7 @@ accessibility re-audit by hand, a backup/restore drill, load/performance test.
 | Password change and admin-issued reset | `apps/web/tests/account-security.test.ts` (10 tests / 78 assertions), `e2e-auth/auth.spec.ts` (2 API HTTP tests + 2 browser tests) | current-password check; shared policy; password change revokes all sessions; admin-only hashed 30-minute reset token returned once; owner-only for owner accounts; org-scoped 404 for foreign/unknown targets; reissue revokes old token; acceptance revokes sessions/other tokens and creates no session; replay 409; no token/password in audit metadata. UI: `/login`, `/reset/[token]`, workspace Account tab, Team Password reset section. See `docs/PASSWORD_MANAGEMENT.md` |
 | Audit attribution | `apps/web/tests/audit-attribution.test.ts` (3, new), `tests/queue-review.test.ts` | guarded routes `verify`, `plans`, `family`, `reminders`, `seed` write audit rows with `{organizationId, actorId}` (actorId = session user or NULL on the demo path); queue route attribution covered with an authenticated principal in `queue-review.test.ts`; `actorId` in `QueueTransition` tested there too. `evals` remains unauthenticated by design; older audit rows stay unattributed |
 | Staff invitations | `apps/web/tests/staff-invitation.test.ts` (18) | raw token returned once and stored only as SHA-256; admin-only create/list/revoke; only an owner may invite an owner; clinician (non-admin) 403; org-scoped listing/revocation (foreign id 404); single-use acceptance (replay/concurrent claim 409); expired/revoked token generic 400; weak/email-as-password 400 without burning the invitation; acceptance creates a scrypt-hashed user in the inviting org and a working session (`principalFromToken`); audit attribution. Not covered: concurrent acceptance across processes; HTTP-level acceptance with cookie; UI/email (absent) |
+| Audit read/export and AI-failure monitoring | `apps/web/tests/audit-query.test.ts` (6 tests / 44 assertions), `e2e-auth/auth.spec.ts` (extended in place) | admin-only, org-scoped list/export; corrupt metadata flagged; exact action filter; limit clamps; export truncation and attachment headers; non-admin 403; AI-failure view org-scoped and content-free. HTTP e2e asserts viewer 403 and owner 200 on `/api/audit`, `/api/audit/export`, `/api/ai/failures`. No monitoring UI/dashboard/alerting or tamper-evidence chain |
 | Population-gate safety control | `apps/api/tests/test_population_gate.py` (34), `apps/web/tests/population-gate.test.ts` (23) | not a security test but the patient-safety fail-closed law |
 
 ## 3. What is NOT tested (gaps, deliberately named)
@@ -125,6 +126,10 @@ accessibility re-audit by hand, a backup/restore drill, load/performance test.
   expiring, single-use reset tokens; public reset acceptance. UI now includes
   `/login`, `/reset/[token]`, the workspace Account tab and the Team Password
   reset section. No email delivery yet — see `docs/PASSWORD_MANAGEMENT.md`.
+- **Audit / monitoring read APIs (2026-12-28)**: admin-only, org-scoped
+  `/api/audit` and `/api/audit/export`, plus `/api/ai/failures` for the
+  content-free AI failure log. No dashboard, alerting or tamper-evidence hash
+  chain yet.
 - **Authorisation per role**: implemented as a **provisional** capability policy
   (`guardWith()`, `CAPABILITY_ROLES` in `src/lib/auth-gate.ts`) on all guarded
   routes (12 since the billing overview route); role policy tests, decision-path
@@ -148,3 +153,4 @@ accessibility re-audit by hand, a backup/restore drill, load/performance test.
 | 2026-12-28 | v1.6: opt-in shared SQLite web-tier rate limiter (`MEDISAATHI_RATE_STORE=sqlite` + HMAC key secret). New `RateLimitHit` model, `rate-config.ts`, `rate-store.ts`, async proxy wiring, memory fallback, 11 new tests; standalone HTTP smoke passed (3×200 then 429, HMAC rows persisted). Full web suite 710 / 41 files / 11 886 assertions. Cross-host store still open. |
 | 2026-12-28 | v1.7: password change (`/api/account/password`), admin-issued password reset (`/api/staff/password-resets`) and public reset acceptance (`/api/auth/reset-password`). New `PasswordResetToken` model, `account-security.ts`, shared email/password-policy helpers, 10 new service/route tests and 2 new auth-e2e HTTP tests (suite 16). Full web suite 720 / 42 files / 11 964 assertions. No email/UI yet. |
 | 2026-12-28 | v1.8: password-management UI — `/login` page, `/reset/[token]` page, workspace Account tab (password change + sign-out), Team Password reset section. Status writer pin updated to 13 writer files; product/WCAG/theme loops include Account. Auth e2e suite 18 passed (2 new browser flows with axe scans); affected main suites (product/team/WCAG/theme) 43 passed. Unit suite 720 / 42 files / 11 981 assertions (+17 writer-law assertions). No email delivery yet. |
+| 2026-12-28 | v1.9: admin audit read/export (`/api/audit`, `/api/audit/export`) and AI-failure read API (`/api/ai/failures`), all admin-only and org-scoped. New `audit-query.ts` and `audit-query.test.ts` (6 tests / 44 assertions); auth-e2e viewer/owner assertions extended in place. Unit suite 726 / 43 files / 12 025 assertions. No UI/dashboard, alerting or tamper-evidence chain. |

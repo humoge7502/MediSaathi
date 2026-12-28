@@ -152,7 +152,9 @@ test.describe("authentication enforced over HTTP", () => {
       expect(res.status(), path).toBe(403);
       expect(await res.json(), path).toEqual({ ok: false, error: "forbidden for this role" });
     }
-    expect((await request.get("/api/billing/overview")).status()).toBe(403);
+    for (const path of ["/api/billing/overview", "/api/audit", "/api/audit/export", "/api/ai/failures"]) {
+      expect((await request.get(path)).status(), path).toBe(403);
+    }
   });
 
   test("caregiver can reach care writes but not clinical or admin writes", async ({ request }) => {
@@ -182,6 +184,11 @@ test.describe("authentication enforced over HTTP", () => {
     expect(body.ok).toBe(true);
     expect(body.data.organizationId).toBe("org_e2e_auth");
     expect(body.data.paymentCollection.enabled).toBe(false);
+    expect((await request.get("/api/audit")).status()).toBe(200);
+    const exportRes = await request.get("/api/audit/export");
+    expect(exportRes.status()).toBe(200);
+    expect(exportRes.headers()["content-disposition"] ?? "").toContain("audit-org_e2e_auth.json");
+    expect((await request.get("/api/ai/failures")).status()).toBe(200);
   });
 
   test("logout revokes the session server-side (old cookie refused)", async ({ request }) => {

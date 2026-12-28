@@ -47,7 +47,7 @@ lawful, clinically-governed product.
 | Data licensing | A machine-readable approval manifest and an enforcing gate exist; a commercial build fails with 7 violations by design, so the restriction cannot be forgotten. **The licences themselves are unresolved** |
 | Evidence provenance | Six tiers defined; interaction corpus 9,656/9,660 DDInter-derived; 571 of 1,267 contraindication rules carry no citation. **T6 = 0** |
 | Security | SEC-001 authentication enforcement and tenant isolation tests exist; not re-audited this pass. **No full Phase Three audit yet** |
-| Engineering gates | API 600, web 720 / 42 files / 11 981 assertions, parity 164/164 v13, selftest 18/18, eval gate passed, claims gates OK, ruff/tsc/eslint clean. **One reproducible run of the full API suite after the flake fix**; web suite re-run 2026-12-28 |
+| Engineering gates | API 600, web 726 / 43 files / 12 025 assertions, parity 164/164 v13, selftest 18/18, eval gate passed, claims gates OK, ruff/tsc/eslint clean. **One reproducible run of the full API suite after the flake fix**; web suite re-run 2026-12-28 |
 | Commercial | Zero customers, zero interviews, zero revenue recorded. No price approved. Billing foundation exists (models/service/disabled provider/admin read route; `docs/BILLING_FOUNDATIONS.md`) but **payment collection is disabled**, no plan or price is seeded, no plan-limit enforcement is wired into product routes and there is no billing UI |
 | Regulatory | Assessments only; no classification, no approval |
 | Investment | Preparation documents only; no cap table, no raise |
@@ -103,3 +103,4 @@ created here constitutes an approval.
 | 2026-12-28 | Re-measured after the opt-in shared web rate limiter: web 710 / 41 files / 11 886 assertions; API 600; standalone HTTP smoke passed. Decision unchanged — NOT READY FOR EXTERNAL PILOT. |
 | 2026-12-28 | Re-measured after password change/admin-issued reset: web 720 / 42 files / 11 964 assertions; API 600; auth-enforced HTTP e2e 16 passed. Decision unchanged — NOT READY FOR EXTERNAL PILOT. |
 | 2026-12-28 | Added password-management UI (`/login`, `/reset/[token]`, workspace Account tab, Team Password reset section); auth-enforced e2e 18 passed, affected main browser suites 43 passed. Unit suite 720 / 42 / 11 981 assertions (+17 writer-law assertions); release decision unchanged — NOT READY FOR EXTERNAL PILOT. |
+| 2026-12-28 | Added admin audit read/export and AI-failure read APIs; unit suite 726 / 43 files / 12 025 assertions; auth e2e extended in place. Release decision unchanged — NOT READY FOR EXTERNAL PILOT. |
