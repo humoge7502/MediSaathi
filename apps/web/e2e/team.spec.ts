@@ -29,7 +29,7 @@ test("team panel: create an invitation, see the one-time link, axe passes, revok
   await page.getByRole("button", { name: "Team", exact: true }).click();
   await expect(page.getByText("Invite colleagues to this organisation.")).toBeVisible();
 
-  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Role").selectOption("clinician");
   await page.getByRole("button", { name: "Create invitation" }).click();
   await expect(
@@ -65,4 +65,12 @@ test("team panel: create an invitation, see the one-time link, axe passes, revok
   await row.getByRole("button", { name: "Revoke" }).click();
   await expect(page.getByText("Invitation revoked.")).toBeVisible();
   await expect(row).toContainText("revoked");
+
+  // The reset-issuance UI exists and calls the admin route. The dev-open demo
+  // has no real authenticated account, so the service's fail-closed 401 is the
+  // expected answer here; the real authenticated flow is covered in e2e-auth.
+  await expect(page.getByRole("heading", { name: "Password reset" })).toBeVisible();
+  await page.getByLabel("Reset email").fill("colleague@example.invalid");
+  await page.getByRole("button", { name: "Issue reset link" }).click();
+  await expect(page.getByText("Authentication required for this action")).toBeVisible();
 });

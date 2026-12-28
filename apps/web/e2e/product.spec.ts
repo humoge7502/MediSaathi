@@ -53,9 +53,9 @@ test("landing page tells the story and loads live metrics", async ({ page }) => 
   await expect(page.getByText(/interaction rules/).first()).toBeVisible();
 });
 
-test("workspace opens with all eight sections", async ({ page }) => {
+test("workspace opens with all nine sections", async ({ page }) => {
   await openWorkspace(page);
-  for (const tab of ["Verify", "Review", "Team", "Today", "Insights", "Copilot", "Family", "Evidence"]) {
+  for (const tab of ["Verify", "Review", "Team", "Today", "Insights", "Copilot", "Family", "Evidence", "Account"]) {
     await expect(page.getByRole("button", { name: tab, exact: true })).toBeVisible();
   }
 });

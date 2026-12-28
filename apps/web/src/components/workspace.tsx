@@ -18,6 +18,7 @@ const FamilyPanel = dynamic(() => import("@/components/app/family").then((m) => 
 const EvidencePanel = dynamic(() => import("@/components/app/evidence").then((m) => m.EvidencePanel));
 const ReviewConsole = dynamic(() => import("@/components/app/console").then((m) => m.ReviewConsole));
 const TeamPanel = dynamic(() => import("@/components/app/team").then((m) => m.TeamPanel));
+const AccountPanel = dynamic(() => import("@/components/app/account").then((m) => m.AccountPanel));
 
 const TABS = [
   { id: "verify", label: "Verify" },
@@ -28,6 +29,7 @@ const TABS = [
   { id: "copilot", label: "Copilot" },
   { id: "family", label: "Family" },
   { id: "evidence", label: "Evidence" },
+  { id: "account", label: "Account" },
 ] as const;
 
 export type TabId = (typeof TABS)[number]["id"];
@@ -160,6 +162,7 @@ export function Workspace({
         {tab === "copilot" && <CopilotPanel />}
         {tab === "family" && <FamilyPanel refreshKey={refreshKey} />}
         {tab === "evidence" && <EvidencePanel />}
+        {tab === "account" && <AccountPanel />}
       </div>
 
       <p className="mt-8 text-center text-xs text-muted-foreground">

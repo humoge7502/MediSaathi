@@ -41,6 +41,9 @@ export function TeamPanel() {
   const [role, setRole] = useState<string>("clinician");
   const [busy, setBusy] = useState(false);
   const [inviteLink, setInviteLink] = useState<string | null>(null);
+  const [resetEmail, setResetEmail] = useState("");
+  const [resetLink, setResetLink] = useState<string | null>(null);
+  const [resetBusy, setResetBusy] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -93,6 +96,27 @@ export function TeamPanel() {
       setError(err instanceof Error ? err.message : "Could not revoke the invitation");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function issueReset(e: React.FormEvent) {
+    e.preventDefault();
+    setResetBusy(true);
+    setNotice(null);
+    setError(null);
+    setResetLink(null);
+    try {
+      const r = await post<{ reset: { id: string; expiresAt: string }; token: string }>(
+        "/api/staff/password-resets",
+        { email: resetEmail.trim() },
+      );
+      setResetLink(`${window.location.origin}/reset/${r.token}`);
+      setNotice("Password reset link created. The one-time link is shown below and expires in 30 minutes.");
+      setResetEmail("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not create the reset link");
+    } finally {
+      setResetBusy(false);
     }
   }
 
@@ -190,6 +214,57 @@ export function TeamPanel() {
           </p>
         </div>
       )}
+
+      <section aria-label="Password reset" className="vy-hairline-card space-y-3 p-5">
+        <div>
+          <h2 className="vy-serif text-lg">Password reset</h2>
+          <p className="mt-1 max-w-3xl text-xs text-muted-foreground">
+            Issue a one-time reset link for a colleague who cannot sign in. This immediately signs them out of existing
+            sessions; only an owner may reset an owner account. There is no email delivery — share the link through a
+            trusted channel yourself. The link expires after 30 minutes and works once.
+          </p>
+        </div>
+        <form onSubmit={issueReset} className="flex flex-wrap items-end gap-3">
+          <div className="min-w-[14rem] flex-1">
+            <label htmlFor="reset-email" className="text-xs font-medium">
+              Reset email
+            </label>
+            <input
+              id="reset-email"
+              type="email"
+              required
+              value={resetEmail}
+              onChange={(e) => setResetEmail(e.target.value)}
+              placeholder="colleague@clinic.example"
+              className="mt-1 w-full rounded-full border bg-background px-3 py-1.5 text-xs outline-none focus:ring-2 focus:ring-[color:var(--ring)]"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={resetBusy || !resetEmail.trim()}
+            className="rounded-full border px-4 py-1.5 text-xs font-semibold transition-colors hover:bg-secondary disabled:opacity-40"
+          >
+            {resetBusy ? "Issuing…" : "Issue reset link"}
+          </button>
+        </form>
+        {resetLink && (
+          <div>
+            <label htmlFor="reset-link" className="text-xs font-medium">
+              One-time password reset link
+            </label>
+            <input
+              id="reset-link"
+              readOnly
+              value={resetLink}
+              onFocus={(e) => e.currentTarget.select()}
+              className="mt-1 w-full rounded-lg border bg-background px-3 py-2 font-mono text-xs outline-none focus:ring-2 focus:ring-[color:var(--ring)]"
+            />
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              Send this link through a trusted channel. It is not stored and cannot be shown again.
+            </p>
+          </div>
+        )}
+      </section>
 
       <section aria-label="Invitations">
         {invitations && invitations.length === 0 ? (

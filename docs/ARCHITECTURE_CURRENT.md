@@ -62,7 +62,7 @@ fire specific contraindications for *in-population* contexts (e.g. `age_over_65`
 | Concern | Path |
 |---|---|
 | Safety plane (TS) | `apps/web/src/lib/safety/engine.ts` (`runSafetyPlane`), `dataset.ts`, `dose-caps.generated.ts`, `tables.generated.ts`, `frequency.ts`, `regimen.ts`, `gate.ts`, `population.ts` |
-| Auth / session | `src/lib/auth-gate.ts` (`guard()`/`guardWith()`), `src/lib/session.ts`, `src/lib/password.ts`, `src/lib/account-security.ts`; routes `api/auth/login`, `logout`, `accept-invite`, `reset-password`, `api/account/password`, `api/staff/password-resets` |
+| Auth / session | `src/lib/auth-gate.ts` (`guard()`/`guardWith()`), `src/lib/session.ts`, `src/lib/password.ts`, `src/lib/account-security.ts`; routes `api/auth/login`, `logout`, `accept-invite`, `reset-password`, `api/account/password`, `api/staff/password-resets`; pages `/login`, `/reset/[token]`, workspace Account tab |
 | Tenant/patient scope | `scopePatient()` convention in route handlers; see `src/lib/api-helpers.ts`; tests `tests/ownership.test.ts`, `tests/tenancy.test.ts` |
 | Verification route | `src/app/api/verify/route.ts` — extract → safety plane → regimen escalation → persisted verdict |
 | Queue / plans / doses | `src/app/api/queue`, `/plans`, `/doses/action`, `/reminders`, `/family` |

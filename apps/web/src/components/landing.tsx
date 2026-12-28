@@ -23,6 +23,7 @@
  */
 
 import type { Metrics } from "@/lib/client";
+import Link from "next/link";
 
 interface Props {
   onLaunch: () => void;
@@ -102,6 +103,12 @@ export function Landing({ onLaunch, metrics }: Props) {
           >
             Launch the live product →
           </button>
+          <Link
+            href="/login"
+            className="rounded-full border px-5 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+          >
+            Sign in
+          </Link>
           <div className="flex items-center gap-5 text-xs text-muted-foreground vy-numeral">
             <span><strong className="text-foreground">{metrics?.dataset?.interactions ?? "—"}</strong> interaction rules</span>
             <span><strong className="text-foreground">{metrics?.dataset?.brands ?? "—"}</strong>-brand formulary</span>

@@ -3,6 +3,34 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - sign-in and password-management UI
+
+Auth UX, 2026-12-28:
+
+- Public `/login` page (`LoginForm`) with the existing credentialed login API,
+  sanitised local-only `next` redirect, HttpOnly-cookie flow, StatusLine /
+  AlertLine announcements, and a "Sign in" link in the landing hero.
+- Public `/reset/[token]` page (`ResetPassword`) with new/confirm password,
+  shared password policy client checks, success state and `/login` link; it
+  creates no session.
+- Workspace **Account** tab (`AccountPanel`) for password change with
+  current-password verification, explicit sign-out, and a post-change sign-in
+  link. Workspace tab list/product tab loop/WCAG 2.2 loop/dark tour include it.
+- Team panel gains a **Password reset** section: admin enters the colleague's
+  email and receives the one-time `/reset/<token>` link once. In the dev-open
+  demo the service's fail-closed 401 is shown through AlertLine.
+- Status-message writer law updated to the thirteen writer files
+  (`account.tsx`, `auth/login-form.tsx`, `auth/reset-password.tsx` added).
+- Browser tests: auth e2e suite now **18 passed** (new login page → Account
+  tab and reset page → login → Account tab flows, both with axe scans);
+  affected main suites (product, team, WCAG 2.2 reflow, theme/dark axe)
+  **43 passed**.
+
+### Gates
+`bun run test` **720 tests / 42 files / 11 981 assertions, 0 fail** — no new
+bun tests; the browser tier grew instead. `bun run typecheck`, `bun run lint`,
+`next build` clean. API unchanged at 600.
+
 ## [Unreleased] - password change and admin-issued password reset
 
 Security/account management, 2026-12-28:

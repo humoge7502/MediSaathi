@@ -2,7 +2,7 @@
 
 **Document ID:** SEC-PWD-001
 **Date:** 2026-12-28
-**Status:** backend implemented and tested; **no email delivery and no UI yet**
+**Status:** backend and UI implemented and tested; **no email delivery yet**
 
 ---
 
@@ -49,12 +49,33 @@
   token answers 409. Audit: `auth.password_reset_completed` (user-attributed,
   no token).
 
+## UI
+
+- `/login` — public sign-in form (`src/app/login/page.tsx` +
+  `src/components/auth/login-form.tsx`). `next` is accepted only as a local
+  absolute path, never an open redirect; success navigates to it after the
+  API sets the HttpOnly cookie. The landing hero carries a "Sign in" link.
+- Workspace **Account** tab (`src/components/app/account.tsx`) — current
+  password + new password/confirm, sign-out button, and a success state that
+  sends the user to `/login` after all sessions are revoked.
+- `/reset/[token]` — public reset page (`src/app/reset/[token]/page.tsx` +
+  `src/components/auth/reset-password.tsx`) with new/confirm password, success
+  state, and a `/login` link. It renders the token from the URL; no session is
+  created.
+- Team panel **Password reset** section (`src/components/app/team.tsx`) —
+  admin enters the colleague's email and receives the one-time
+  `/reset/<token>` link once. It expires in 30 minutes and is never stored raw.
+  The dev-open demo has no real account, so this section shows the service's
+  fail-closed 401 there.
+
+All three new UI writer files follow the status-message law (StatusLine for
+success, AlertLine for failures) and are pinned in `tests/status.test.ts`.
+The Account tab is included in the product tab loop, WCAG 2.2 reflow loop and
+dark theme axe tour.
+
 ## Not built / open
 
 - No email delivery: an admin must deliver the token/url out-of-band.
-- No UI yet: there is no "Account" screen for password change, no Team-tab
-  reset action and no public `/reset/[token]` page; the HTTP endpoints are the
-  supported surface for now.
 - No self-service "forgot password" request (an admin must issue it).
 - No MFA/SSO and no per-device session list.
 
@@ -69,13 +90,14 @@
   acceptance updates hash, revokes sessions, audits; replay 409; expired,
   malformed and unknown tokens 400; weak password does not burn the token;
   thin route wiring.
-- `apps/web/e2e-auth/auth.spec.ts` — **16 tests passed** (auth-enforced
-  production build, 2026-12-28), including two new HTTP cases: password change
-  rejects the wrong current password, revokes the old cookie and old password;
-  owner-issued reset revokes the target session, accepts the token publicly,
-  and rejects the old password while the new password logs in.
-- Full web suite after this pass: **720 tests / 42 files / 11 964 assertions**,
-  0 fail. API unchanged at 600.
+- `apps/web/e2e-auth/auth.spec.ts` — **18 tests passed** (auth-enforced
+  production build, 2026-12-28): two API-level password cases (change/reset),
+  two new browser cases (login page → Account tab with axe scan; public reset
+  page with axe scan → login page → Account tab), plus the existing invitation
+  browser flow and HTTP boundary tests.
+- Full web suite after this pass: **720 tests / 42 files / 11 981 assertions**,
+  0 fail. API unchanged at 600. Affected main browser suites (product, team,
+  WCAG 2.2 reflow, theme/dark axe) **43 passed**.
 
 This is engineering evidence, not a security certification or penetration
 test.

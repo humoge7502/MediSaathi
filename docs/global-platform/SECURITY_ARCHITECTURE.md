@@ -72,7 +72,7 @@ and social engineering of clinical staff. Recorded so the boundary is visible.
 | Role enforcement per resource | **IMPLEMENTED (provisional)** | `guardWith(capability)` + `CAPABILITY_ROLES` on all guarded routes | auth-gate decision tests + HTTP e2e; policy sign-off HRD-18 |
 | **MFA** | **ABSENT** | — | — |
 | **OIDC / SSO** | **ABSENT** | Session-based only | — |
-| Password reset / account recovery | **IMPLEMENTED (backend)** | Self-service change-password + admin-issued hashed 30-minute single-use reset tokens; no email/UI yet | `account-security.test.ts` (10), auth e2e 16, `docs/PASSWORD_MANAGEMENT.md` |
+| Password reset / account recovery | **IMPLEMENTED (backend + UI)** | Self-service change-password + admin-issued hashed 30-minute single-use reset tokens; `/login`, `/reset/[token]`, Account tab, Team Password reset section; no email delivery yet | `account-security.test.ts` (10), auth e2e 18, affected main browser suites 43, `docs/PASSWORD_MANAGEMENT.md` |
 | User invitation flow | **IMPLEMENTED** | Staff invitations + public accept page; admin Team tab | `staff-invitation.test.ts` (18), auth e2e 16 |
 | **API keys / service accounts** | **ABSENT** | — | — |
 | **Privileged-action logging** | **PARTIAL** | Audit log records actor + action; no elevated-privilege distinction | — |

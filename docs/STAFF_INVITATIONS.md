@@ -81,12 +81,12 @@ in. The page is `robots: noindex` and inherits the root nonce CSP; it owns
 `<main id="main">` for the skip link. Being the ninth UI writer it is added to
 the pinned writer list in `tests/status.test.ts`.
 
-E2E: `e2e-auth/auth.spec.ts` test 16 (auth-enforced build; numbered after the password change/reset tests) — owner login →
+E2E: `e2e-auth/auth.spec.ts` test 18 (auth-enforced build; numbered after the password change/reset API and UI tests) — owner login →
 `POST /api/staff/invitations` → fresh browser opens `/invite/<token>` → axe
 scan (no serious/critical) → password → accepted status → `page.request`
 `/api/metrics` 200 → Prisma confirms the user in `org_e2e_auth` with role
 `clinician`; fixture rows cleaned up. Local run 2026-12-28: auth suite
-**16 passed** (timeout raised to 120 s because the
+**18 passed** (timeout raised to 120 s because the
 browser test takes ~24–36 s). CI runs the suite in the `web-e2e` job.
 
 ## Admin Team tab (workspace)
@@ -139,10 +139,11 @@ tests cover them).
   tab shows the link once; the invitee page is `/invite/[token]`).
 - No organisation registration, branches, organisation settings, or multi-patient
   selection (single-patient-per-org still).
-- No deactivation / role-change / remove-user flow. Password reset is an
-  admin-issued backend flow (`/api/staff/password-resets` +
-  `/api/auth/reset-password`, see `docs/PASSWORD_MANAGEMENT.md`); no email or
-  UI exists yet.
+- No deactivation / role-change / remove-user flow. Password reset is
+  implemented in the HTTP API and UI (`/api/staff/password-resets` +
+  `/api/auth/reset-password`; `/login`, `/reset/[token]`, the workspace Account
+  tab and the Team Password reset section — see `docs/PASSWORD_MANAGEMENT.md`);
+  no email delivery yet.
 - Invitation to an email that is a user elsewhere answers the same 409 as one in
   this clinic; the admin must check the email with the invitee.
 - Policy: role definitions and who may invite owners remain provisional (HRD-18).

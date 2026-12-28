@@ -259,6 +259,55 @@ test.describe("authentication enforced over HTTP", () => {
     })).status()).toBe(409);
   });
 
+  test("login page signs in through the browser and opens the Account tab", async ({ page }) => {
+    await page.goto("/login?next=%2F%3Ftask%3Daccount");
+    await expect(page.getByRole("heading", { name: "Sign in to Vaidya" })).toBeVisible();
+    const axe = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+      .analyze();
+    const serious = axe.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+    expect(serious).toEqual([]);
+    await page.getByLabel("Email").fill("owner@e2e.invalid");
+    await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page.getByRole("heading", { name: "Vaidya workspace" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Change password" })).toBeVisible();
+  });
+
+  test("public reset page accepts a token and the login page signs in with the new password", async ({
+    page,
+    request,
+  }) => {
+    await login(request, "owner@e2e.invalid");
+    const issued = await request.post("/api/staff/password-resets", {
+      data: { email: "reset@e2e.invalid" },
+    });
+    expect(issued.status()).toBe(200);
+    const token = ((await issued.json()) as { data: { token: string } }).data.token;
+    const uiPassword = "e2e-ui-reset-password-2026";
+
+    await page.goto(`/reset/${token}`);
+    await expect(page.getByRole("heading", { name: "Choose a new password" })).toBeVisible();
+    const axe = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+      .analyze();
+    const serious = axe.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+    expect(serious).toEqual([]);
+    await page.getByLabel("New password", { exact: true }).fill(uiPassword);
+    await page.getByLabel("Confirm new password").fill(uiPassword);
+    await page.getByRole("button", { name: "Reset password" }).click();
+    await expect(page.getByText("Password reset. Sign in with your new password.")).toBeVisible();
+    await page.getByRole("link", { name: "Sign in →" }).click();
+    await page.getByLabel("Email").fill("reset@e2e.invalid");
+    await page.getByLabel("Password", { exact: true }).fill(uiPassword);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Every medicine");
+    await page.getByRole("button", { name: /Launch the live product/i }).click();
+    await expect(page.getByRole("heading", { name: "Vaidya workspace" })).toBeVisible();
+    await page.getByRole("button", { name: "Account", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Change password" })).toBeVisible();
+  });
+
   test("an owner invites a clinician; the invite page accepts the token and signs the new user in", async ({
     page,
     request,
