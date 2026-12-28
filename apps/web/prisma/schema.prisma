@@ -329,6 +329,7 @@ model User {
   role           String    @default("clinician")
   createdAt      DateTime  @default(now())
   sessions       Session[]
+  passwordResetTokens PasswordResetToken[]
   assignedQueueItems ConfirmQueueItem[] @relation("QueueAssignee")
   queueComments  QueueComment[]
 
@@ -378,6 +379,26 @@ model StaffInvitation {
   createdAt      DateTime  @default(now())
 
   @@index([organizationId, email])
+}
+
+// Admin-issued one-time password-reset token. The raw token is returned once
+// by the issuing admin and never stored; tokenHash is SHA-256. Issued only by
+// an authenticated admin of the target's organisation (owner-only when the
+// target is an owner), expires after 30 minutes, is single-use, and revokes
+// the target's existing sessions both when issued and when consumed.
+model PasswordResetToken {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash   String    @unique
+  expiresAt   DateTime
+  usedAt      DateTime?
+  revokedAt   DateTime?
+  createdById String?
+  createdAt   DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 // ============================================================================

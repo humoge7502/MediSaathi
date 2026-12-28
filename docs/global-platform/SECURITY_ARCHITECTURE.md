@@ -61,19 +61,19 @@ and social engineering of clinical staff. Recorded so the boundary is visible.
 
 | Control | Status | Mechanism | Evidence |
 |---|---|---|---|
-| Authentication on patient-data routes | **IMPLEMENTED** | `guard()` in `auth-gate.ts`; default-deny unless `MEDISAATHI_AUTH_DEV_OPEN=1` | 11 routes guarded; 550 web + 518 API tests green; `tsc --noEmit` exit 0 |
+| Authentication on patient-data routes | **IMPLEMENTED** | `guard()`/`guardWith(capability)` in `auth-gate.ts`; default-deny unless `MEDISAATHI_AUTH_DEV_OPEN=1` | all guarded routes; web 720 tests (42 files) + API 600; `tsc --noEmit` exit 0; auth-enforced HTTP e2e 16 |
 | Fail-closed on error | **IMPLEMENTED** | Database error during auth returns 401, never anonymous | Code review of `guard()` |
 | Password storage | **IMPLEMENTED** | scrypt N=2^15, r=8, p=1; parameters encoded in the hash; timing-safe compare | `password.ts`; password tests |
 | Session tokens | **IMPLEMENTED** | 32-byte opaque token; **SHA-256 hash stored**, never the token | `session.ts`; session tests |
 | Session expiry | **IMPLEMENTED** | Idle 8h + absolute 30d | Session tests |
-| Revocation | **IMPLEMENTED** | On logout and on password change, all devices | Revocation tests |
+| Revocation | **IMPLEMENTED** | On logout, password change, and admin-issued reset (issuance + completion), all devices | Revocation tests + `account-security.test.ts` + auth e2e |
 | Login enumeration resistance | **IMPLEMENTED** | Constant-work scrypt on unknown email; identical 401 | `auth/login` route |
 | Role vocabulary | **IMPLEMENTED** | 6 roles; `isRole` is the only reader that trusts a stored value | `session.ts` |
-| **Role enforcement per resource** | **ABSENT** | Roles exist but are not checked per route | — |
+| Role enforcement per resource | **IMPLEMENTED (provisional)** | `guardWith(capability)` + `CAPABILITY_ROLES` on all guarded routes | auth-gate decision tests + HTTP e2e; policy sign-off HRD-18 |
 | **MFA** | **ABSENT** | — | — |
 | **OIDC / SSO** | **ABSENT** | Session-based only | — |
-| **Password reset / account recovery** | **ABSENT** | No flow | — |
-| **User invitation flow** | **ABSENT** | — | — |
+| Password reset / account recovery | **IMPLEMENTED (backend)** | Self-service change-password + admin-issued hashed 30-minute single-use reset tokens; no email/UI yet | `account-security.test.ts` (10), auth e2e 16, `docs/PASSWORD_MANAGEMENT.md` |
+| User invitation flow | **IMPLEMENTED** | Staff invitations + public accept page; admin Team tab | `staff-invitation.test.ts` (18), auth e2e 16 |
 | **API keys / service accounts** | **ABSENT** | — | — |
 | **Privileged-action logging** | **PARTIAL** | Audit log records actor + action; no elevated-privilege distinction | — |
 

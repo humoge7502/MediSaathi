@@ -27,13 +27,13 @@ import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/api-helpers";
 import { roleAllows } from "@/lib/auth-gate";
-import { hashPassword, passwordProblem } from "@/lib/password";
+import { normalizeEmail } from "@/lib/email";
+import { hashPassword, passwordProblemForEmail } from "@/lib/password";
 import { createSession, isRole, ROLES, type Principal } from "@/lib/session";
 
 /** Seven days from creation. */
 export const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const TOKEN_RE = /^[A-Za-z0-9_-]{32,128}$/;
 
 export type InvitationStatus = "pending" | "accepted" | "revoked" | "expired";
@@ -61,14 +61,6 @@ export class StaffInvitationError extends Error {
 
 export function hashInvitationToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
-}
-
-function normalizeEmail(raw: unknown): string | null {
-  if (typeof raw !== "string") return null;
-  const email = raw.trim().toLowerCase();
-  if (email.length < 3 || email.length > 254) return null;
-  if (!EMAIL_RE.test(email)) return null;
-  return email;
 }
 
 function requireAdmin(principal: Principal): void {
@@ -238,11 +230,8 @@ export async function acceptStaffInvitation(input: {
     throw new StaffInvitationError("Invitation is not valid or has expired", 400);
   }
   if (typeof password !== "string") throw new StaffInvitationError("Password is required", 400);
-  const problem = passwordProblem(password);
+  const problem = passwordProblemForEmail(password, invitation.email);
   if (problem) throw new StaffInvitationError(problem, 400);
-  if (password.trim().toLowerCase() === invitation.email) {
-    throw new StaffInvitationError("Password must not be the account's email", 400);
-  }
   if (await db.user.findUnique({ where: { email: invitation.email }, select: { id: true } })) {
     throw new StaffInvitationError("This invitation can no longer be accepted", 409);
   }

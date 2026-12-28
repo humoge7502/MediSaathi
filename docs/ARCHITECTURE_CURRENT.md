@@ -62,17 +62,20 @@ fire specific contraindications for *in-population* contexts (e.g. `age_over_65`
 | Concern | Path |
 |---|---|
 | Safety plane (TS) | `apps/web/src/lib/safety/engine.ts` (`runSafetyPlane`), `dataset.ts`, `dose-caps.generated.ts`, `tables.generated.ts`, `frequency.ts`, `regimen.ts`, `gate.ts`, `population.ts` |
-| Auth / session | `src/lib/auth-gate.ts` (`guard()`), `src/lib/session.ts`, `src/lib/password.ts`, routes `src/app/api/auth/login`, `logout` |
+| Auth / session | `src/lib/auth-gate.ts` (`guard()`/`guardWith()`), `src/lib/session.ts`, `src/lib/password.ts`, `src/lib/account-security.ts`; routes `api/auth/login`, `logout`, `accept-invite`, `reset-password`, `api/account/password`, `api/staff/password-resets` |
 | Tenant/patient scope | `scopePatient()` convention in route handlers; see `src/lib/api-helpers.ts`; tests `tests/ownership.test.ts`, `tests/tenancy.test.ts` |
 | Verification route | `src/app/api/verify/route.ts` — extract → safety plane → regimen escalation → persisted verdict |
 | Queue / plans / doses | `src/app/api/queue`, `/plans`, `/doses/action`, `/reminders`, `/family` |
 | AI | `src/lib/ai/*` — copilot with three gates, retrieval, evals; breaker; circuit breaker; model llm only for extraction/explanation |
 | Data layer | `prisma/schema.prisma` — SQLite via Prisma; no migrations dir observed (push-based) |
 
-**Security posture (presence only, not re-audited this pass):** SEC-001
-authentication enforced via `guard()` on patient-data routes; session expiry and
-revocation in `session.ts`; CSRF/CSP nonce in `src/proxy.ts`; per-process rate
-limiting. See `docs/global-platform/SECURITY_ARCHITECTURE.md` and
+**Security posture (presence only, not a complete audit):** authentication
+enforced via `guardWith(capability)` on patient-data routes (provisional policy
+HRD-18); session expiry and revocation in `session.ts`; self-service password
+change and admin-issued one-time resets in `account-security.ts`; CSRF/CSP
+nonce in `src/proxy.ts`; in-memory rate limiting by default with optional
+same-host SQLite shared store (`rate-store.ts`). See
+`docs/global-platform/SECURITY_ARCHITECTURE.md` and
 `docs/security/SECURITY_AUDIT.md` for the prior audit.
 
 ---

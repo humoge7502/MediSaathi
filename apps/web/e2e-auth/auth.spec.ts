@@ -20,6 +20,8 @@ import { join } from "node:path";
 
 const DB_URL = `file:${join(__dirname, "..", "db", "e2e-auth.db")}`;
 const PASSWORD = process.env.MEDISAATHI_E2E_PASSWORD || "e2e-auth-password-2026";
+const CHANGED_PASSWORD = "e2e-changed-password-2026";
+const RESET_PASSWORD = "e2e-reset-password-2026";
 const prisma = new PrismaClient({ datasources: { db: { url: DB_URL } } });
 
 test.afterAll(async () => {
@@ -50,9 +52,13 @@ function cookie(token: string): Record<string, string> {
   return { cookie: `medisaathi_session=${token}` };
 }
 
-async function login(request: APIRequestContext, email: string): Promise<void> {
-  const res = await request.post("/api/auth/login", { data: { email, password: PASSWORD } });
+async function loginWithPassword(request: APIRequestContext, email: string, password: string): Promise<void> {
+  const res = await request.post("/api/auth/login", { data: { email, password } });
   expect(res.status()).toBe(200);
+}
+
+async function login(request: APIRequestContext, email: string): Promise<void> {
+  await loginWithPassword(request, email, PASSWORD);
 }
 
 async function sessionCookie(request: APIRequestContext): Promise<string> {
@@ -199,6 +205,58 @@ test.describe("authentication enforced over HTTP", () => {
       ok: false,
       error: "cross-origin mutation rejected",
     });
+  });
+
+  test("password change requires the current password and revokes the old session and password", async ({ request }) => {
+    await login(request, "change@e2e.invalid");
+    const oldToken = await sessionCookie(request);
+
+    const wrong = await request.post("/api/account/password", {
+      data: { currentPassword: "not-the-current-password", newPassword: CHANGED_PASSWORD },
+    });
+    expect(wrong.status()).toBe(400);
+    expect((await request.get("/api/metrics")).status()).toBe(200);
+
+    const changed = await request.post("/api/account/password", {
+      data: { currentPassword: PASSWORD, newPassword: CHANGED_PASSWORD },
+    });
+    expect(changed.status()).toBe(200);
+    expect(await changed.json()).toEqual({ ok: true, data: { changed: true, signedOut: true } });
+    expect((await request.get("/api/metrics", { headers: cookie(oldToken) })).status()).toBe(401);
+    expect((await request.post("/api/auth/login", {
+      data: { email: "change@e2e.invalid", password: PASSWORD },
+    })).status()).toBe(401);
+    await loginWithPassword(request, "change@e2e.invalid", CHANGED_PASSWORD);
+  });
+
+  test("an owner-issued reset is accepted publicly, revokes sessions, and replaces the password", async ({ request }) => {
+    const resetUser = await prisma.user.findUnique({ where: { email: "reset@e2e.invalid" } });
+    expect(resetUser).not.toBeNull();
+    const oldToken = await mintSession("reset@e2e.invalid", { expiresAt: new Date(Date.now() + 3_600_000) });
+    await login(request, "owner@e2e.invalid");
+
+    const issued = await request.post("/api/staff/password-resets", {
+      data: { email: "reset@e2e.invalid" },
+    });
+    expect(issued.status()).toBe(200);
+    const issuedBody = (await issued.json()) as { data: { token: string } };
+    expect(issuedBody.data.token.length).toBeGreaterThanOrEqual(32);
+    // Issuance revokes the target's existing sessions immediately.
+    expect((await request.get("/api/metrics", { headers: cookie(oldToken) })).status()).toBe(401);
+
+    const accepted = await request.post("/api/auth/reset-password", {
+      data: { token: issuedBody.data.token, password: RESET_PASSWORD },
+    });
+    expect(accepted.status()).toBe(200);
+    expect(await accepted.json()).toEqual({ ok: true, data: { reset: true } });
+    expect((await request.post("/api/auth/login", {
+      data: { email: "reset@e2e.invalid", password: PASSWORD },
+    })).status()).toBe(401);
+    await loginWithPassword(request, "reset@e2e.invalid", RESET_PASSWORD);
+    // Single use: the same token cannot set another password.
+    expect((await request.post("/api/auth/reset-password", {
+      data: { token: issuedBody.data.token, password: CHANGED_PASSWORD },
+    })).status()).toBe(409);
   });
 
   test("an owner invites a clinician; the invite page accepts the token and signs the new user in", async ({

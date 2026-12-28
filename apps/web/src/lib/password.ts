@@ -163,3 +163,15 @@ export function passwordProblem(plain: string): string | null {
   if (new Set(plain).size < 4) return "Password is too repetitive";
   return null;
 }
+
+/** Password policy plus the account-specific rule that the email itself is
+ *  not a password. Shared by staff invitation acceptance, password change and
+ *  password reset so the three paths cannot drift. */
+export function passwordProblemForEmail(plain: string, email: string): string | null {
+  const problem = passwordProblem(plain);
+  if (problem) return problem;
+  if (plain.trim().toLowerCase() === email.trim().toLowerCase()) {
+    return "Password must not be the account's email";
+  }
+  return null;
+}

@@ -43,6 +43,9 @@ only the literal `"1"` opens the surface, for the cold-clone demo and e2e.
 | `/api/staff/invitations` | GET, POST | ✅ | staff invitations (list / create; raw token returned once on create) — `admin`; only an owner may invite an owner |
 | `/api/staff/invitations/revoke` | POST | ✅ | revoke a pending invitation — `admin` |
 | `/api/auth/accept-invite` | POST | ❌ | **public by necessity** — the single-use invitation token is the credential; under the `/api/auth/` prefix, same-origin proxy check applies; sets a session cookie on success |
+| `/api/account/password` | POST | ✅ | own password — the authenticated principal's User id (`read` gate, service checks `authenticated`); current password required; revokes all sessions and clears the cookie |
+| `/api/staff/password-resets` | POST | ✅ | issue a one-time reset token — `admin`; owner-only when the target is an owner; org-scoped; raw token returned once |
+| `/api/auth/reset-password` | POST | ❌ | **public by necessity** — the single-use 30-minute reset token is the credential; no session is created; same-origin proxy check applies |
 | `/api/doses/action` | POST | ✅ | patient data |
 | `/api/family` | GET, POST | ✅ | patient data. `GET ?code=` is a **bearer-capability path**: a valid join code resolves that link's own patient across organisations without a session; no-code GET requires `read`. `POST acknowledge_by_code` accepts a valid code without a session, scoped to `link.patientId` and audited to the patient's organisation with `actorId: null`; all other POST actions require `care_write` |
 | `/api/reminders` | GET, POST | ✅ | patient data |
@@ -78,10 +81,10 @@ check cannot drift apart at a new write route. The policy lives as data in
 
 | Capability | Roles allowed | Routes |
 |---|---|---|
-| `read` | owner, admin, clinician, reviewer, caregiver, viewer | analytics, analytics/org, copilot, metrics, plans GET, queue GET, queue/history, queue/comment GET, family GET, reminders GET |
+| `read` | owner, admin, clinician, reviewer, caregiver, viewer | analytics, analytics/org, copilot, metrics, plans GET, queue GET, queue/history, queue/comment GET, family GET, reminders GET, account/password (own password; service requires a real authenticated user) |
 | `care_write` | owner, admin, clinician, reviewer, caregiver | doses/action, family POST, reminders POST |
 | `clinical_write` | owner, admin, clinician, reviewer | verify, plans POST, queue POST (resolve), queue/assign, queue/comment POST, queue/reviewers |
-| `admin` | owner, admin | seed (demo reset), billing/overview, staff/invitations (GET/POST), staff/invitations/revoke |
+| `admin` | owner, admin | seed (demo reset), billing/overview, staff/invitations (GET/POST), staff/invitations/revoke, staff/password-resets |
 
 Refusal is `403 {"ok":false,"error":"forbidden for this role"}` — distinct from
 the gate's `401`, so a client can tell "not logged in" from "not permitted".

@@ -55,7 +55,8 @@ const push = spawnSync(process.execPath, [prismaCli, "db", "push", "--skip-gener
 });
 if (push.status !== 0) process.exit(push.status ?? 1);
 
-// 2. Seed one organisation and four accounts. The hash format matches
+// 2. Seed one organisation and the fixture accounts (including dedicated
+//    accounts for password change/reset HTTP tests). The hash format matches
 // src/lib/password.ts (`scrypt$N$r$p$saltB64$hashB64`, scryptSync with the same
 // N/r/p/maxmem). If the production verifier ever stops understanding this
 // format, the auth suite's login tests fail — which is the point.
@@ -80,6 +81,8 @@ const USERS = [
   { email: "viewer@e2e.invalid", role: "viewer" },
   { email: "clinician@e2e.invalid", role: "clinician" },
   { email: "caregiver@e2e.invalid", role: "caregiver" },
+  { email: "change@e2e.invalid", role: "viewer" },
+  { email: "reset@e2e.invalid", role: "viewer" },
 ];
 
 const prisma = new PrismaClient({ datasources: { db: { url: dbUrl } } });

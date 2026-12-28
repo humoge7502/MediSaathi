@@ -20,10 +20,10 @@
 | Python tests | `pytest apps/api -q` | **600 passed** (was 584 before `test_rate_store.py` +16) |
 | Web typecheck | `bun run typecheck` | exit 0 |
 | Web lint | `bun run lint` | exit 0 |
-| Web tests | `bun test tests/` | **710 passed / 41 files** (11,886 assertions) |
+| Web tests | `bun test tests/` | **720 passed / 42 files** (11,964 assertions) |
 | Cross-engine parity | `python eval/parity/parity.py`, `bun run parity` | 164/164, law v13 |
 | CI on PR #1 head `568a441` | GitHub Actions `52162131144` | success — all 6 jobs including `container` and `web-e2e` (Playwright + axe) |
-| Auth-enforced HTTP e2e | `bunx playwright test --config playwright.auth.config.ts` | **14 passed** (1.5 m incl. server boot, 2026-12-28; 13 HTTP-only tests plus the invitation+browser flow at ~24 s) against the production standalone build on `:3458` with `MEDISAATHI_AUTH_DEV_OPEN` **unset**, throwaway DB `db/e2e-auth.db`; wired into the CI `web-e2e` job |
+| Auth-enforced HTTP e2e | `bunx playwright test --config playwright.auth.config.ts` | **16 passed** (2026-12-28; 15 HTTP-only tests plus the invitation+browser flow) against the production standalone build on `:3458` with `MEDISAATHI_AUTH_DEV_OPEN` **unset**, throwaway DB `db/e2e-auth.db`; wired into the CI `web-e2e` job |
 
 `pip-audit` and `bun audit` run in CI and passed on that head. gitleaks secret
 scan passed. Container smoke passed.
@@ -42,8 +42,8 @@ accessibility re-audit by hand, a backup/restore drill, load/performance test.
 | Public-path prefix bypass | `auth-gate.test.ts` | `/api/evidence/private` is not public |
 | Cross-patient access (direct object reference) | `apps/web/tests/ownership.test.ts` | dose action, plans, queue read/work-list/history/resolve; foreign id → same 404 as missing |
 | Cross-organisation access | `apps/web/tests/tenancy.test.ts` | two orgs on one DB; routes go through `scopeFor()` |
-| Forged / revoked / expired / idle session | `apps/web/tests/session.test.ts` (new) | drives the real `principalFromToken` against a temp Prisma SQLite DB: valid token resolves; forged resolves null; revocation (per-token and per-user) resolves null; expired / idle-beyond-cap resolves null; stored hash is not the raw token; a valid lookup slides `lastSeenAt`. **Still no HTTP test of `guard()`'s 401 path** (needs a live request scope) |
-| Privilege escalation | `apps/web/tests/auth-gate.test.ts`, `auth-gate-decisions.test.ts` (13) | role-policy tests (viewer cannot write; caregiver cannot do clinical writes or admin; clinician/reviewer cannot admin; owner/admin allow all) plus a gate failing if any route reverts to bare `guard()`. Unit-level 403 decision path via injected `GateDeps`; **no HTTP-level test yet**. **Policy is provisional (HRD-18)** |
+| Forged / revoked / expired / idle session | `apps/web/tests/session.test.ts` (new) | drives the real `principalFromToken` against a temp Prisma SQLite DB: valid token resolves; forged resolves null; revocation (per-token and per-user) resolves null; expired / idle-beyond-cap resolves null; stored hash is not the raw token; a valid lookup slides `lastSeenAt`. **HTTP 401 path also covered** by `e2e-auth/auth.spec.ts` (16 tests) |
+| Privilege escalation | `apps/web/tests/auth-gate.test.ts`, `auth-gate-decisions.test.ts` (13) | role-policy tests (viewer cannot write; caregiver cannot do clinical writes or admin; clinician/reviewer cannot admin; owner/admin allow all) plus a gate failing if any route reverts to bare `guard()`. Unit-level 403 decision path via injected `GateDeps`; **HTTP-level role tests exist** (`e2e-auth/auth.spec.ts`). **Policy is provisional (HRD-18)** |
 | CSRF / cross-origin mutation | `apps/web/tests/proxy.security.test.ts` | origin check, rate limiter, client-key contract mirrored with API tier |
 | Oversized / malformed body | `apps/web/tests/limits.test.ts`; `apps/api/tests/test_redteam.py` | bounded streaming read; 413 envelope |
 | Oversized / malformed upload | `apps/api/tests/test_redteam.py` | MIME allowlist, signature agreement, streaming cap |
@@ -53,7 +53,8 @@ accessibility re-audit by hand, a backup/restore drill, load/performance test.
 | Concurrent dose actions (double-dose guardrail integrity) | `apps/web/tests/family.test.ts` (2026-12-28) | two concurrent `taken`/`skipped` requests and two concurrent `taken` requests on the guardrail-skip branch: exactly one wins, one escalation event, the loser returns `already_acted`; conditional `updateMany` claim |
 | Secret leakage | gitleaks in CI; env-hygiene test (`env-hygiene.test.ts`) | tests that `.env.example` holds no real secret |
 | Rate limiting | `test_redteam.py`, `proxy.security.test.ts`, `test_rate_store.py` (16), `rate-config.test.ts` (6, new), `rate-store.test.ts` (5, new) | **Both tiers**: optional same-host SQLite shared store (`MEDISAATHI_RATE_STORE=sqlite` + secret ≥16). API uses `rate_store.py`; web uses Prisma `RateLimitHit` with HMAC buckets, a single atomic `INSERT ... SELECT ... WHERE count < limit`, 20-concurrent-calls → exactly-limit test, and a periodic stale-row sweep. Default remains in-memory; store failure falls back to memory for a 30 s cooldown. Standalone production-build smoke: 3 reads 200, next two 429, 3 HMAC rows persisted. **Still no cross-host store (Redis)** |
-| HTTP-level authentication and role boundary | `apps/web/e2e-auth/auth.spec.ts` (14, new) via `playwright.auth.config.ts` | real HTTP requests against the auth-enforced production build: public endpoints 200; protected reads/writes 401 `authentication required`; forged cookie 401; expired session row 401; live session 200 then revoked row 401; wrong password and unknown email return the identical 401 body; login sets HttpOnly SameSite=Lax cookie and never echoes password/token; viewer read 200 and 403 `forbidden for this role` on care/clinical/admin writes and billing overview; caregiver reaches care writes (400 from handler) but gets 403 on clinical/admin; clinician reaches clinical writes but 403 on admin; owner reads billing overview; logout revokes server-side (old cookie replayed → 401); cross-origin mutation 403 before the handler; **invitation flow**: owner creates an invitation via `POST /api/staff/invitations`, a fresh browser opens `/invite/<token>` (axe: no serious/critical), sets a password, sees the accepted status, the new clinician session gets 200 from `/api/metrics`, and the user exists in the inviting org with role `clinician` |
+| HTTP-level authentication and role boundary | `apps/web/e2e-auth/auth.spec.ts` (16, new) via `playwright.auth.config.ts` | real HTTP requests against the auth-enforced production build: public endpoints 200; protected reads/writes 401 `authentication required`; forged cookie 401; expired session row 401; live session 200 then revoked row 401; wrong password and unknown email return the identical 401 body; login sets HttpOnly SameSite=Lax cookie and never echoes password/token; viewer read 200 and 403 `forbidden for this role` on care/clinical/admin writes and billing overview; caregiver reaches care writes (400 from handler) but gets 403 on clinical/admin; clinician reaches clinical writes but 403 on admin; owner reads billing overview; logout revokes server-side (old cookie replayed → 401); cross-origin mutation 403 before the handler; **password change** (wrong current refused, success revokes old cookie and old password, new password logs in); **admin-issued reset** (issuance revokes target session, public acceptance works, old password refused, new password logs in, token replay 409); **invitation flow**: owner creates an invitation via `POST /api/staff/invitations`, a fresh browser opens `/invite/<token>` (axe: no serious/critical), sets a password, sees the accepted status, the new clinician session gets 200 from `/api/metrics`, and the user exists in the inviting org with role `clinician` |
+| Password change and admin-issued reset | `apps/web/tests/account-security.test.ts` (10 tests / 78 assertions), `e2e-auth/auth.spec.ts` (2 new HTTP tests) | current-password check; shared policy; password change revokes all sessions; admin-only hashed 30-minute reset token returned once; owner-only for owner accounts; org-scoped 404 for foreign/unknown targets; reissue revokes old token; acceptance revokes sessions/other tokens and creates no session; replay 409; no token/password in audit metadata. See `docs/PASSWORD_MANAGEMENT.md` |
 | Audit attribution | `apps/web/tests/audit-attribution.test.ts` (3, new), `tests/queue-review.test.ts` | guarded routes `verify`, `plans`, `family`, `reminders`, `seed` write audit rows with `{organizationId, actorId}` (actorId = session user or NULL on the demo path); queue route attribution covered with an authenticated principal in `queue-review.test.ts`; `actorId` in `QueueTransition` tested there too. `evals` remains unauthenticated by design; older audit rows stay unattributed |
 | Staff invitations | `apps/web/tests/staff-invitation.test.ts` (18) | raw token returned once and stored only as SHA-256; admin-only create/list/revoke; only an owner may invite an owner; clinician (non-admin) 403; org-scoped listing/revocation (foreign id 404); single-use acceptance (replay/concurrent claim 409); expired/revoked token generic 400; weak/email-as-password 400 without burning the invitation; acceptance creates a scrypt-hashed user in the inviting org and a working session (`principalFromToken`); audit attribution. Not covered: concurrent acceptance across processes; HTTP-level acceptance with cookie; UI/email (absent) |
 | Population-gate safety control | `apps/api/tests/test_population_gate.py` (34), `apps/web/tests/population-gate.test.ts` (23) | not a security test but the patient-safety fail-closed law |
@@ -72,15 +73,14 @@ accessibility re-audit by hand, a backup/restore drill, load/performance test.
    request id echoed.
    ~~Still missing: an HTTP-level test with a forged/expired/revoked cookie
    against a live server~~ — **covered 2026-12-28** by
-   `apps/web/e2e-auth/auth.spec.ts` (14 tests, `playwright.auth.config.ts`,
+   `apps/web/e2e-auth/auth.spec.ts` (16 tests, `playwright.auth.config.ts`,
    CI step in `web-e2e`): real HTTP requests against the production standalone
    build with `MEDISAATHI_AUTH_DEV_OPEN` unset, on its own throwaway database.
    The suite is self-contained: `scripts/auth-e2e-server.mjs` runs
-   `prisma db push`, seeds one org and four role accounts (no patient data),
+   `prisma db push`, seeds one org and six fixture accounts (no patient data),
    then starts the server; the spec creates expired/revoked/live session rows
-   with Prisma. Verified locally 13/13 on 2026-12-28; the first CI run of the
-   step is on this commit (see CI conclusion above when merged; until then the
-   local run is the evidence recorded here).
+   with Prisma. Verified locally 16/16 on 2026-12-28; CI runs the step in
+   `web-e2e`.
 2. ~~`principalFromToken` expiry/revocation logic (unit)~~ — **covered 2026-12-27** by `apps/web/tests/session.test.ts` (8 tests).
 3. **Session fixation / token entropy** (property test absent; 32 random bytes
    is the argument, not a measurement).
@@ -120,6 +120,10 @@ accessibility re-audit by hand, a backup/restore drill, load/performance test.
   SQLite shared limiter; the web path is verified by config/store tests and a
   standalone HTTP smoke (3×200 then 429). Default remains memory; no
   cross-host Redis store exists yet.
+- **Password lifecycle (2026-12-28)**: self-service change-password with
+  current-password verification and session revocation; admin-issued hashed,
+  expiring, single-use reset tokens; public reset acceptance. No email or UI
+  yet — see `docs/PASSWORD_MANAGEMENT.md`.
 - **Authorisation per role**: implemented as a **provisional** capability policy
   (`guardWith()`, `CAPABILITY_ROLES` in `src/lib/auth-gate.ts`) on all guarded
   routes (12 since the billing overview route); role policy tests, decision-path
@@ -141,3 +145,4 @@ accessibility re-audit by hand, a backup/restore drill, load/performance test.
 | 2026-12-28 | v1.2: **HTTP-level auth e2e** added — `apps/web/e2e-auth/auth.spec.ts` (14 tests, `playwright.auth.config.ts`, CI step in `web-e2e`; production build, auth enforced, own throwaway DB). Closes the "no HTTP test of forged/expired/revoked cookie" and "no HTTP role test" gaps; session fixation/token entropy, encryption at rest, retention, shared web-tier limiter remain open. Counts refreshed to API 600 / web 632 (34 files). |
 | 2026-12-28 | v1.5: caregiver join-code resolution across organisations, bearer `acknowledge_by_code`, and atomic dose actions (conditional pending-state claim). 4 new tests in `tests/family.test.ts`; full web suite 699 / 39 files / 11 589 assertions. API 600 unchanged. |
 | 2026-12-28 | v1.6: opt-in shared SQLite web-tier rate limiter (`MEDISAATHI_RATE_STORE=sqlite` + HMAC key secret). New `RateLimitHit` model, `rate-config.ts`, `rate-store.ts`, async proxy wiring, memory fallback, 11 new tests; standalone HTTP smoke passed (3×200 then 429, HMAC rows persisted). Full web suite 710 / 41 files / 11 886 assertions. Cross-host store still open. |
+| 2026-12-28 | v1.7: password change (`/api/account/password`), admin-issued password reset (`/api/staff/password-resets`) and public reset acceptance (`/api/auth/reset-password`). New `PasswordResetToken` model, `account-security.ts`, shared email/password-policy helpers, 10 new service/route tests and 2 new auth-e2e HTTP tests (suite 16). Full web suite 720 / 42 files / 11 964 assertions. No email/UI yet. |

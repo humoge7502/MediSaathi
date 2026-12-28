@@ -3,6 +3,40 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - password change and admin-issued password reset
+
+Security/account management, 2026-12-28:
+
+- `POST /api/account/password`: self-service password change for any
+  authenticated user. Verifies the current password, applies the shared
+  policy (length/repetition/email/different-from-current), rehashes with the
+  existing scrypt KDF, revokes every session, clears the cookie, and audits
+  `auth.password_changed`.
+- `POST /api/staff/password-resets`: authenticated admin-issued reset for a
+  user in the same organisation (owner-only for an owner account). Raw
+  32-byte token returned once; stored only as SHA-256; 30-minute TTL;
+  single-use; issuing revokes older pending tokens and the target's live
+  sessions; audit `auth.password_reset_issued`.
+- `POST /api/auth/reset-password`: public single-use reset acceptance. Same
+  password policy, rejects the current password, conditional token claim in a
+  transaction, revokes sessions and other pending tokens, creates no session;
+  generic 400 for invalid/expired tokens, 409 for replay; audit
+  `auth.password_reset_completed`.
+- Shared helpers extracted to `src/lib/email.ts` and
+  `passwordProblemForEmail()` in `src/lib/password.ts`; staff invitation
+  acceptance now uses the same policy function.
+- New Prisma model `PasswordResetToken` (hash, expiry, used/revoked stamps,
+  creator, user relation). Additive only.
+- No email delivery and no UI yet; admin delivers the token out-of-band.
+  See `docs/PASSWORD_MANAGEMENT.md`.
+- Tests: `tests/account-security.test.ts` (10 tests / 78 assertions) and two
+  new auth-enforced HTTP e2e tests (suite now 16).
+
+### Gates
+`bun run test` **720 tests / 42 files / 11 964 assertions, 0 fail**.
+`bunx playwright test --config playwright.auth.config.ts` **16 passed**.
+`bun run typecheck`, `bun run lint`, `next build` clean. API unchanged at 600.
+
 ## [Unreleased] - shared web-tier rate limiting (opt-in SQLite)
 
 SEC-005 / TD-18, 2026-12-28:
