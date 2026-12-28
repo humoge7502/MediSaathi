@@ -1,0 +1,179 @@
+/**
+ * Organisation-level operational analytics (Phase Five F — tracker P5-3).
+ *
+ * A clinic's B2B report, not a patient's adherence view (that stays in
+ * /api/analytics via computeAnalytics). Every query is scoped to ONE
+ * organisation: prescriptions/queue items reach the org through the patient
+ * relation; plans, doses and escalation events likewise. A second clinic's
+ * rows can never enter a count.
+ *
+ * WINDOW: all figures except "open" queue items, active plans and the
+ * unacknowledged alert count are restricted to the last N days (default 30,
+ * clamped 1..365; non-numeric input falls back to the default). Dates are
+ * UTC instants.
+ *
+ * TURNAROUND: measured as QueueTransition.createdAt − ConfirmQueueItem.createdAt
+ * for resolved items (confirmed/rejected) whose resolution transition falls in
+ * the window. The confirmation queue's own updatedAt is NOT used: assignment
+ * also writes the row, so updatedAt is not reliably the resolution time.
+ * Samples without a matching resolution transition are skipped (never invented).
+ */
+import { db } from "@/lib/db";
+
+export const DEFAULT_WINDOW_DAYS = 30;
+export const MAX_WINDOW_DAYS = 365;
+
+export interface TurnaroundStats {
+  samples: number;
+  medianMs: number | null;
+  meanMs: number | null;
+  p90Ms: number | null;
+}
+
+export interface OrgAnalytics {
+  organizationId: string;
+  generatedAt: string;
+  windowDays: number;
+  since: string;
+  review: {
+    open: number;
+    assignedOpen: number;
+    resolvedInWindow: number;
+    confirmedInWindow: number;
+    rejectedInWindow: number;
+    turnaround: TurnaroundStats;
+  };
+  prescriptions: {
+    totalInWindow: number;
+    byVerdict: { verdict: string; count: number }[];
+  };
+  followUp: {
+    activePlans: number;
+    alertsInWindow: number;
+    alertsUnacknowledgedInWindow: number;
+    dosesScheduledInWindow: { status: string; count: number }[];
+  };
+}
+
+/** Clamp/normalise a `days` query value. Non-integer or non-positive → default. */
+export function normalizeWindowDays(raw: unknown): number {
+  if (typeof raw !== "number" || !Number.isFinite(raw) || !Number.isInteger(raw) || raw < 1) {
+    return DEFAULT_WINDOW_DAYS;
+  }
+  return Math.min(MAX_WINDOW_DAYS, raw);
+}
+
+export function turnaroundStats(durationsMs: number[]): TurnaroundStats {
+  const valid = durationsMs.filter((d) => Number.isFinite(d) && d >= 0).sort((a, b) => a - b);
+  if (valid.length === 0) return { samples: 0, medianMs: null, meanMs: null, p90Ms: null };
+  const n = valid.length;
+  const mid = Math.floor(n / 2);
+  const median = n % 2 === 1 ? valid[mid] : Math.round((valid[mid - 1] + valid[mid]) / 2);
+  const mean = Math.round(valid.reduce((a, b) => a + b, 0) / n);
+  const p90Index = Math.min(n - 1, Math.ceil(0.9 * n) - 1);
+  return { samples: n, medianMs: median, meanMs: mean, p90Ms: valid[p90Index] };
+}
+
+export async function getOrgAnalytics(
+  organizationId: string,
+  options: { days?: unknown; now?: Date } = {},
+): Promise<OrgAnalytics> {
+  if (!organizationId) throw new Error("organizationId is required");
+  const windowDays = normalizeWindowDays(options.days);
+  const now = options.now ?? new Date();
+  const since = new Date(now.getTime() - windowDays * 24 * 60 * 60 * 1000);
+  const orgFilter = { patient: { organizationId } };
+
+  const [
+    open,
+    assignedOpen,
+    resolvedItems,
+    prescriptionGroups,
+    activePlans,
+    alertsInWindow,
+    alertsUnacknowledgedInWindow,
+    doseGroups,
+  ] = await Promise.all([
+    db.confirmQueueItem.count({ where: { state: "pending", prescription: orgFilter } }),
+    db.confirmQueueItem.count({
+      where: { state: "pending", assignedToId: { not: null }, prescription: orgFilter },
+    }),
+    db.confirmQueueItem.findMany({
+      where: { state: { in: ["confirmed", "rejected"] }, updatedAt: { gte: since }, prescription: orgFilter },
+      select: { prescriptionId: true, fieldIndex: true, state: true, createdAt: true, updatedAt: true },
+    }),
+    db.prescription.groupBy({
+      by: ["verdict"],
+      where: { createdAt: { gte: since }, ...orgFilter },
+      _count: { _all: true },
+    }),
+    db.therapyPlan.count({ where: { status: "active", ...orgFilter } }),
+    db.escalationEvent.count({ where: { createdAt: { gte: since }, ...orgFilter } }),
+    db.escalationEvent.count({ where: { createdAt: { gte: since }, acknowledged: false, ...orgFilter } }),
+    db.dose.groupBy({
+      by: ["status"],
+      where: { scheduledAt: { gte: since, lte: now }, medication: { plan: orgFilter } },
+      _count: { _all: true },
+    }),
+  ]);
+
+  const resolvedInWindow = resolvedItems.length;
+  const confirmedInWindow = resolvedItems.filter((i) => i.state === "confirmed").length;
+  const rejectedInWindow = resolvedItems.filter((i) => i.state === "rejected").length;
+
+  // Resolution timestamps: the append-only transition rows, filtered to this
+  // organisation's resolved items (bounded by the window) and matched on
+  // (prescriptionId, fieldIndex).
+  const prescriptionIds = [...new Set(resolvedItems.map((i) => i.prescriptionId))];
+  const transitions = prescriptionIds.length
+    ? await db.queueTransition.findMany({
+        where: {
+          prescriptionId: { in: prescriptionIds },
+          toState: { in: ["confirmed", "rejected"] },
+          createdAt: { gte: since },
+        },
+        select: { prescriptionId: true, fieldIndex: true, toState: true, createdAt: true },
+      })
+    : [];
+  const transitionByKey = new Map<string, Date>();
+  for (const t of transitions) {
+    const key = `${t.prescriptionId}:${t.fieldIndex}`;
+    if (!transitionByKey.has(key)) transitionByKey.set(key, t.createdAt);
+  }
+  const durations: number[] = [];
+  for (const item of resolvedItems) {
+    const resolvedAt = transitionByKey.get(`${item.prescriptionId}:${item.fieldIndex}`);
+    if (!resolvedAt) continue;
+    const ms = resolvedAt.getTime() - item.createdAt.getTime();
+    if (ms >= 0) durations.push(ms);
+  }
+
+  return {
+    organizationId,
+    generatedAt: now.toISOString(),
+    windowDays,
+    since: since.toISOString(),
+    review: {
+      open,
+      assignedOpen,
+      resolvedInWindow,
+      confirmedInWindow,
+      rejectedInWindow,
+      turnaround: turnaroundStats(durations),
+    },
+    prescriptions: {
+      totalInWindow: prescriptionGroups.reduce((acc, g) => acc + g._count._all, 0),
+      byVerdict: prescriptionGroups
+        .map((g) => ({ verdict: g.verdict, count: g._count._all }))
+        .sort((a, b) => a.verdict.localeCompare(b.verdict)),
+    },
+    followUp: {
+      activePlans,
+      alertsInWindow,
+      alertsUnacknowledgedInWindow,
+      dosesScheduledInWindow: doseGroups
+        .map((g) => ({ status: g.status, count: g._count._all }))
+        .sort((a, b) => a.status.localeCompare(b.status)),
+    },
+  };
+}

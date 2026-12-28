@@ -47,6 +47,7 @@ only the literal `"1"` opens the surface, for the cold-clone demo and e2e.
 | `/api/family` | GET, POST | ✅ | patient data |
 | `/api/reminders` | GET, POST | ✅ | patient data |
 | `/api/analytics` | GET | ✅ | patient data |
+| `/api/analytics/org` | GET | ✅ | organisation-level aggregate counts (no patient identifiers) — `read`; org from principal; `days` default 30, clamp 1..365 |
 | `/api/copilot` | GET, POST | ✅ | patient data in context |
 | `/api/metrics` | GET | ✅ | counts; now behind auth |
 | `/api/seed` | POST | ✅ | demo reset, additionally flag-gated |
@@ -77,7 +78,7 @@ check cannot drift apart at a new write route. The policy lives as data in
 
 | Capability | Roles allowed | Routes |
 |---|---|---|
-| `read` | owner, admin, clinician, reviewer, caregiver, viewer | analytics, copilot, metrics, plans GET, queue GET, queue/history, queue/comment GET, family GET, reminders GET |
+| `read` | owner, admin, clinician, reviewer, caregiver, viewer | analytics, analytics/org, copilot, metrics, plans GET, queue GET, queue/history, queue/comment GET, family GET, reminders GET |
 | `care_write` | owner, admin, clinician, reviewer, caregiver | doses/action, family POST, reminders POST |
 | `clinical_write` | owner, admin, clinician, reviewer | verify, plans POST, queue POST (resolve), queue/assign, queue/comment POST, queue/reviewers |
 | `admin` | owner, admin | seed (demo reset), billing/overview, staff/invitations (GET/POST), staff/invitations/revoke |

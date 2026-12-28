@@ -1,0 +1,298 @@
+/**
+ * Organisation operational analytics (Phase Five F, tracker P5-3).
+ *
+ * Pins: window/day normalisation and clamping; turnaround statistics (median,
+ * mean, p90, invalid samples dropped); counts are scoped to ONE organisation
+ * (clinic B's queue, plans, alerts, doses never enter clinic A's report);
+ * window filtering; zero-data shape; route wiring + fallback day count.
+ */
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { execSync } from "node:child_process";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const dbDir = mkdtempSync(join(tmpdir(), "medisaathi-org-analytics-test-"));
+const dbUrl = `file:${join(dbDir, "test.db")}`;
+process.env.DATABASE_URL = dbUrl;
+setDefaultTimeout(20_000);
+
+const { db } = await import("@/lib/db");
+const analyticsMod = await import("@/lib/org-analytics");
+const { getOrgAnalytics, normalizeWindowDays, turnaroundStats } = analyticsMod;
+
+const ORG_A = "org_analytics_a";
+const ORG_B = "org_analytics_b";
+const ORG_EMPTY = "org_analytics_empty";
+const NOW = new Date("2026-06-01T12:00:00.000Z");
+const MIN = 60_000;
+const DAY = 24 * 60 * MIN;
+const daysAgo = (n: number) => new Date(NOW.getTime() - n * DAY);
+const HASH = "scrypt$32768$8$1$AA==$AA==";
+const RX_APPROVAL: Record<string, string> = {};
+
+async function cleanup() {
+  const orgs = [ORG_A, ORG_B, ORG_EMPTY];
+  const patients = await db.patient.findMany({ where: { organizationId: { in: orgs } }, select: { id: true } });
+  const pids = patients.map((p) => p.id);
+  const plans = await db.therapyPlan.findMany({ where: { patientId: { in: pids } }, select: { id: true } });
+  const planIds = plans.map((p) => p.id);
+  const meds = await db.medication.findMany({ where: { planId: { in: planIds } }, select: { id: true } });
+  const medIds = meds.map((m) => m.id);
+  await db.dose.deleteMany({ where: { medicationId: { in: medIds } } });
+  await db.medication.deleteMany({ where: { planId: { in: planIds } } });
+  await db.therapyPlan.deleteMany({ where: { patientId: { in: pids } } });
+  const rx = await db.prescription.findMany({ where: { patientId: { in: pids } }, select: { id: true } });
+  const rids = rx.map((r) => r.id);
+  await db.queueTransition.deleteMany({ where: { prescriptionId: { in: rids } } });
+  await db.confirmQueueItem.deleteMany({ where: { prescriptionId: { in: rids } } });
+  await db.prescription.deleteMany({ where: { patientId: { in: pids } } });
+  await db.escalationEvent.deleteMany({ where: { patientId: { in: pids } } });
+  await db.reminderSetting.deleteMany({ where: { patientId: { in: pids } } });
+  await db.caregiverLink.deleteMany({ where: { patientId: { in: pids } } });
+  await db.auditLog.deleteMany({ where: { organizationId: { in: orgs } } });
+  await db.user.deleteMany({ where: { organizationId: { in: orgs } } });
+  await db.patient.deleteMany({ where: { organizationId: { in: orgs } } });
+  await db.organization.deleteMany({ where: { id: { in: orgs } } });
+}
+
+async function makeRx(id: string, patientId: string, verdict: string, createdAt: Date) {
+  return db.prescription.create({
+    data: {
+      id,
+      rawText: "Org analytics fixture",
+      verdict,
+      confidence: 0.9,
+      extractionJson: "{}",
+      findingsJson: "[]",
+      engineSnapshot: "test",
+      patientId,
+      claimedAt: createdAt,
+      createdAt,
+    },
+  });
+}
+
+beforeAll(async () => {
+  execSync("bunx prisma db push --skip-generate", {
+    cwd: join(__dirname, ".."),
+    env: { ...process.env, DATABASE_URL: dbUrl },
+    stdio: "pipe",
+  });
+  await cleanup();
+  for (const id of [ORG_A, ORG_B, ORG_EMPTY]) {
+    await db.organization.create({ data: { id, name: `Analytics ${id}` } });
+  }
+  await db.user.create({
+    data: { id: "u_analytics_a", organizationId: ORG_A, email: "analytics.a@example.invalid", passwordHash: HASH, role: "clinician" },
+  });
+
+  const pa = await db.patient.create({ data: { id: "pa_analytics", organizationId: ORG_A, name: "Analytics patient A", contexts: "" } });
+  const pb = await db.patient.create({ data: { id: "pb_analytics", organizationId: ORG_B, name: "Analytics patient B", contexts: "" } });
+
+  await makeRx("rx_a_pass", pa.id, "pass", daysAgo(1));
+  await makeRx("rx_a_interaction", pa.id, "interaction", daysAgo(2));
+  await makeRx("rx_a_old", pa.id, "pass", daysAgo(40));
+  await makeRx("rx_b_pass", pb.id, "pass", daysAgo(1));
+  RX_APPROVAL.rxA = pa.id;
+
+  // Queue items for A: two pending (one assigned), one confirmed in window,
+  // one rejected in window, one confirmed outside the window.
+  await db.confirmQueueItem.create({
+    data: { prescriptionId: "rx_a_pass", fieldIndex: 1, state: "pending", assignedToId: "u_analytics_a", createdAt: daysAgo(1), updatedAt: daysAgo(1) },
+  });
+  await db.confirmQueueItem.create({
+    data: { prescriptionId: "rx_a_interaction", fieldIndex: 1, state: "pending", createdAt: daysAgo(1), updatedAt: daysAgo(1) },
+  });
+  await db.confirmQueueItem.create({
+    data: { prescriptionId: "rx_a_pass", fieldIndex: 2, state: "confirmed", createdAt: daysAgo(2), updatedAt: daysAgo(1) },
+  });
+  await db.confirmQueueItem.create({
+    data: { prescriptionId: "rx_a_interaction", fieldIndex: 2, state: "rejected", createdAt: daysAgo(3), updatedAt: daysAgo(1) },
+  });
+  await db.confirmQueueItem.create({
+    data: { prescriptionId: "rx_a_old", fieldIndex: 1, state: "confirmed", createdAt: daysAgo(40), updatedAt: daysAgo(39) },
+  });
+  // Resolution transitions (in window): 1 day and 2 days of turnaround.
+  await db.queueTransition.create({
+    data: { prescriptionId: "rx_a_pass", fieldIndex: 2, fromState: "pending", toState: "confirmed", createdAt: daysAgo(1) },
+  });
+  await db.queueTransition.create({
+    data: { prescriptionId: "rx_a_interaction", fieldIndex: 2, fromState: "pending", toState: "rejected", createdAt: daysAgo(1) },
+  });
+  await db.queueTransition.create({
+    data: { prescriptionId: "rx_a_old", fieldIndex: 1, fromState: "pending", toState: "confirmed", createdAt: daysAgo(39) },
+  });
+
+  // Clinic B: pending queue item + prescription so isolation is testable.
+  await db.confirmQueueItem.create({
+    data: { prescriptionId: "rx_b_pass", fieldIndex: 1, state: "pending", createdAt: daysAgo(1), updatedAt: daysAgo(1) },
+  });
+
+  // Plans, medications and doses.
+  const planA = await db.therapyPlan.create({ data: { id: "plan_a_active", patientId: pa.id, status: "active", label: "A active" } });
+  await db.therapyPlan.create({ data: { patientId: pa.id, status: "completed", label: "A completed" } });
+  const medA = await db.medication.create({
+    data: { id: "med_a", planId: planA.id, brand: "Dolo 650", molecule: "paracetamol", doseMg: 650, frequencyCode: "TDS", timesJson: "[]", durationDays: 5 },
+  });
+  await db.dose.createMany({
+    data: [
+      { medicationId: medA.id, scheduledAt: daysAgo(1), status: "taken" },
+      { medicationId: medA.id, scheduledAt: daysAgo(1), status: "pending" },
+      { medicationId: medA.id, scheduledAt: daysAgo(40), status: "missed" },
+    ],
+  });
+  const planB = await db.therapyPlan.create({ data: { patientId: pb.id, status: "active", label: "B active" } });
+  const medB = await db.medication.create({
+    data: { planId: planB.id, brand: "Dolo 650", molecule: "paracetamol", doseMg: 650, frequencyCode: "OD", timesJson: "[]", durationDays: 5 },
+  });
+  await db.dose.create({ data: { medicationId: medB.id, scheduledAt: daysAgo(1), status: "taken" } });
+
+  // Alerts: two in window (one unacknowledged), one outside.
+  await db.escalationEvent.createMany({
+    data: [
+      { patientId: pa.id, kind: "manual", message: "x", acknowledged: false, createdAt: daysAgo(1) },
+      { patientId: pa.id, kind: "manual", message: "x", acknowledged: true, createdAt: daysAgo(2) },
+      { patientId: pa.id, kind: "manual", message: "x", acknowledged: false, createdAt: daysAgo(40) },
+      { patientId: pb.id, kind: "manual", message: "x", acknowledged: false, createdAt: daysAgo(1) },
+    ],
+  });
+}, 120_000);
+
+afterAll(async () => {
+  await cleanup();
+}, 60_000);
+
+describe("pure helpers", () => {
+  test("normalizeWindowDays defaults and clamps", () => {
+    expect(normalizeWindowDays(undefined)).toBe(30);
+    expect(normalizeWindowDays("abc")).toBe(30);
+    expect(normalizeWindowDays(0)).toBe(30);
+    expect(normalizeWindowDays(-5)).toBe(30);
+    expect(normalizeWindowDays(1.5)).toBe(30);
+    expect(normalizeWindowDays(Number.NaN)).toBe(30);
+    expect(normalizeWindowDays(7)).toBe(7);
+    expect(normalizeWindowDays(365)).toBe(365);
+    expect(normalizeWindowDays(9999)).toBe(365);
+  });
+
+  test("turnaroundStats: empty → nulls; median/mean/p90 on valid samples", () => {
+    expect(turnaroundStats([])).toEqual({ samples: 0, medianMs: null, meanMs: null, p90Ms: null });
+    expect(turnaroundStats([-5])).toEqual({ samples: 0, medianMs: null, meanMs: null, p90Ms: null });
+    expect(turnaroundStats([10, 20, 30])).toEqual({ samples: 3, medianMs: 20, meanMs: 20, p90Ms: 30 });
+    // even count: median of the middle pair; p90 index = ceil(0.9*4)-1 = 3
+    expect(turnaroundStats([5, 15, 25, 35])).toEqual({ samples: 4, medianMs: 20, meanMs: 20, p90Ms: 35 });
+    expect(turnaroundStats([100, -1, 50])).toEqual({ samples: 2, medianMs: 75, meanMs: 75, p90Ms: 100 });
+  });
+});
+
+describe("organisation analytics", () => {
+  test("clinic A's report counts only its own rows, in the 30-day window", async () => {
+    const r = await getOrgAnalytics(ORG_A, { now: NOW });
+    expect(r.organizationId).toBe(ORG_A);
+    expect(r.windowDays).toBe(30);
+    expect(r.generatedAt).toBe(NOW.toISOString());
+    expect(r.since).toBe(daysAgo(30).toISOString());
+    expect(r.review).toEqual({
+      open: 2,
+      assignedOpen: 1,
+      resolvedInWindow: 2,
+      confirmedInWindow: 1,
+      rejectedInWindow: 1,
+      // 1 day and 2 days → median/mean 1.5 days, p90 = the 2-day sample.
+      turnaround: { samples: 2, medianMs: 1.5 * DAY, meanMs: 1.5 * DAY, p90Ms: 2 * DAY },
+    });
+    // pass + interaction in window; the 40-day-old pass is out of window.
+    expect(r.prescriptions).toEqual({
+      totalInWindow: 2,
+      byVerdict: [
+        { verdict: "interaction", count: 1 },
+        { verdict: "pass", count: 1 },
+      ],
+    });
+    expect(r.followUp).toEqual({
+      activePlans: 1,
+      alertsInWindow: 2,
+      alertsUnacknowledgedInWindow: 1,
+      dosesScheduledInWindow: [
+        { status: "pending", count: 1 },
+        { status: "taken", count: 1 },
+      ],
+    });
+    // Clinic B's pending item, plan, alert and dose are not in A's numbers.
+    expect(JSON.stringify(r)).not.toContain(ORG_B);
+  });
+
+  test("clinic B sees only its own pending item and its own data", async () => {
+    const r = await getOrgAnalytics(ORG_B, { now: NOW });
+    expect(r.organizationId).toBe(ORG_B);
+    expect(r.review.open).toBe(1);
+    expect(r.review.assignedOpen).toBe(0);
+    expect(r.review.resolvedInWindow).toBe(0);
+    expect(r.review.turnaround.samples).toBe(0);
+    expect(r.prescriptions.totalInWindow).toBe(1);
+    expect(r.followUp.activePlans).toBe(1);
+    expect(r.followUp.alertsInWindow).toBe(1);
+    expect(r.followUp.dosesScheduledInWindow).toEqual([{ status: "taken", count: 1 }]);
+  });
+
+  test("window filtering: days=1 keeps only the 1-day boundary rows", async () => {
+    const r = await getOrgAnalytics(ORG_A, { now: NOW, days: 1 });
+    expect(r.windowDays).toBe(1);
+    // Prescriptions created daysAgo(1) is at the boundary (gte) → included;
+    // daysAgo(2) is excluded.
+    expect(r.prescriptions.totalInWindow).toBe(1);
+    expect(r.prescriptions.byVerdict).toEqual([{ verdict: "pass", count: 1 }]);
+    // Items resolved with updatedAt daysAgo(1) remain in window (2); the
+    // 40-day-old one is still excluded.
+    expect(r.review.resolvedInWindow).toBe(2);
+    // Alerts in window: only the 1-day-old unacknowledged one (2 days excluded).
+    expect(r.followUp.alertsInWindow).toBe(1);
+    // Doses: only the two scheduled at daysAgo(1).
+    expect(r.followUp.dosesScheduledInWindow).toEqual([
+      { status: "pending", count: 1 },
+      { status: "taken", count: 1 },
+    ]);
+  });
+
+  test("an organisation with no data gets zeros and null turnaround", async () => {
+    const r = await getOrgAnalytics(ORG_EMPTY, { now: NOW });
+    expect(r.review).toEqual({
+      open: 0,
+      assignedOpen: 0,
+      resolvedInWindow: 0,
+      confirmedInWindow: 0,
+      rejectedInWindow: 0,
+      turnaround: { samples: 0, medianMs: null, meanMs: null, p90Ms: null },
+    });
+    expect(r.prescriptions).toEqual({ totalInWindow: 0, byVerdict: [] });
+    expect(r.followUp).toEqual({
+      activePlans: 0,
+      alertsInWindow: 0,
+      alertsUnacknowledgedInWindow: 0,
+      dosesScheduledInWindow: [],
+    });
+  });
+});
+
+describe("route wiring", () => {
+  test("GET /api/analytics/org answers 200 with the envelope; bad days falls back to 30", async () => {
+    const { GET } = await import("@/app/api/analytics/org/route");
+    const res = await GET(new Request("http://localhost/api/analytics/org?days=abc") as never);
+    const body = (await res.json()) as { ok: boolean; data?: { analytics: { organizationId: string; windowDays: number } } };
+    expect(res.status).toBe(200);
+    expect(body.ok).toBe(true);
+    // Bun test has no Next request scope → the gate resolves the anonymous
+    // demo principal (org_demo), as in the other route suites.
+    expect(body.data!.analytics.organizationId).toBe("org_demo");
+    expect(body.data!.analytics.windowDays).toBe(30);
+  });
+
+  test("GET /api/analytics/org?days=9999 clamps to 365", async () => {
+    const { GET } = await import("@/app/api/analytics/org/route");
+    const res = await GET(new Request("http://localhost/api/analytics/org?days=9999") as never);
+    const body = (await res.json()) as { ok: boolean; data?: { analytics: { windowDays: number } } };
+    expect(res.status).toBe(200);
+    expect(body.data!.analytics.windowDays).toBe(365);
+  });
+});
