@@ -3,6 +3,41 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - CDSCO MDSW guidance primary source verified
+
+Regulatory/evidence, 2026-12-28:
+
+- Fetched the official CDSCO **Guidance Document on Medical Device Software**
+  (Doc No. CDSCO/MD/GD/MDSW/01/2026) from cdsco.gov.in (HTTP 200; 1,626,215
+  bytes; 92 PDF pages; SHA-256
+  `1733B7A1F2F58A92B89A066D22678A3735B00518A3C6C66EA8BAB98553EBBFFE`). The
+  official CDSCO Public Notices page lists it with release date **2026-Jul-21**.
+  The image-only first PDF page is the issuing circular: F. No.
+  MED-16028/2/2025-eoffice, dated 21 JUL 2026, signed by the Drugs Controller
+  General (I); OCR-read and matched to the listing and PDF metadata.
+  Verified the title, issuer, scope/definitions, §5.2 illustrative exclusions
+  and their medical-function qualification, intended-use expectations, Classes
+  A–D and the standalone risk-class matrix, QMS/lifecycle expectations,
+  technical-file and V&V requirements, risk management/ACP, AI/ML dataset and
+  drift controls, clinical evidence, licensing-route descriptions and PMS/
+  vigilance/change-notification obligations.
+- Updated `docs/regulatory/INDIA_REGULATORY_ASSESSMENT.md` to v0.2 with the
+  primary-source record (§2.1), guidance criteria, updated consultant questions
+  and a readiness-gap table. Updated the India pointer, R-3 evidence,
+  repository-audit F-16, tracker P4-4 (VERIFIED), research log §7 and
+  release-readiness records. No classification, licence route, clinical
+  validation or regulatory approval is created by this verification.
+- No application code, API, schema or data changed. The text-verification task
+  is complete; HRD-13 classification and licence-route decisions remain open
+  for a qualified regulatory professional. Release decision unchanged:
+  **NOT READY FOR EXTERNAL PILOT**.
+
+### Gates
+`bun run test` **733 tests / 44 files / 12 097 assertions, 0 fail** (unchanged).
+No code changed; typecheck/lint/build were not re-run for this docs-only pass.
+API unchanged at 600. `tools/check_claims.py --tier all` run after the docs
+update.
+
 ## [Unreleased] - multi-patient registry and active-patient selection
 
 Product/enterprise, 2026-12-28:

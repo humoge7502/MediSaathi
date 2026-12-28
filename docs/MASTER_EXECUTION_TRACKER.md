@@ -102,10 +102,10 @@ row is `VERIFIED` for anything that depends on a human decision.
 
 | ID | Task | Status | Evidence |
 |---|---|---|---|
-| P4-1 | India CDSCO MDR-2017 classification assessment | **HUMAN_REVIEW_REQUIRED** | preparation doc `docs/regulatory/INDIA_REGULATORY_ASSESSMENT.md`; pointer created at `docs/REGULATORY_ASSESSMENT_INDIA.md`; `docs/REGULATORY_HUMAN_DECISIONS.md` lists decisions R-1..R-5 (HRD-13) as not made |; classification is HRD-13 |
+| P4-1 | India CDSCO MDR-2017 classification assessment | **HUMAN_REVIEW_REQUIRED** | preparation doc `docs/regulatory/INDIA_REGULATORY_ASSESSMENT.md`; pointer at `docs/REGULATORY_ASSESSMENT_INDIA.md`; 2026-12-28: CDSCO MDSW guidance primary source verified (P4-4; assessment §2.1), which sharpens the criteria but decides no classification; `docs/REGULATORY_HUMAN_DECISIONS.md` lists R-1..R-5, with R-3 text verified and classification decisions not made (HRD-13). |
 | P4-2 | International assessment framework | **HUMAN_REVIEW_REQUIRED** | `docs/regulatory/{US,UK,EU,SINGAPORE}_REGULATORY_ASSESSMENT.md`; `docs/INTERNATIONAL_REGULATORY_ROADMAP.md` created (11-question framework + status); HRD-14 |
 | P4-3 | QMS plan | **IMPLEMENTED** | `docs/regulatory/QUALITY_MANAGEMENT_PLAN.md` (preparation artefact only); pointer `docs/QUALITY_MANAGEMENT_PLAN.md`; **no ISO 13485 certification or audited QMS** |
-| P4-4 | Confirm the 21 July 2026 CDSCO MDS guidance wording | **NOT_STARTED** | needs a primary-source fetch; not done this pass |
+| P4-4 | Confirm the 21 July 2026 CDSCO MDS guidance wording | **VERIFIED** | 2026-12-28: official CDSCO PDF retrieved from cdsco.gov.in (HTTP 200; 1,626,215 bytes; 92 PDF pages; SHA-256 `1733B7A1F2F58A92B89A066D22678A3735B00518A3C6C66EA8BAB98553EBBFFE`); official Public Notices page lists "Guidance document on Medical Device Software under MDR-2017" with release date 2026-Jul-21; the image-only first PDF page is the issuing circular (F. No. MED-16028/2/2025-eoffice, dated 21 JUL 2026; OCR-read). Title/Doc No. (CDSCO/MD/GD/MDSW/01/2026), scope, definitions, exclusions, classification, QMS, technical-file, V&V, clinical-evidence and PMS wording read; findings and limits in `docs/regulatory/INDIA_REGULATORY_ASSESSMENT.md` §2.1 and `reports/global-platform/REGULATORY_RESEARCH_LOG.md` §7. No classification, licence or approval implied. |
 
 ---
 

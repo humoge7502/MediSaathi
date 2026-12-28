@@ -27,7 +27,7 @@ requirement of the lower ones must be met first.
 | No patient-data function depends on unlicensed data | **Fails** — 7 of 8 clinical datasets are blocked for commercial use; even a *controlled evaluation* would need the data rights settled or a non-commercial arrangement with a clear legal basis (HRD-01..09) |
 | The clinical boundary of the product is approved by a qualified clinician | **Fails** — the H-09 population gate exists, but its boundary and wording are an engineering default, not approved (HRD-10) |
 | A qualified clinical reviewer is appointed | **Fails** — no clinical lead exists (HRD-12); T6 (clinician-approved rules) = 0 |
-| Regulatory position is documented for the intended market | **Fails** — preparation-only assessment, no classification (HRD-13) |
+| Regulatory position is documented for the intended market | **Fails** — preparation assessment only; the CDSCO MDSW guidance text was primary-source verified on 2026-12-28, but there is still no classification or approval (HRD-13) |
 | Unapproved clinical rules are not enabled in a way that implies approval | **Partly** — the gate and provenance records are honest, but no rule is clinician-approved and the UI still presents deterministic verdicts with disclaimers |
 | No data-protection decision left unmade | **Fails** — consent/retention decisions open (HRD-09-adjacent, privacy decisions) |
 | Branch is mergeable and CI is green | **Passes** — PR #1 `MERGEABLE`/`CLEAN`, CI run `52104855337` success on head `9ddc5c2` (merged master in; not force-pushed; PR not merged). This removes a release-engineering blocker but changes nothing in the clinical/legal columns above |
@@ -49,7 +49,7 @@ lawful, clinically-governed product.
 | Security | SEC-001 authentication enforcement and tenant isolation tests exist; not re-audited this pass. **No full Phase Three audit yet** |
 | Engineering gates | API 600, web 733 / 44 files / 12 097 assertions, parity 164/164 v13, selftest 18/18, eval gate passed, claims gates OK, ruff/tsc/eslint clean. **One reproducible run of the full API suite after the flake fix**; web suite re-run 2026-12-28 |
 | Commercial | Zero customers, zero interviews, zero revenue recorded. No price approved. Billing foundation exists (models/service/disabled provider/admin read route; `docs/BILLING_FOUNDATIONS.md`) but **payment collection is disabled**, no plan or price is seeded, no plan-limit enforcement is wired into product routes and there is no billing UI |
-| Regulatory | Assessments only; no classification, no approval |
+| Regulatory | Preparation assessment; CDSCO MDSW guidance text primary-source verified 2026-12-28 (assessment §2.1); no classification, no approval |
 | Investment | Preparation documents only; no cap table, no raise |
 
 ---
@@ -107,3 +107,4 @@ created here constitutes an approval.
 | 2026-12-28 | Added revocable caregiver links (`revokedAt`, `/api/family/revoke`, Family panel Revoke, fail-closed code checks); unit suite 729 / 43 files / 12 046 assertions. Release decision unchanged — NOT READY FOR EXTERNAL PILOT. |
 | 2026-12-28 | Team panel now shows read-only Audit activity and AI failure log sections (last 20); Team + WCAG e2e 17 passed; unit suite unchanged at 729 / 43 files / 12 046 assertions. Release decision unchanged — NOT READY FOR EXTERNAL PILOT. |
 | 2026-12-28 | Added multi-patient registry and active-patient selection (`/api/patients`, `/api/patients/select`, Patients tab, active-patient cookie re-verified in scopeFor); unit suite 733 / 44 files / 12 097 assertions; product/WCAG/theme + auth browser suites passed. Release decision unchanged — NOT READY FOR EXTERNAL PILOT. |
+| 2026-12-28 | Verified the CDSCO Medical Device Software guidance primary source (official PDF + Public Notices listing dated 2026-Jul-21; image-only circular F. No. MED-16028/2/2025-eoffice dated 21 JUL 2026, OCR-read; SHA-256 in assessment §2.1 and research log §7). Updated India assessment, pointers, R-3/F-16/P4-4 and readiness gaps. No classification or approval; release decision unchanged — NOT READY FOR EXTERNAL PILOT. |

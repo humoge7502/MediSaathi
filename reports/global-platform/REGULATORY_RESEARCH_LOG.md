@@ -2,6 +2,7 @@
 
 **Report ID:** REG-LOG-001
 **Date opened:** 2026-12-26
+**Last updated:** 2026-12-28
 **Maintainer:** founding engineering function
 **Status:** `DOCUMENTED_ONLY`
 
@@ -15,20 +16,27 @@ exactly how much of each assessment is verified against a primary source at a
 recorded date, and how much is professional-knowledge recall awaiting
 verification.
 
-**The limitation, stated plainly.** Live retrieval of official sources was not
-available during this research session: the web-search tool returned an
+**Status (2026-12-28).** The limitation recorded below applied to the
+2026-12-26 pass. On 2026-12-28 the official CDSCO Medical Device Software
+guidance was retrieved directly from cdsco.gov.in and its text verified
+(actions R-08–R-11; §7). The statutory MDR-2017 text and all other jurisdictions
+remain unverified at source.
+
+**The limitation at the 2026-12-26 pass, recorded for history.** Live retrieval
+of official sources was not available then: the web-search tool returned an
 authentication/billing error (`HTTP 402 Insufficient Balance`), and no
-alternative retrieval path was configured. **No source URL below was opened and
-confirmed during this session.**
+alternative retrieval path was configured. No source URL below was opened and
+confirmed on that date.
 
-Consequently:
+Consequently (as at that pass):
 
-- Every assessment document carries the label `PROVISIONAL — SOURCES
-  UNVERIFIED AT DATE OF WRITING`.
-- No document version number, section number, or access date has been invented.
-  Where a document identifier is named (for example "21 CFR 820.30"), it is named
-  because it is stable and widely known, not because it was retrieved and
-  checked today.
+- Every assessment document carried the label `PROVISIONAL — SOURCES UNVERIFIED
+  AT DATE OF WRITING`. The India assessment is now v0.2 with its one verified
+  instrument recorded in §2.1; the other country assessments keep that label.
+- No document version number, section number, or access date was invented at
+  that time. Where a document identifier was named (for example "21 CFR
+  820.30"), it was named because it is stable and widely known, not because it
+  had been retrieved and checked then.
 - The "Unresolved question" column of each country file is a genuine list of
   what a regulatory professional must confirm, not rhetorical hedging.
 
@@ -49,6 +57,10 @@ former survives review by looking complete.
 | R-05 | Web search for Singapore HSA SaMD registration | 2026-12-26 | **FAILED** — same |
 | R-06 | Repository-internal research: `research/literature-review.md`, `research/competitors.json`, `research/novelty-analysis.md` | 2026-12-26 | **COMPLETED** — read; see §2 |
 | R-07 | Repository-internal research: `data/sources.json` licence fields | 2026-12-26 | **COMPLETED** — see §3 |
+| R-08 | Retrieve CDSCO Public Notices page and locate the Medical Device Software guidance | 2026-12-28 | **COMPLETED** — HTTP 200; entry 30 lists "Guidance document on Medical Device Software under MDR-2017", release date 2026-Jul-21, 1589 KB, with a PDF download link |
+| R-09 | Download the official CDSCO guidance PDF, hash it and extract text | 2026-12-28 | **COMPLETED** — HTTP 200; 1,626,215 bytes; 92 PDF pages; SHA-256 `1733B7A1F2F58A92B89A066D22678A3735B00518A3C6C66EA8BAB98553EBBFFE`; metadata `/ModDate D:20260721073153Z`; page-by-page text extracted |
+| R-10 | Read and record the primary guidance sections | 2026-12-28 | **COMPLETED** — Doc No. CDSCO/MD/GD/MDSW/01/2026; §1–§2, §4.9–§4.11, §5–§7, §9, §12.4.2 and §12.5 read; findings in `docs/regulatory/INDIA_REGULATORY_ASSESSMENT.md` §2.1; no classification made |
+| R-11 | Render and OCR the image-only page 1 circular and cross-check the document metadata | 2026-12-28 | **COMPLETED** — Circular F. No. MED-16028/2/2025-eoffice, dated 21 JUL 2026, subject "Guidance Document on Medical Device Software under MDR-2017 - Reg.", signed by Dr Rajeev Singh Raghuvanshi, Drugs Controller General (I). Local OCR produced 38 text items with high confidence on the file number/date; date matches the Public Notices listing and PDF metadata |
 
 **Consequence for planning:** the five country assessments are drafting
 artefacts. They are sufficient to brief a regulatory consultant and to scope
@@ -122,7 +134,7 @@ qualification.
 
 | Jurisdiction | Document to produce | Competence required | Priority |
 |---|---|---|---|
-| India | CDSCO device classification for each function in `INTENDED_USE.md` §3; confirm whether the platform falls under MDR 2017 as amended, and under which risk class | Indian regulatory consultant with CDSCO filing experience | **1** |
+| India | CDSCO device classification for each function in `INTENDED_USE.md` §3, risk class and licence route under MDR-2017. The CDSCO MDSW guidance text is now verified (`docs/regulatory/INDIA_REGULATORY_ASSESSMENT.md` §2.1); the remaining task is the function-by-function determination and filing strategy | Indian regulatory consultant with CDSCO filing experience | **1** |
 | United Kingdom | MHRA SaMD qualification; confirm UKCA transition position for software | UK regulatory consultant / QMS lead | 2 |
 | Singapore | HSA SaMD risk classification and registration route | Singapore-registered regulatory agent | 3 |
 | United States | FDA CDS exemption analysis under 21st Century Cures §520(o); confirm which of the four criteria each function fails or meets | US regulatory counsel with CDS experience | 4 |
@@ -157,3 +169,43 @@ investor or customer material.
 | Date | Change |
 |---|---|
 | 2026-12-26 | Log opened. Five retrieval attempts recorded as failed; repository-internal research completed; commercial licence blocker identified as gating. |
+| 2026-12-28 | India primary source retrieved: official CDSCO MDSW guidance PDF (Doc No. CDSCO/MD/GD/MDSW/01/2026; SHA-256 recorded in §7) and Public Notices listing with release date 2026-Jul-21; image-only PDF page 1 circular (F. No. MED-16028/2/2025-eoffice, dated 21 JUL 2026) OCR-read. Actions R-08–R-11 added; §7 verification record added. Classification, licence route and approval remain undecided. |
+
+---
+
+## 7. Primary-source verification record — CDSCO MDSW guidance (2026-12-28)
+
+| Field | Verified value |
+|---|---|
+| Title | Guidance Document on Medical Device Software |
+| Document number | CDSCO/MD/GD/MDSW/01/2026 |
+| Issuer | Central Drugs Standard Control Organization (Medical Devices & IVD Division), Ministry of Health and Family Welfare, Govt. of India |
+| Issuing circular | F. No. MED-16028/2/2025-eoffice, dated 21 JUL 2026, subject "Guidance Document on Medical Device Software under MDR-2017 - Reg."; signed by Dr Rajeev Singh Raghuvanshi, Drugs Controller General (I); PDF page 1 (image-only; OCR-read) |
+| Official listing | CDSCO Public Notices, entry 30: "Guidance document on Medical Device Software under MDR-2017", release date 2026-Jul-21, 1589 KB |
+| Public Notices URL | https://www.cdsco.gov.in/opencms/opencms/en/Notifications/Public-Notices |
+| Official PDF URL | https://www.cdsco.gov.in/opencms/export/sites/CDSCO_WEB/Pdf-documents/Guidance-document-on-Medical-Device-Software-under-MDR-2017.pdf |
+| Retrieved | 2026-12-28T12:21:33Z; HTTP 200; 1,626,215 bytes |
+| Integrity | SHA-256 `1733B7A1F2F58A92B89A066D22678A3735B00518A3C6C66EA8BAB98553EBBFFE`; PDF metadata `/ModDate D:20260721073153Z` |
+| Extent | 92 PDF pages; numbered guidance ends at "Page 62 of 62", followed by Annexure A |
+| Method | Direct HTTP download; page-by-page embedded-text extraction for the body; page 1 rendered and OCR-read locally for the circular; Public Notices HTML checked for the listing row and date |
+
+**Verified in the primary text:** intended-use statement; scope and
+medical-device-software definitions; §5.2 illustrative exclusions and their
+qualification; risk classes A–D and standalone classification matrix;
+quality-management-system expectations; technical-file, software-lifecycle,
+risk-management, ACP, AI/ML validation and change-control expectations;
+clinical evidence; licensing route descriptions; post-market surveillance,
+vigilance and change-notification requirements.
+
+**Limits of this verification:** this is a check of the guidance text and the
+circular page only. The statutory MDR-2017 text was not retrieved; the guidance
+does not classify MediSaathi; no licence, approval, clinical validation or data
+right is created by this record. The first PDF page is image-only; the file
+number, date, subject and signatory were read by local OCR (38 text items; high
+confidence on the file number and date) and the date was cross-checked against
+the official Public Notices listing and PDF metadata. The OCR text is not
+committed; the official PDF URL and SHA-256 allow re-verification. No secondary
+commentary is needed for the circular details.
+
+The section-by-section findings and the resulting readiness gaps are recorded
+in `docs/regulatory/INDIA_REGULATORY_ASSESSMENT.md` §2.1.
