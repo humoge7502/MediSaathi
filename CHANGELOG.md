@@ -3,6 +3,31 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - revocable caregiver links
+
+Security/privacy, 2026-12-28:
+
+- `CaregiverLink.revokedAt` (nullable) and an index on `patientId`. The
+  patient view lists active links only; `GET /api/family?code=` and
+  `acknowledge_by_code` refuse a revoked code with the same generic 403 as an
+  invalid code.
+- New `POST /api/family/revoke` `{ linkId }` — `care_write`, scoped to the
+  patient served for the caller's organisation, conditional update on
+  `revokedAt: null`; another patient's/missing/already-revoked id answers 404.
+  Audit `family.revoked` carries the code hint, never the full code.
+- Family panel now has a per-caregiver **Revoke** button, announces the result
+  via StatusLine, reloads the active list, and clears a fresh code if revoked.
+  Entering an invalid/revoked caregiver code now leaves the caregiver view and
+  surfaces the API error instead of hanging on a skeleton.
+- Tests: 3 new cases in `tests/family.test.ts` (file now 21 tests / 294
+  assertions) — revoked code read + acknowledgement refused, hidden from list,
+  audit no-code, foreign link 404/stays live, malformed linkId 400. Product
+  browser journey now revokes the minted code and confirms `GET ?code` → 403.
+
+### Gates
+`bun run test` **729 tests / 43 files / 12 046 assertions, 0 fail**.
+`bun run typecheck`, `bun run lint`, `next build` clean. API unchanged at 600.
+
 ## [Unreleased] - admin audit and AI-failure read APIs
 
 Security monitoring / auditability, 2026-12-28:

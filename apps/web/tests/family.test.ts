@@ -61,6 +61,7 @@ beforeAll(async () => {
 }, 120_000);
 
 const { GET, POST } = await import("@/app/api/family/route");
+const { POST: revokePOST } = await import("@/app/api/family/revoke/route");
 const { POST: dosePOST } = await import("@/app/api/doses/action/route");
 const { familyCode } = await import("@/lib/join-code");
 const { db } = await import("@/lib/db");
@@ -81,6 +82,18 @@ async function post(body: unknown) {
 async function get(query = "") {
   const res = await GET(new Request(`${URL}${query}`) as unknown as Parameters<typeof GET>[0]);
   return { status: res.status, json: await read(res) };
+}
+
+async function revoke(body: unknown) {
+  const res = await revokePOST(new Request(`${URL}/revoke`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  }) as unknown as Parameters<typeof revokePOST>[0]);
+  return {
+    status: res.status,
+    json: (await res.json()) as { ok: boolean; error?: string; data?: { revoked?: boolean } },
+  };
 }
 
 const read = async (res: Response) => (await res.json()) as {
@@ -231,6 +244,57 @@ describe("a join code resolves the patient it was minted for", () => {
     expect(auditRow?.organizationId).toBe("org_family_other2");
     expect(auditRow?.actorId).toBe(null);
     expect(auditRow?.metaJson).not.toContain(code);
+  });
+});
+
+describe("revocation kills the credential", () => {
+  test("revoking a link refuses its code for read and acknowledgement, hides it, and audits without the code", async () => {
+    const linked = await post({ caregiverName: "Revoke Me", relation: "family" });
+    const code = linked.json.data!.joinCode as string;
+    createdLinkCodes.push(code);
+    const row = (await db.caregiverLink.findUnique({ where: { code } }))!;
+    expect((await get(`?code=${code}`)).status).toBe(200);
+    const event = await db.escalationEvent.create({
+      data: { patientId: owner.id, kind: "manual", severity: "info", message: "revocation ack check" },
+    });
+    createdEventIds.push(event.id);
+    expect((await get()).json.data!.links!.some((l) => l.id === row.id)).toBe(true);
+
+    const res = await revoke({ linkId: row.id });
+    expect(res.status).toBe(200);
+    expect(res.json.data?.revoked).toBe(true);
+    expect((await db.caregiverLink.findUnique({ where: { id: row.id } }))!.revokedAt).not.toBeNull();
+    expect((await get(`?code=${code}`)).status).toBe(403);
+    const ack = await post({ action: "acknowledge_by_code", eventId: event.id, code });
+    expect(ack.status).toBe(403);
+    expect((await db.escalationEvent.findUnique({ where: { id: event.id } }))!.acknowledged).toBe(false);
+    expect((await get()).json.data!.links!.some((l) => l.id === row.id)).toBe(false);
+
+    const auditRow = await db.auditLog.findFirst({
+      where: { action: "family.revoked" },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(auditRow).not.toBeNull();
+    expect(auditRow!.organizationId).toBe((await db.patient.findUnique({ where: { id: owner.id } }))!.organizationId);
+    expect(auditRow!.metaJson).not.toContain(code);
+    expect((await revoke({ linkId: row.id })).status).toBe(404);
+  });
+
+  test("a link belonging to another patient is 404 and stays live", async () => {
+    const code = familyCode();
+    createdLinkCodes.push(code);
+    const foreign = await db.caregiverLink.create({
+      data: { patientId: stranger.id, caregiverName: "Stranger's son", relation: "son", code },
+    });
+    const res = await revoke({ linkId: foreign.id });
+    expect(res.status).toBe(404);
+    expect((await db.caregiverLink.findUnique({ where: { id: foreign.id } }))!.revokedAt).toBeNull();
+    expect((await get(`?code=${code}`)).status).toBe(200);
+  });
+
+  test("a malformed linkId is a 400", async () => {
+    expect((await revoke({ linkId: "bad" })).status).toBe(400);
+    expect((await revoke({})).status).toBe(400);
   });
 });
 

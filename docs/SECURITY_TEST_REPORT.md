@@ -20,7 +20,7 @@
 | Python tests | `pytest apps/api -q` | **600 passed** (was 584 before `test_rate_store.py` +16) |
 | Web typecheck | `bun run typecheck` | exit 0 |
 | Web lint | `bun run lint` | exit 0 |
-| Web tests | `bun test tests/` | **726 passed / 43 files** (12,025 assertions) |
+| Web tests | `bun test tests/` | **729 passed / 43 files** (12,046 assertions) |
 | Cross-engine parity | `python eval/parity/parity.py`, `bun run parity` | 164/164, law v13 |
 | CI on PR #1 head `568a441` | GitHub Actions `52162131144` | success — all 6 jobs including `container` and `web-e2e` (Playwright + axe) |
 | Auth-enforced HTTP e2e | `bunx playwright test --config playwright.auth.config.ts` | **18 passed** (2026-12-28; 15 HTTP-only tests plus three browser flows: login page → Account tab, reset page → login → Account tab, and invitation) against the production standalone build on `:3458` with `MEDISAATHI_AUTH_DEV_OPEN` **unset**, throwaway DB `db/e2e-auth.db`; wired into the CI `web-e2e` job |
@@ -42,7 +42,7 @@ accessibility re-audit by hand, a backup/restore drill, load/performance test.
 | Public-path prefix bypass | `auth-gate.test.ts` | `/api/evidence/private` is not public |
 | Cross-patient access (direct object reference) | `apps/web/tests/ownership.test.ts` | dose action, plans, queue read/work-list/history/resolve; foreign id → same 404 as missing |
 | Cross-organisation access | `apps/web/tests/tenancy.test.ts` | two orgs on one DB; routes go through `scopeFor()` |
-| Forged / revoked / expired / idle session | `apps/web/tests/session.test.ts` (new) | drives the real `principalFromToken` against a temp Prisma SQLite DB: valid token resolves; forged resolves null; revocation (per-token and per-user) resolves null; expired / idle-beyond-cap resolves null; stored hash is not the raw token; a valid lookup slides `lastSeenAt`. **HTTP 401 path also covered** by `e2e-auth/auth.spec.ts` (16 tests) |
+| Forged / revoked / expired / idle session | `apps/web/tests/session.test.ts` (new) | drives the real `principalFromToken` against a temp Prisma SQLite DB: valid token resolves; forged resolves null; revocation (per-token and per-user) resolves null; expired / idle-beyond-cap resolves null; stored hash is not the raw token; a valid lookup slides `lastSeenAt`. **HTTP 401 path also covered** by `e2e-auth/auth.spec.ts` (18 tests) |
 | Privilege escalation | `apps/web/tests/auth-gate.test.ts`, `auth-gate-decisions.test.ts` (13) | role-policy tests (viewer cannot write; caregiver cannot do clinical writes or admin; clinician/reviewer cannot admin; owner/admin allow all) plus a gate failing if any route reverts to bare `guard()`. Unit-level 403 decision path via injected `GateDeps`; **HTTP-level role tests exist** (`e2e-auth/auth.spec.ts`). **Policy is provisional (HRD-18)** |
 | CSRF / cross-origin mutation | `apps/web/tests/proxy.security.test.ts` | origin check, rate limiter, client-key contract mirrored with API tier |
 | Oversized / malformed body | `apps/web/tests/limits.test.ts`; `apps/api/tests/test_redteam.py` | bounded streaming read; 413 envelope |
@@ -50,6 +50,7 @@ accessibility re-audit by hand, a backup/restore drill, load/performance test.
 | Injection | `apps/api/tests/test_redteam.py`; Prisma parameterisation | prompt-injection containment asserted for copilot |
 | Unauthorised export | `apps/api/tests/test_export_consent.py` | FHIR export refuses unverified reads; consent gate |
 | Unauthorised caregiver access | `apps/web/tests/family.test.ts`, `ownership.test.ts` | codes shown once; cross-patient row refused; code-file audit hints. **2026-12-28**: a code resolves its own patient across organisations (not the default org's first patient); `acknowledge_by_code` scopes the update to `link.patientId` and audits to the patient's organisation with `actorId: null`; 4 new tests |
+| Caregiver link revocation | `apps/web/tests/family.test.ts` (3 new tests, file 21 tests / 294 assertions), `e2e/product.spec.ts` family journey | `POST /api/family/revoke` (`care_write`, patient/org-scoped) sets `revokedAt`; revoked code refused for `GET ?code` and `acknowledge_by_code`; hidden from patient list; foreign/missing/already-revoked id 404; audit `family.revoked` carries only the code hint. Product e2e revokes the minted code and confirms `GET ?code` → 403 |
 | Concurrent dose actions (double-dose guardrail integrity) | `apps/web/tests/family.test.ts` (2026-12-28) | two concurrent `taken`/`skipped` requests and two concurrent `taken` requests on the guardrail-skip branch: exactly one wins, one escalation event, the loser returns `already_acted`; conditional `updateMany` claim |
 | Secret leakage | gitleaks in CI; env-hygiene test (`env-hygiene.test.ts`) | tests that `.env.example` holds no real secret |
 | Rate limiting | `test_redteam.py`, `proxy.security.test.ts`, `test_rate_store.py` (16), `rate-config.test.ts` (6, new), `rate-store.test.ts` (5, new) | **Both tiers**: optional same-host SQLite shared store (`MEDISAATHI_RATE_STORE=sqlite` + secret ≥16). API uses `rate_store.py`; web uses Prisma `RateLimitHit` with HMAC buckets, a single atomic `INSERT ... SELECT ... WHERE count < limit`, 20-concurrent-calls → exactly-limit test, and a periodic stale-row sweep. Default remains in-memory; store failure falls back to memory for a 30 s cooldown. Standalone production-build smoke: 3 reads 200, next two 429, 3 HMAC rows persisted. **Still no cross-host store (Redis)** |
@@ -115,6 +116,10 @@ accessibility re-audit by hand, a backup/restore drill, load/performance test.
   the code's own patient and events across organisations; `acknowledge_by_code`
   is a valid-code bearer action; all other `POST /api/family` actions remain
   behind `guardWith("care_write")`.
+- **Caregiver revocation (2026-12-28)**: each active link can be revoked
+  through `POST /api/family/revoke`; revoked codes are refused on read and
+  acknowledgement, disappear from the patient list, and the action is audited
+  with a code hint only. No code-expiry policy yet.
 - **Dose-action integrity (2026-12-28)**: concurrent dose actions are claimed
   atomically; tests cover both the ordinary and guardrail-skip branches.
 - **Shared rate limiting (2026-12-28)**: both tiers have an opt-in same-host
@@ -154,3 +159,4 @@ accessibility re-audit by hand, a backup/restore drill, load/performance test.
 | 2026-12-28 | v1.7: password change (`/api/account/password`), admin-issued password reset (`/api/staff/password-resets`) and public reset acceptance (`/api/auth/reset-password`). New `PasswordResetToken` model, `account-security.ts`, shared email/password-policy helpers, 10 new service/route tests and 2 new auth-e2e HTTP tests (suite 16). Full web suite 720 / 42 files / 11 964 assertions. No email/UI yet. |
 | 2026-12-28 | v1.8: password-management UI — `/login` page, `/reset/[token]` page, workspace Account tab (password change + sign-out), Team Password reset section. Status writer pin updated to 13 writer files; product/WCAG/theme loops include Account. Auth e2e suite 18 passed (2 new browser flows with axe scans); affected main suites (product/team/WCAG/theme) 43 passed. Unit suite 720 / 42 files / 11 981 assertions (+17 writer-law assertions). No email delivery yet. |
 | 2026-12-28 | v1.9: admin audit read/export (`/api/audit`, `/api/audit/export`) and AI-failure read API (`/api/ai/failures`), all admin-only and org-scoped. New `audit-query.ts` and `audit-query.test.ts` (6 tests / 44 assertions); auth-e2e viewer/owner assertions extended in place. Unit suite 726 / 43 files / 12 025 assertions. No UI/dashboard, alerting or tamper-evidence chain. |
+| 2026-12-28 | v1.10: revocable caregiver links — `CaregiverLink.revokedAt`, fail-closed checks on `GET ?code` and `acknowledge_by_code`, `POST /api/family/revoke`, Family panel Revoke button, invalid/revoked code error state. 3 new `family.test.ts` cases (file 21 tests / 294 assertions); product e2e family journey now revokes and asserts 403. Unit suite 729 / 43 files / 12 046 assertions. No code expiry yet. |

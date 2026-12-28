@@ -43,8 +43,13 @@ export function FamilyPanel({ refreshKey }: { refreshKey: number }) {
       .then((d) => {
         if (seq === loadSeq.current) setData(d);
       })
-      .catch(() => {
-        if (seq === loadSeq.current) setData(null);
+      .catch((e) => {
+        if (seq !== loadSeq.current) return;
+        setData(null);
+        if (viewerCode) {
+          setErr(e instanceof Error ? e.message : "Invalid family code");
+          setViewerCode(null);
+        }
       });
   }, [refreshKey, viewerCode, reload]);
 
@@ -83,6 +88,22 @@ export function FamilyPanel({ refreshKey }: { refreshKey: number }) {
       // Swallowing this left the row looking acknowledged-by-attempt while the
       // escalation stayed open: a failed acknowledgement has to be louder.
       setErr(e instanceof Error ? e.message : "Could not acknowledge — the escalation is still open.");
+    }
+  }
+
+  async function revoke(linkId: string, caregiverName: string) {
+    setBusy(true);
+    setMsg(null);
+    setErr(null);
+    setFreshCode(null);
+    try {
+      await post("/api/family/revoke", { linkId });
+      setMsg(`Caregiver access revoked for ${caregiverName}. Their code no longer works.`);
+      setReload((n) => n + 1);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Could not revoke caregiver access");
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -194,9 +215,20 @@ export function FamilyPanel({ refreshKey }: { refreshKey: number }) {
               {data.links.length > 0 && (
                 <ul className="mt-3 space-y-1">
                   {data.links.map((l) => (
-                    <li key={l.id} className="flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
+                    <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                       <span>{l.caregiverName} · {l.relation}</span>
-                      {l.hint && <span className="vy-numeral tracking-[0.2em]">{l.hint}</span>}
+                      <span className="flex items-center gap-2">
+                        {l.hint && <span className="vy-numeral tracking-[0.2em]">{l.hint}</span>}
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void revoke(l.id, l.caregiverName)}
+                          aria-label={`Revoke caregiver access for ${l.caregiverName}`}
+                          className="rounded-full border px-3 py-1 text-xs transition-colors hover:bg-secondary disabled:opacity-40"
+                        >
+                          Revoke
+                        </button>
+                      </span>
                     </li>
                   ))}
                 </ul>

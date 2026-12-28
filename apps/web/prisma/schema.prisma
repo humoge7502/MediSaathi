@@ -236,6 +236,9 @@ model CaregiverLink {
   relation      String   @default("")
   code          String @unique
   createdAt     DateTime @default(now())
+  revokedAt     DateTime?
+
+  @@index([patientId])
 }
 
 // Reminder preferences — the settings half of the notification law in

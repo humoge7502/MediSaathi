@@ -329,14 +329,15 @@ test("reminders: the plan announces on the clock — nudge, due, late — and an
   expect((await announced()).filter((t) => t.includes("Telma")).length).toBe(3);
 });
 
-test("family: a join code renders once, and re-opening the panel cannot bring it back", async ({ page }) => {
+test("family: a join code renders once, re-opening hides it, and revocation kills it", async ({ page }) => {
   await openWorkspace(page);
   await page.getByRole("button", { name: "Family", exact: true }).click();
 
   const mint = page.waitForResponse(
     (r) => r.url().endsWith("/api/family") && r.request().method() === "POST",
   );
-  await page.getByLabel("Caregiver name").fill(`Ravi ${Date.now().toString().slice(-6)}`);
+  const caregiverName = `Ravi ${Date.now().toString().slice(-6)}`;
+  await page.getByLabel("Caregiver name").fill(caregiverName);
   await page.getByRole("button", { name: "Link", exact: true }).click();
   const minted = (await (await mint).json()) as { data: { joinCode: string } };
   const code = minted.data.joinCode;
@@ -351,4 +352,19 @@ test("family: a join code renders once, and re-opening the panel cannot bring it
   await page.getByRole("button", { name: "Family", exact: true }).click();
   await expect(page.getByText("••••••")).toBeVisible();
   expect(await page.content()).not.toContain(code);
+
+  // The active link can be revoked from the patient view; the credential then
+  // stops working for read and acknowledgement and the row disappears.
+  const revoked = page.waitForResponse(
+    (r) => r.url().endsWith("/api/family/revoke") && r.request().method() === "POST",
+  );
+  await page
+    .getByRole("button", { name: `Revoke caregiver access for ${caregiverName}` })
+    .click();
+  expect((await revoked).status()).toBe(200);
+  await expect(
+    page.getByText(`Caregiver access revoked for ${caregiverName}. Their code no longer works.`),
+  ).toBeVisible();
+  const dead = await page.request.get(`/api/family?code=${code}`);
+  expect(dead.status()).toBe(403);
 });

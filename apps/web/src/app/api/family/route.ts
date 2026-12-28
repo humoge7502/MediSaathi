@@ -41,9 +41,13 @@ export async function GET(req: Request) {
     // refused (and multi-patient clinics could not share a circle at all).
     const link = await db.caregiverLink.findUnique({
       where: { code },
-      select: { patientId: true, patient: { select: { id: true, name: true, contexts: true } } },
+      select: {
+        patientId: true,
+        revokedAt: true,
+        patient: { select: { id: true, name: true, contexts: true } },
+      },
     });
-    if (!link) return fail("Invalid family code", 403);
+    if (!link || link.revokedAt) return fail("Invalid family code", 403);
     patient = link.patient;
     asCaregiver = true;
   } else {
@@ -54,7 +58,7 @@ export async function GET(req: Request) {
   if (!patient) return ok({ patient: null, links: [], events: [] });
 
   const links = await db.caregiverLink.findMany({
-    where: { patientId: patient.id },
+    where: { patientId: patient.id, revokedAt: null },
     orderBy: { createdAt: "desc" },
   });
   const events = await db.escalationEvent.findMany({
@@ -107,9 +111,13 @@ export async function POST(req: Request) {
     }
     const link = await db.caregiverLink.findUnique({
       where: { code },
-      select: { patientId: true, patient: { select: { organizationId: true } } },
+      select: {
+        patientId: true,
+        revokedAt: true,
+        patient: { select: { organizationId: true } },
+      },
     });
-    if (!link) return fail("Invalid family code", 403);
+    if (!link || link.revokedAt) return fail("Invalid family code", 403);
     const updated = await db.escalationEvent.updateMany({
       where: { id: eventId, patientId: link.patientId },
       data: { acknowledged: true },
