@@ -3,6 +3,36 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - atomic dose actions and caregiver codes resolve their own patient
+
+Safety and security hardening, 2026-12-28:
+
+- `POST /api/doses/action` now claims a pending dose with a conditional
+  `updateMany` (`where: { id: doseId, status: "pending" }`). Concurrent
+  `taken`/`skipped` requests, and duplicate `taken` requests on the
+  guardrail-skip branch, cannot both succeed, cannot create duplicate
+  escalation events, and cannot report a second successful action. The loser
+  re-reads the row and returns `already_acted`. The route uses the principal
+  already validated by `guardWith("care_write")` instead of re-reading
+  `currentPrincipal()`.
+- `GET /api/family?code=...` now resolves the caregiver link by code and
+  returns that link's own patient. It no longer resolves the default
+  organisation's first patient first, which refused every code minted for any
+  other patient or clinic. The code remains the only bearer credential; the
+  no-code path still requires an authenticated `read` principal.
+- `POST /api/family` accepts `acknowledge_by_code` with a valid join code
+  without requiring a separate session, matching the caregiver GET capability.
+  The event is still scoped to `link.patientId` and audited against that
+  patient's organisation with `actorId: null`; every other POST action still
+  requires `care_write`.
+- Regression tests: 2 cross-clinic join-code tests and 2 concurrent-dose tests
+  in `tests/family.test.ts` (4 new tests).
+
+### Gates
+`bun run test` **699 tests / 39 files / 11 589 assertions, 0 fail** — the new
+`tests/family.test.ts` cases add 4 tests. `bun run typecheck` and `bun run lint`
+are clean. API `pytest` unchanged at 600 on its last run (no API code touched).
+
 ## [Unreleased] - the clinic gets an operations report
 
 Phase Five F (tracker P5-3): `src/lib/org-analytics.ts` — `getOrgAnalytics(orgId,

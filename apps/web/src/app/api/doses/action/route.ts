@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { ok, fail, audit, readJson, bodyError } from "@/lib/api-helpers";
-import { currentPrincipal, scopeFor } from "@/lib/session";
+import { scopeFor } from "@/lib/session";
 import { guardWith, isRefusal } from "@/lib/auth-gate";
 import { catchUpGuidance } from "@/lib/safety/adherence";
 
@@ -38,24 +38,25 @@ export async function POST(req: Request) {
   // identity this server actually serves before anything is written: acting on a
   // dose that belongs to a different patient is answered exactly like a dose that
   // does not exist, so the response cannot confirm whose rows are in the store.
-  const principal = await currentPrincipal();
+  const principal = gate;
   const scope = await scopeFor(principal);
   if (!scope || dose.medication.plan.patientId !== scope.id) return fail("Dose not found", 404);
+
+  const attribution = { organizationId: principal.organizationId, actorId: principal.userId };
+  const alreadyActed = async (current: { status: string; note: string | null }) => {
+    await audit("dose.guarded", { doseId, action, reason: `already ${current.status}` }, attribution);
+    return ok({
+      status: "already_acted",
+      dose: { id: doseId, status: current.status, note: current.note },
+      message: `This dose was already logged as ${current.status}. It is not changed — never take a double dose to catch up.`,
+    });
+  };
 
   // First action wins. A dose that was already taken/skipped/missed is never
   // re-mutated — this is the double-dose guardrail: replaying "taken" (a
   // double tap, a retry, a script) cannot log a second intake.
   if (dose.status !== "pending") {
-    await audit(
-      "dose.guarded",
-      { doseId, action, reason: `already ${dose.status}` },
-      { organizationId: principal.organizationId, actorId: principal.userId },
-    );
-    return ok({
-      status: "already_acted",
-      dose: { id: dose.id, status: dose.status, note: dose.note },
-      message: `This dose was already logged as ${dose.status}. It is not changed — never take a double dose to catch up.`,
-    });
+    return alreadyActed(dose);
   }
 
   const now = new Date();
@@ -104,41 +105,48 @@ export async function POST(req: Request) {
   // Guardrail: refuse "taken" when guidance says skip — never let the UI double-dose.
   // The dose is actually persisted as skipped so it cannot be taken later.
   if (action === "taken" && guidance?.action === "skip_and_continue") {
-    const protectedDose = await db.dose.update({
-      where: { id: doseId },
-      data: { status: "skipped", actedAt: now, note: "Protected by catch-up guardrail (too close to next dose)" },
+    const note = "Protected by catch-up guardrail (too close to next dose)";
+    // Conditional update: the status flip is the atomic claim. A concurrent
+    // request that also saw "pending" loses here instead of emitting a second
+    // escalation and reporting a second successful action.
+    const claimed = await db.dose.updateMany({
+      where: { id: doseId, status: "pending" },
+      data: { status: "skipped", actedAt: now, note },
     });
-    await audit(
-      "dose.guarded",
-      { doseId, action, reason: "too close to next dose" },
-      { organizationId: principal.organizationId, actorId: principal.userId },
-    );
+    if (claimed.count === 0) {
+      const current = await db.dose.findUnique({ where: { id: doseId }, select: { status: true, note: true } });
+      if (!current) return fail("Dose not found", 404);
+      return alreadyActed(current);
+    }
+    await audit("dose.guarded", { doseId, action, reason: "too close to next dose" }, attribution);
     await notifyCircle("skipped", true);
     return ok({
       status: "guarded",
       guidance,
       message: "This dose was logged as skipped-and-protected: taking it now would put two doses too close together. The next dose stays on schedule.",
       doseStatus: "skipped",
-      dose: { id: protectedDose.id, status: protectedDose.status, note: protectedDose.note },
+      dose: { id: doseId, status: "skipped", note },
     });
   }
 
-  const updated = await db.dose.update({
-    where: { id: doseId },
-    data: { status: action, actedAt: now, note: guidance ? guidance.text : null },
+  const note = guidance ? guidance.text : null;
+  const changed = await db.dose.updateMany({
+    where: { id: doseId, status: "pending" },
+    data: { status: action, actedAt: now, note },
   });
+  if (changed.count === 0) {
+    const current = await db.dose.findUnique({ where: { id: doseId }, select: { status: true, note: true } });
+    if (!current) return fail("Dose not found", 404);
+    return alreadyActed(current);
+  }
 
   await notifyCircle(action as "taken" | "skipped", false);
 
-  await audit(
-    "dose.action",
-    { doseId, action, overdue },
-    { organizationId: principal.organizationId, actorId: principal.userId },
-  );
+  await audit("dose.action", { doseId, action, overdue }, attribution);
 
   return ok({
     status: "updated",
-    dose: { id: updated.id, status: updated.status, note: updated.note },
+    dose: { id: doseId, status: action, note },
     guidance,
   });
 }

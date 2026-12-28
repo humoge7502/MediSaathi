@@ -2,7 +2,7 @@
 
 **Document ID:** GOV-TRACK-001
 **Version:** 1.0
-**Date:** 2026-12-27
+**Date:** 2026-12-28
 **Baseline:** `docs/EXECUTION_BASELINE.md`
 
 > **What this is.** The one place that says what is done, what is verified, and
@@ -28,7 +28,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 
 | ID | Task | Status | Evidence / note |
 |---|---|---|---|
-| P0-1 | Inspect repository tree, history, PRs, CI | **TESTED** | `EXECUTION_BASELINE.md` §§1,4,8. PR #1 head, 3 failing CI jobs; branch 28 ahead of master, 2 behind |
+| P0-1 | Inspect repository tree, history, PRs, CI | **TESTED** | `EXECUTION_BASELINE.md` §§1,4,8. 2026-12-28 inspection: PR #1 head `ea578d6`, branch 57 ahead of master, 0 behind; CI api, web, container, dependency review and secret scan success, web-e2e in progress at inspection; no open issues |
 | P0-2 | Author execution baseline | **TESTED** | `docs/EXECUTION_BASELINE.md` |
 | P0-3 | Author master execution tracker | **TESTED** | this file |
 | P0-4 | Author current architecture summary | **IMPLEMENTED** | `docs/ARCHITECTURE_CURRENT.md` |
@@ -73,6 +73,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 | P2-9 | Clinically review the boundary | **HUMAN_REVIEW_REQUIRED** | same authority as HRD-10 |
 | P2-11 | Mandated clinical deliverable paths (intended use, exclusions, governance, evidence register, safety case, change control) | **IMPLEMENTED** | `docs/CLINICAL_INTENDED_USE.md`, `docs/CLINICAL_EXCLUSIONS.md`, `docs/CLINICAL_GOVERNANCE.md`, `docs/CLINICAL_EVIDENCE_REGISTER.md` (pointers to canonical `docs/clinical/*`), `docs/CLINICAL_SAFETY_CASE.md` (incomplete/unapproved), `docs/CLINICAL_CHANGE_CONTROL.md`, `docs/INCIDENT_REPORTING.md` — all 2026-12-27. No approval implied. |
 | P2-10 | Incidents process / patient harm reporting | **IMPLEMENTED (document) / NEVER EXERCISED** | `docs/INCIDENT_REPORTING.md` created (immediate steps, evidence the system can provide, honest status: no deployment, no monitoring, no incident ever reported); canonical clinical process remains `docs/clinical/INCIDENT_MANAGEMENT.md` |
+| P2-12 | Atomic dose-action claim (double-dose guardrail) | **TESTED** | 2026-12-28: `apps/web/src/app/api/doses/action/route.ts` conditionally claims `status: "pending"` with `updateMany`; loser re-reads and returns `already_acted`; route uses the validated `guardWith("care_write")` principal; 2 concurrency tests in `tests/family.test.ts`; full web suite 699/39 files/11 589 assertions |
 
 ---
 
@@ -87,6 +88,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 | P3-3b | 401/403 decision paths of the gate through a simulated request scope and over real HTTP | **TESTED (unit + HTTP)** | `apps/web/tests/auth-gate-decisions.test.ts` (13 tests, 2026-12-27) injects `GateDeps` into `guard()`/`guardWith()`: no session → 401; `requirePrincipal` throws → 401 fail-closed; unauthenticated principal → 401; valid principal returned; no-scope and `DEV_OPEN=1` → anonymous owner; viewer → 403 on writes but read allowed; caregiver/clinician/owner capability boundaries; auth before role. **HTTP-level (2026-12-28)**: `apps/web/e2e-auth/auth.spec.ts` (13 Playwright tests, `playwright.auth.config.ts`, CI `web-e2e` step) against the production standalone build on `:3458` with `MEDISAATHI_AUTH_DEV_OPEN` unset and a throwaway DB: anonymous 401, forged cookie 401, expired session row 401, live session 200 then revoked row 401, constant 401 for wrong password/unknown email, HttpOnly cookie, viewer/caregiver/clinician/owner boundaries over HTTP, logout revokes the old cookie, cross-origin mutation 403. Locally 13/13 passed 2026-12-28; first CI run of the step on the commit that adds it. |
 | P3-3d | Session expiry / revocation / token-hash unit tests | **TESTED** | `apps/web/tests/session.test.ts` (8 tests, temp Prisma SQLite): valid token resolves; forged → null; per-token and per-user revocation → null; expired and idle-beyond-cap → null; stored hash ≠ raw token; valid lookup slides `lastSeenAt`. `principalFromToken` exported for the test. |
 | P3-3e | Audit attribution (organisation + actor) across guarded routes | **TESTED (partial)** | 2026-12-28: queue routes attributed in round 52; this pass adds `{organizationId, actorId}` to audit rows in `verify` (`verify.run`, `verify.refused`), `plans` (`plan.unreadable_record`, `plan.start_failed`; `plan.started` already had it), `family` (3 actions), `reminders` (`reminders.updated`), `seed` (`seed.demo`, `seed.force_denied`) and switches family/reminders/seed/copilot to the auth-gate principal; `copilot.query` already attributed. `actorId` = session user id or NULL on the demo/dev-open path. `tests/audit-attribution.test.ts` (3 tests) asserts org attribution on verify/reminders/family. Still open: `evals` is unauthenticated by design (no actor possible), older rows remain unattributed, no separate audit-export or tamper-evidence control. |
+| P3-3f | Caregiver join-code bearer path resolves its own patient across organisations | **TESTED** | 2026-12-28: `GET /api/family?code=` looks up `CaregiverLink` by code and returns `link.patient`; `POST acknowledge_by_code` accepts a valid code without a separate session, scopes the update to `link.patientId`, audits against `link.patient.organizationId` with `actorId: null`; other POST actions remain `guardWith("care_write")`; 2 cross-clinic tests in `tests/family.test.ts`. Privacy/consent policy remains human-owned (HRD-09). |
 | P3-3c | Role-based authorisation per route (RBAC) | **TESTED** | `guardWith(capability)` + `CAPABILITY_ROLES` in `src/lib/auth-gate.ts`; all 11 guarded routes converted from bare `guard()`; `403 forbidden for this role`. `tests/auth-gate.test.ts` 16 tests incl. role-policy table and a gate against reverting to bare `guard()`. Policy is a provisional engineering default — **HRD-18** (`HUMAN_REVIEW_REQUIRED` for approval). No HTTP 403-path test yet. |
 | P3-5 | Backup/recovery, retention/deletion | **TESTED (utility) / NOT IMPLEMENTED (schedule, off-host, encryption, retention)** | `tools/backup_sqlite.py` — WAL-safe online backup (SQLite `backup()` API), `verify` (integrity_check + manifest sha256), `restore` (verifies first; refuses overwrite unless `--force`; removes stale `-wal`/`-shm` on force). 7 tests `apps/api/tests/test_backup_sqlite.py` (synthetic WAL DB, tamper detection, round-trip). `docs/BACKUP_AND_RECOVERY.md` updated. Still missing: schedule, off-host copy, encryption, retention policy, RPO/RTO, real-data drill. Retention/deletion remains an open privacy decision. |
 | P3-6 | Shared rate limiting (SEC-005) | **IN_PROGRESS** | 2026-12-27: API tier gained an optional SQLite-backed shared limiter (`apps/api/app/rate_store.py`: `MEDISAATHI_RATE_STORE=sqlite`, requires `MEDISAATHI_RATE_KEY_SECRET` ≥16 chars, optional `MEDISAATHI_RATE_DB_PATH`; HMAC-hashed keys; shared budget across instances; degrades to in-memory on store failure). 16 tests (`test_rate_store.py`). Default remains in-memory; **web tier `proxy.ts` still per-process**; no cross-host store (Redis). Not verified in a real multi-worker deployment |
@@ -130,7 +132,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 
 | ID | Task | Status | Evidence |
 |---|---|---|---|
-| P7-1 | Full suite green | **TESTED** | API 577; web 573/30 files/11,032 assertions; tsc + eslint; parity 164/164 v13; selftest 18/18; eval gate passed |
+| P7-1 | Full suite green | **TESTED** | API 600; web **699 tests / 39 files / 11 589 assertions**; tsc + eslint; parity 164/164 v13; selftest 18/18; eval gate passed |
 | P7-2 | Process-global rate limiter test isolation | **TESTED** | `apps/api/tests/conftest.py` autouse fixture; full suite 577 in one run (`7527104`) |
 | P7-3 | Documented counts derived, not hand-typed | **TESTED** | `tools/check_claims.py --tier api|web` both OK after each count move |
 | P7-4 | CI green on PR #1 | **TESTED** | PR #1 head `37c7ee1`: run `52105902594` **success** after one rerun — the first attempt failed only `e2e/pwa-delivery.spec.ts` ("a reminder … is not announced again on reopen"), a time-window-dependent headed test documented as needing a dose 2–180 min ahead of the real clock; it passed on rerun with no code change (a flake, recorded). Earlier head `9ddc5c2` was green too (run `52104855337`). `mergeable: MERGEABLE`, `mergeStateStatus: CLEAN`. Resolved by merging origin/master (LF dataset hashing, licence detection), fixing demo-check for the H-09 gate, and regenerating the manifest (`59d936cad6bacd07`). |
@@ -183,7 +185,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 
 | Question | Answer, 2026-12-27 |
 |---|---|
-| Do the software gates pass on this branch? | **Yes** — API 577, web 573, parity 164/164, eval gate, claims gates, lint, typecheck |
+| Do the software gates pass on this branch? | **Yes** — API 600, web 699 / 39 files / 11 589 assertions, parity 164/164, eval gate, claims gates, lint, typecheck |
 | Is the branch mergeable into master? | **Yes** — PR #1 `MERGEABLE`/`CLEAN`, CI run `52104855337` **success** on head `9ddc5c2` (master was merged in, not force-pushed; the PR itself has **not** been merged) |
 | Can the product be sold? | **No** — 7 of 8 clinical datasets blocked by licence; HRD-01..09 unresolved |
 | Is a child still screened against adult maxima? | **No** (both tiers refuse since `6acaed9`/`b105d74`) — but the boundary is not clinically approved (HRD-10) |

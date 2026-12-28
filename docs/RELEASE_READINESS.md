@@ -33,7 +33,7 @@ requirement of the lower ones must be met first.
 | Branch is mergeable and CI is green | **Passes** — PR #1 `MERGEABLE`/`CLEAN`, CI run `52104855337` success on head `9ddc5c2` (merged master in; not force-pushed; PR not merged). This removes a release-engineering blocker but changes nothing in the clinical/legal columns above |
 
 None of these is a software-quality problem. **All the software gates pass**
-(API 577, web 573, parity 164/164, eval gate, claims, lint, typecheck) — and the
+(API 600, web 699, parity 164/164, eval gate, claims, lint, typecheck) — and the
 decision is still the lowest status, because passing tests is not the same as a
 lawful, clinically-governed product.
 
@@ -47,7 +47,7 @@ lawful, clinically-governed product.
 | Data licensing | A machine-readable approval manifest and an enforcing gate exist; a commercial build fails with 7 violations by design, so the restriction cannot be forgotten. **The licences themselves are unresolved** |
 | Evidence provenance | Six tiers defined; interaction corpus 9,656/9,660 DDInter-derived; 571 of 1,267 contraindication rules carry no citation. **T6 = 0** |
 | Security | SEC-001 authentication enforcement and tenant isolation tests exist; not re-audited this pass. **No full Phase Three audit yet** |
-| Engineering gates | API 577, web 573, parity 164/164 v13, selftest 18/18, eval gate passed, claims gates OK, ruff/tsc/eslint clean. **One reproducible run of the full API suite after the flake fix** |
+| Engineering gates | API 600, web 699 / 39 files / 11 589 assertions, parity 164/164 v13, selftest 18/18, eval gate passed, claims gates OK, ruff/tsc/eslint clean. **One reproducible run of the full API suite after the flake fix**; web suite re-run 2026-12-28 |
 | Commercial | Zero customers, zero interviews, zero revenue recorded. No price approved. Billing foundation exists (models/service/disabled provider/admin read route; `docs/BILLING_FOUNDATIONS.md`) but **payment collection is disabled**, no plan or price is seeded, no plan-limit enforcement is wired into product routes and there is no billing UI |
 | Regulatory | Assessments only; no classification, no approval |
 | Investment | Preparation documents only; no cap table, no raise |
@@ -99,3 +99,4 @@ created here constitutes an approval.
 | Date | Change |
 |---|---|
 | 2026-12-27 | Initial decision. Status: NOT READY FOR EXTERNAL PILOT. Selected because every higher status requires data rights and clinical approval that do not exist, despite all software gates passing. |
+| 2026-12-28 | Re-measured after atomic dose-action and caregiver code-resolution fixes: web 699 / 39 files / 11 589 assertions; API 600. Decision unchanged — NOT READY FOR EXTERNAL PILOT. |

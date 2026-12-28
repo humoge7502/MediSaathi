@@ -44,7 +44,7 @@ only the literal `"1"` opens the surface, for the cold-clone demo and e2e.
 | `/api/staff/invitations/revoke` | POST | ✅ | revoke a pending invitation — `admin` |
 | `/api/auth/accept-invite` | POST | ❌ | **public by necessity** — the single-use invitation token is the credential; under the `/api/auth/` prefix, same-origin proxy check applies; sets a session cookie on success |
 | `/api/doses/action` | POST | ✅ | patient data |
-| `/api/family` | GET, POST | ✅ | patient data |
+| `/api/family` | GET, POST | ✅ | patient data. `GET ?code=` is a **bearer-capability path**: a valid join code resolves that link's own patient across organisations without a session; no-code GET requires `read`. `POST acknowledge_by_code` accepts a valid code without a session, scoped to `link.patientId` and audited to the patient's organisation with `actorId: null`; all other POST actions require `care_write` |
 | `/api/reminders` | GET, POST | ✅ | patient data |
 | `/api/analytics` | GET | ✅ | patient data |
 | `/api/analytics/org` | GET | ✅ | organisation-level aggregate counts (no patient identifiers) — `read`; org from principal; `days` default 30, clamp 1..365 |

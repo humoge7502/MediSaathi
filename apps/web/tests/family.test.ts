@@ -39,6 +39,8 @@ let stranger: { id: string };
 const createdPlanIds: string[] = [];
 const createdEventIds: string[] = [];
 const createdLinkCodes: string[] = [];
+const createdForeignPatientIds: string[] = [];
+const createdForeignOrgIds: string[] = [];
 
 beforeAll(async () => {
   // 120s hook budget: `bunx` resolution plus a cold Prisma start can exceed
@@ -85,6 +87,7 @@ const read = async (res: Response) => (await res.json()) as {
   ok: boolean;
   error?: string;
   data?: {
+    patient?: { name: string; contexts: string } | null;
     joinCode?: string | null;
     links?: { id: string; caregiverName: string; relation: string; hint?: string; code?: string }[];
     events?: { id: string; acknowledged: boolean }[];
@@ -175,6 +178,59 @@ describe("an unknown or malformed code is refused, and never a 500", () => {
     expect((await get("?code=QQQQQQ")).status).toBe(403);
     expect((await get("?code=%27%3B--")).status).toBe(403);
     expect((await get("?code=short")).status).toBe(403);
+  });
+});
+
+describe("a join code resolves the patient it was minted for", () => {
+  test("a code for another clinic's patient returns that patient, not the default org's first patient", async () => {
+    const other = await createPatient({ name: "Meera (other clinic)", organizationId: "org_family_other" });
+    createdForeignPatientIds.push(other.id);
+    createdForeignOrgIds.push("org_family_other");
+    const event = await db.escalationEvent.create({
+      data: { patientId: other.id, kind: "manual", severity: "info", message: "other clinic event" },
+    });
+    createdEventIds.push(event.id);
+    const ownerEvent = await db.escalationEvent.create({
+      data: { patientId: owner.id, kind: "manual", severity: "info", message: "default clinic event" },
+    });
+    createdEventIds.push(ownerEvent.id);
+    const code = familyCode();
+    createdLinkCodes.push(code);
+    await db.caregiverLink.create({
+      data: { patientId: other.id, caregiverName: "Meera's son", relation: "son", code },
+    });
+
+    const view = await get(`?code=${code}`);
+    expect(view.status).toBe(200);
+    expect(view.json.data!.patient!.name).toBe("Meera (other clinic)");
+    expect(view.json.data!.events!.some((e) => e.id === event.id)).toBe(true);
+    expect(view.json.data!.events!.some((e) => e.id === ownerEvent.id)).toBe(false);
+  });
+
+  test("a code from another clinic acknowledges and audits against that clinic, not the caller's", async () => {
+    const other = await createPatient({ name: "Kabir (other clinic)", organizationId: "org_family_other2" });
+    createdForeignPatientIds.push(other.id);
+    createdForeignOrgIds.push("org_family_other2");
+    const event = await db.escalationEvent.create({
+      data: { patientId: other.id, kind: "dose_checkin", severity: "moderate", message: "needs acknowledgement" },
+    });
+    createdEventIds.push(event.id);
+    const code = familyCode();
+    createdLinkCodes.push(code);
+    await db.caregiverLink.create({
+      data: { patientId: other.id, caregiverName: "Kabir's daughter", relation: "daughter", code },
+    });
+
+    const res = await post({ action: "acknowledge_by_code", eventId: event.id, code });
+    expect(res.json.ok).toBe(true);
+    expect((await db.escalationEvent.findUnique({ where: { id: event.id } }))!.acknowledged).toBe(true);
+    const auditRow = await db.auditLog.findFirst({
+      where: { action: "family.acknowledged_by_caregiver" },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(auditRow?.organizationId).toBe("org_family_other2");
+    expect(auditRow?.actorId).toBe(null);
+    expect(auditRow?.metaJson).not.toContain(code);
   });
 });
 
@@ -333,6 +389,79 @@ describe("a guardrail skip reaches the circle", () => {
   });
 });
 
+describe("dose actions are atomic under concurrent requests", () => {
+  test("concurrent taken and skipped: exactly one wins, one escalation event", async () => {
+    const plan = await db.therapyPlan.create({
+      data: {
+        patientId: owner.id,
+        status: "archived",
+        label: "concurrency fixture",
+        medications: {
+          create: [{
+            brand: "Amlopin 5", molecule: "amlodipine", doseMg: 5, frequencyCode: "OD",
+            timesJson: JSON.stringify(["09:00"]), durationDays: 7,
+            doses: { create: [{ scheduledAt: new Date(Date.now() - 3600_000), status: "pending" }] },
+          }],
+        },
+      },
+      include: { medications: { include: { doses: true } } },
+    });
+    createdPlanIds.push(plan.id);
+    const dose = plan.medications[0].doses[0];
+    const before = await db.escalationEvent.count({ where: { patientId: owner.id } });
+
+    const request = (action: string) => dosePOST(new Request("http://localhost/api/doses/action", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ doseId: dose.id, action }),
+    }) as unknown as Parameters<typeof dosePOST>[0]);
+    const responses = await Promise.all([request("taken"), request("skipped")]);
+    const payloads = await Promise.all(responses.map((r) => r.json() as Promise<{ data: { status: string } }>));
+    const statuses = payloads.map((p) => p.data.status).sort();
+    expect(statuses).toEqual(["already_acted", "updated"]);
+    expect(await db.escalationEvent.count({ where: { patientId: owner.id } })).toBe(before + 1);
+    expect((await db.dose.findUnique({ where: { id: dose.id } }))!.actedAt).not.toBe(null);
+  });
+
+  test("concurrent 'taken' on a guardrail-skip dose: one guarded, one already_acted, one event", async () => {
+    const plan = await db.therapyPlan.create({
+      data: {
+        patientId: owner.id,
+        status: "archived",
+        label: "guardrail concurrency fixture",
+        medications: {
+          create: [{
+            brand: "Amlopin 5", molecule: "amlodipine", doseMg: 5, frequencyCode: "BD",
+            timesJson: JSON.stringify(["08:00", "20:00"]), durationDays: 7,
+            doses: {
+              create: [
+                { scheduledAt: new Date(Date.now() - 7 * 3600_000), status: "pending" },
+                { scheduledAt: new Date(Date.now() + 2 * 3600_000), status: "pending" },
+              ],
+            },
+          }],
+        },
+      },
+      include: { medications: { include: { doses: true } } },
+    });
+    createdPlanIds.push(plan.id);
+    const [late] = plan.medications[0].doses.slice().sort((a, b) => a.scheduledAt.getTime() - b.scheduledAt.getTime());
+    const before = await db.escalationEvent.count({ where: { patientId: owner.id } });
+
+    const request = () => dosePOST(new Request("http://localhost/api/doses/action", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ doseId: late.id, action: "taken" }),
+    }) as unknown as Parameters<typeof dosePOST>[0]);
+    const responses = await Promise.all([request(), request()]);
+    const payloads = await Promise.all(responses.map((r) => r.json() as Promise<{ data: { status: string } }>));
+    const statuses = payloads.map((p) => p.data.status).sort();
+    expect(statuses).toEqual(["already_acted", "guarded"]);
+    expect(await db.escalationEvent.count({ where: { patientId: owner.id } })).toBe(before + 1);
+    expect((await db.dose.findUnique({ where: { id: late.id } }))!.status).toBe("skipped");
+  });
+});
+
 afterAll(async () => {
   // See the note on `createdPlanIds`: these rows are this file's debt to pay.
   const meds = await db.medication.findMany({ where: { planId: { in: createdPlanIds } }, select: { id: true } });
@@ -341,4 +470,6 @@ afterAll(async () => {
   await db.therapyPlan.deleteMany({ where: { id: { in: createdPlanIds } } });
   await db.escalationEvent.deleteMany({ where: { id: { in: createdEventIds } } });
   await db.caregiverLink.deleteMany({ where: { code: { in: createdLinkCodes } } });
+  await db.patient.deleteMany({ where: { id: { in: createdForeignPatientIds } } });
+  await db.organization.deleteMany({ where: { id: { in: createdForeignOrgIds } } });
 });

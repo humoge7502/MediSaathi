@@ -20,7 +20,7 @@
 | Python tests | `pytest apps/api -q` | **600 passed** (was 584 before `test_rate_store.py` +16) |
 | Web typecheck | `bun run typecheck` | exit 0 |
 | Web lint | `bun run lint` | exit 0 |
-| Web tests | `bun test tests/` | **695 passed / 39 files** (11,573 assertions) |
+| Web tests | `bun test tests/` | **699 passed / 39 files** (11,589 assertions) |
 | Cross-engine parity | `python eval/parity/parity.py`, `bun run parity` | 164/164, law v13 |
 | CI on PR #1 head `568a441` | GitHub Actions `52162131144` | success — all 6 jobs including `container` and `web-e2e` (Playwright + axe) |
 | Auth-enforced HTTP e2e | `bunx playwright test --config playwright.auth.config.ts` | **14 passed** (1.5 m incl. server boot, 2026-12-28; 13 HTTP-only tests plus the invitation+browser flow at ~24 s) against the production standalone build on `:3458` with `MEDISAATHI_AUTH_DEV_OPEN` **unset**, throwaway DB `db/e2e-auth.db`; wired into the CI `web-e2e` job |
@@ -49,7 +49,8 @@ accessibility re-audit by hand, a backup/restore drill, load/performance test.
 | Oversized / malformed upload | `apps/api/tests/test_redteam.py` | MIME allowlist, signature agreement, streaming cap |
 | Injection | `apps/api/tests/test_redteam.py`; Prisma parameterisation | prompt-injection containment asserted for copilot |
 | Unauthorised export | `apps/api/tests/test_export_consent.py` | FHIR export refuses unverified reads; consent gate |
-| Unauthorised caregiver access | `apps/web/tests/family.test.ts`, `ownership.test.ts` | codes shown once; cross-patient row refused; code-file audit hints |
+| Unauthorised caregiver access | `apps/web/tests/family.test.ts`, `ownership.test.ts` | codes shown once; cross-patient row refused; code-file audit hints. **2026-12-28**: a code resolves its own patient across organisations (not the default org's first patient); `acknowledge_by_code` scopes the update to `link.patientId` and audits to the patient's organisation with `actorId: null`; 4 new tests |
+| Concurrent dose actions (double-dose guardrail integrity) | `apps/web/tests/family.test.ts` (2026-12-28) | two concurrent `taken`/`skipped` requests and two concurrent `taken` requests on the guardrail-skip branch: exactly one wins, one escalation event, the loser returns `already_acted`; conditional `updateMany` claim |
 | Secret leakage | gitleaks in CI; env-hygiene test (`env-hygiene.test.ts`) | tests that `.env.example` holds no real secret |
 | Rate limiting | `test_redteam.py`, `proxy.security.test.ts`, `test_rate_store.py` (16, new) | **API tier**: optional shared SQLite store (`MEDISAATHI_RATE_STORE=sqlite`) — two limiter instances share one budget, HMAC-hashed keys, window expiry, thread-concurrency, degrade-to-memory on store failure. Default remains in-memory. **Web tier still per-process**; no cross-host store |
 | HTTP-level authentication and role boundary | `apps/web/e2e-auth/auth.spec.ts` (14, new) via `playwright.auth.config.ts` | real HTTP requests against the auth-enforced production build: public endpoints 200; protected reads/writes 401 `authentication required`; forged cookie 401; expired session row 401; live session 200 then revoked row 401; wrong password and unknown email return the identical 401 body; login sets HttpOnly SameSite=Lax cookie and never echoes password/token; viewer read 200 and 403 `forbidden for this role` on care/clinical/admin writes and billing overview; caregiver reaches care writes (400 from handler) but gets 403 on clinical/admin; clinician reaches clinical writes but 403 on admin; owner reads billing overview; logout revokes server-side (old cookie replayed → 401); cross-origin mutation 403 before the handler; **invitation flow**: owner creates an invitation via `POST /api/staff/invitations`, a fresh browser opens `/invite/<token>` (axe: no serious/critical), sets a password, sees the accepted status, the new clinician session gets 200 from `/api/metrics`, and the user exists in the inviting org with role `clinician` |
@@ -107,6 +108,12 @@ accessibility re-audit by hand, a backup/restore drill, load/performance test.
 - **Authentication enforcement**: implemented, route coverage now tested,
   and exercised over real HTTP against an auth-enforced production build
   (anonymous / forged / expired / revoked / logout-revoked, 2026-12-28).
+- **Caregiver bearer paths (2026-12-28)**: `GET /api/family?code=...` resolves
+  the code's own patient and events across organisations; `acknowledge_by_code`
+  is a valid-code bearer action; all other `POST /api/family` actions remain
+  behind `guardWith("care_write")`.
+- **Dose-action integrity (2026-12-28)**: concurrent dose actions are claimed
+  atomically; tests cover both the ordinary and guardrail-skip branches.
 - **Authorisation per role**: implemented as a **provisional** capability policy
   (`guardWith()`, `CAPABILITY_ROLES` in `src/lib/auth-gate.ts`) on all guarded
   routes (12 since the billing overview route); role policy tests, decision-path
@@ -126,3 +133,4 @@ accessibility re-audit by hand, a backup/restore drill, load/performance test.
 | 2026-12-28 | v1.4: workspace **Team** tab (`src/components/app/team.tsx`) for admin invitation create/list/revoke with the one-time link shown once; roles vocabulary moved to client-safe `src/lib/roles.ts` (session re-exports it); tenth pinned writer; `e2e/team.spec.ts` (create → link → axe → revoke) passed locally; Team added to product and wcag22 tab loops. Open: email delivery, organisation registration/branches, multi-patient, encryption at rest, retention, web-tier shared limiter. |
 | 2026-12-28 | v1.3: public invitation acceptance page `/invite/[token]` (`src/components/invite-accept.tsx`) + `robots: noindex`; ninth UI writer added to the pinned status-law set. Auth-enforced e2e gains test 14 (owner invites via API → fresh browser accepts at `/invite/<token>` with axe scan → new clinician session works → user in inviting org); suite 14 passed locally; auth config timeout 120 s. Still open: admin invite UI, email delivery, invitation-flow HTTP-only checks for revoke/expiry over HTTP (service-level tested), encryption at rest, retention, shared web-tier limiter. |
 | 2026-12-28 | v1.2: **HTTP-level auth e2e** added — `apps/web/e2e-auth/auth.spec.ts` (14 tests, `playwright.auth.config.ts`, CI step in `web-e2e`; production build, auth enforced, own throwaway DB). Closes the "no HTTP test of forged/expired/revoked cookie" and "no HTTP role test" gaps; session fixation/token entropy, encryption at rest, retention, shared web-tier limiter remain open. Counts refreshed to API 600 / web 632 (34 files). |
+| 2026-12-28 | v1.5: caregiver join-code resolution across organisations, bearer `acknowledge_by_code`, and atomic dose actions (conditional pending-state claim). 4 new tests in `tests/family.test.ts`; full web suite 699 / 39 files / 11 589 assertions. API 600 unchanged. |
