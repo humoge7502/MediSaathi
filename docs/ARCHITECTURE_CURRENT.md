@@ -130,8 +130,9 @@ thing to be implemented twice; its boundary sets are asserted equal by a test.
 ## 6. What the architecture does not yet support
 
 - Organisations/branches: organisation and user models exist and user roles are
-  capability-checked; **staff invitations implemented (backend)** —
-  `docs/STAFF_INVITATIONS.md`. Organisation registration UI, branches,
+  capability-checked; **staff invitations and lifecycle management (role change
+  and deactivation) implemented** — `docs/STAFF_INVITATIONS.md`,
+  `docs/STAFF_MANAGEMENT.md`. Organisation registration UI, branches,
   organisation settings, per-patient staff assignment, consent records and
   patient edit/delete are not built. **Multi-patient selection is implemented
   (2026-12-28)**: `src/lib/patients.ts`, `GET/POST /api/patients`,

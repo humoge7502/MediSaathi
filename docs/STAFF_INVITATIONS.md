@@ -139,7 +139,9 @@ tests cover them).
   tab shows the link once; the invitee page is `/invite/[token]`).
 - No organisation registration, branches, organisation settings, or multi-patient
   selection (single-patient-per-org still).
-- No deactivation / role-change / remove-user flow. Password reset is
+- Role change and deactivation are implemented in `docs/STAFF_MANAGEMENT.md`
+  (2026-12-29); remove-user and self-service profile are still not built.
+  Password reset is
   implemented in the HTTP API and UI (`/api/staff/password-resets` +
   `/api/auth/reset-password`; `/login`, `/reset/[token]`, the workspace Account
   tab and the Team Password reset section — see `docs/PASSWORD_MANAGEMENT.md`);

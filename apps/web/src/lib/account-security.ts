@@ -102,6 +102,9 @@ export async function issuePasswordReset(
   if (!target || target.organizationId !== principal.organizationId) {
     throw new AccountSecurityError("User not found in this organisation", 404);
   }
+  if (target.disabledAt) {
+    throw new AccountSecurityError("This account is disabled; reactivate it first", 409);
+  }
   if (target.role === "owner" && principal.role !== "owner") {
     throw new AccountSecurityError("only an owner may reset an owner account", 403);
   }
@@ -158,6 +161,9 @@ export async function acceptPasswordReset(input: {
   if (!row) throw new AccountSecurityError("This reset link is not valid or has expired", 400);
   if (row.usedAt) throw new AccountSecurityError("This reset link has already been used", 409);
   if (row.revokedAt || row.expiresAt <= now) {
+    throw new AccountSecurityError("This reset link is not valid or has expired", 400);
+  }
+  if (row.user.disabledAt) {
     throw new AccountSecurityError("This reset link is not valid or has expired", 400);
   }
   const problem = passwordProblemForEmail(password, row.user.email);

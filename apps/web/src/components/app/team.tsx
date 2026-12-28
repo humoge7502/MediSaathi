@@ -51,16 +51,27 @@ interface AiFailure {
   createdAt: string;
 }
 
+interface StaffMember {
+  id: string;
+  email: string;
+  role: string;
+  disabledAt: string | null;
+  isSelf: boolean;
+}
+
 async function fetchTeamData() {
-  const [r, auditData, aiData] = await Promise.all([
+  const [r, auditData, aiData, staffData] = await Promise.all([
     api<{ invitations: Invitation[] }>("/api/staff/invitations"),
     api<{ events: AuditEvent[] }>("/api/audit?limit=20"),
     api<{ failures: AiFailure[] }>("/api/ai/failures?limit=20"),
+    api<{ staff: StaffMember[]; canManage: boolean }>("/api/staff/users"),
   ]);
   return {
     invitations: r.invitations,
     auditEvents: auditData.events,
     aiFailures: aiData.failures,
+    staff: staffData.staff,
+    canManage: staffData.canManage,
   };
 }
 
@@ -68,6 +79,8 @@ export function TeamPanel() {
   const [invitations, setInvitations] = useState<Invitation[] | null>(null);
   const [auditEvents, setAuditEvents] = useState<AuditEvent[] | null>(null);
   const [aiFailures, setAiFailures] = useState<AiFailure[] | null>(null);
+  const [staffMembers, setStaffMembers] = useState<StaffMember[] | null>(null);
+  const [canManageStaff, setCanManageStaff] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -78,6 +91,7 @@ export function TeamPanel() {
   const [resetEmail, setResetEmail] = useState("");
   const [resetLink, setResetLink] = useState<string | null>(null);
   const [resetBusy, setResetBusy] = useState(false);
+  const [staffBusy, setStaffBusy] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -85,6 +99,8 @@ export function TeamPanel() {
       setInvitations(data.invitations);
       setAuditEvents(data.auditEvents);
       setAiFailures(data.aiFailures);
+      setStaffMembers(data.staff);
+      setCanManageStaff(data.canManage);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load team data");
     }
@@ -98,6 +114,8 @@ export function TeamPanel() {
         setInvitations(data.invitations);
         setAuditEvents(data.auditEvents);
         setAiFailures(data.aiFailures);
+        setStaffMembers(data.staff);
+        setCanManageStaff(data.canManage);
       })
       .catch((e) => {
         if (!cancelled) setError(e instanceof Error ? e.message : "Could not load team data");
@@ -166,6 +184,41 @@ export function TeamPanel() {
       setError(err instanceof Error ? err.message : "Could not create the reset link");
     } finally {
       setResetBusy(false);
+    }
+  }
+
+  async function changeStaffRole(userId: string, nextRole: string) {
+    setStaffBusy(true);
+    setNotice(null);
+    setError(null);
+    try {
+      await post("/api/staff/users/role", { userId, role: nextRole });
+      setNotice("Staff role updated. Existing sessions for that account were revoked.");
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update the staff role");
+    } finally {
+      setStaffBusy(false);
+    }
+  }
+
+  async function toggleStaffDisabled(member: StaffMember) {
+    const disable = member.disabledAt === null;
+    setStaffBusy(true);
+    setNotice(null);
+    setError(null);
+    try {
+      await post("/api/staff/users/status", { userId: member.id, disabled: disable });
+      setNotice(
+        disable
+          ? "Staff account deactivated. Existing sessions were revoked."
+          : "Staff account reactivated. The colleague can sign in again.",
+      );
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update the staff account");
+    } finally {
+      setStaffBusy(false);
     }
   }
 
@@ -344,6 +397,71 @@ export function TeamPanel() {
                       Revoke
                     </button>
                   )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section aria-label="Staff members" className="vy-hairline-card p-5">
+        <h2 className="vy-serif text-lg">Staff members</h2>
+        <p className="mt-1 max-w-3xl text-xs text-muted-foreground">
+          Change a colleague&apos;s role or deactivate an account. Role changes and deactivation revoke existing
+          sessions; your own account and the organisation&apos;s last active owner are protected, and only an owner may
+          manage an owner account.
+        </p>
+        {!canManageStaff && (
+          <p className="mt-2 text-xs text-muted-foreground">
+            Sign in as an administrator to change roles or deactivate accounts.
+          </p>
+        )}
+        {staffMembers && staffMembers.length === 0 ? (
+          <p className="mt-3 text-xs text-muted-foreground">
+            No staff accounts in this organisation yet. Create an invitation to add one.
+          </p>
+        ) : (
+          <ul className="mt-4 space-y-3">
+            {(staffMembers ?? []).map((member) => (
+              <li key={member.id} className="border-b pb-3 last:border-0 last:pb-0">
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="break-all font-mono text-sm">
+                      {member.email}
+                      {member.isSelf ? " (you)" : ""}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">
+                      {member.disabledAt ? `deactivated ${member.disabledAt.slice(0, 10)}` : "active"}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      aria-label={`Role for ${member.email}`}
+                      value={member.role}
+                      disabled={!canManageStaff || staffBusy || member.isSelf || member.disabledAt !== null}
+                      onChange={(e) => {
+                        void changeStaffRole(member.id, e.target.value);
+                      }}
+                      className="rounded-full border bg-background px-3 py-1.5 text-xs outline-none focus:ring-2 focus:ring-[color:var(--ring)] disabled:opacity-40"
+                    >
+                      {ROLES.map((r) => (
+                        <option key={r} value={r}>
+                          {r}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      aria-label={`${member.disabledAt ? "Reactivate" : "Deactivate"} ${member.email}`}
+                      disabled={!canManageStaff || staffBusy || member.isSelf}
+                      onClick={() => {
+                        void toggleStaffDisabled(member);
+                      }}
+                      className="rounded-full border px-4 py-1.5 text-xs font-semibold transition-colors hover:bg-secondary disabled:opacity-40"
+                    >
+                      {member.disabledAt ? "Reactivate" : "Deactivate"}
+                    </button>
+                  </div>
                 </div>
               </li>
             ))}

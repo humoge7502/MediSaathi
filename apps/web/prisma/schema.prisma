@@ -330,6 +330,10 @@ model User {
   // Never a plaintext column, never a reversible encoding.
   passwordHash   String
   role           String    @default("clinician")
+  // Staff lifecycle (Phase Five A/B): null means active. Set only through
+  // src/lib/staff-management.ts; a non-null value blocks login and is checked
+  // on every session lookup. Additive nullable column (no data rewrite).
+  disabledAt     DateTime?
   createdAt      DateTime  @default(now())
   sessions       Session[]
   passwordResetTokens PasswordResetToken[]

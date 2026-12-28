@@ -3,6 +3,42 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - staff lifecycle: role changes and deactivation
+
+Security/enterprise, 2026-12-29:
+
+- Added nullable `User.disabledAt` (additive; existing users stay active) and
+  the staff lifecycle service/routes `GET /api/staff/users`,
+  `POST /api/staff/users/role`, `POST /api/staff/users/status`.
+- Deactivation revokes live sessions and pending password-reset tokens; a
+  disabled account is refused at login with the same public 401 (audited as
+  `auth.login_failed` reason `account_disabled`) and by session lookup;
+  `createSession` refuses disabled users. Reactivation does not revive old
+  sessions. Role changes revoke the target's sessions.
+- Guards: admin capability plus an authenticated actor; org scope with 404 for
+  foreign/missing ids; owner-only management of owner accounts; no self role
+  change or self-deactivation; last-active-owner removal refused; disabled users
+  excluded from the queue reviewer directory and assignment.
+- Team tab Staff members UI: role select and Deactivate/Reactivate controls,
+  disabled for self/disabled rows and for the anonymous dev-open `canManage:false`
+  view; existing StatusLine/AlertLine announcements.
+- Tests: new `tests/staff-management.test.ts` — 8 tests / 80 assertions;
+  affected unit suites pass (session 8, account-security 10, staff-invitation
+  18, queue-review 23); auth e2e 18 extended in place with staff list/role/
+  deactivation/self-refusal and viewer 403 checks. Local product 17/17, Team
+  1/1, WCAG 2.2 + theme 26/26. Full web **755 tests / 47 files / 12 236
+  assertions**, 0 fail; API 600. Typecheck, lint, next build and schema push
+  pass.
+- Docs updated: `docs/STAFF_MANAGEMENT.md`, `docs/STAFF_INVITATIONS.md`,
+  `docs/ARCHITECTURE_CURRENT.md`, threat model T5, access-control matrix,
+  repository audit F-27, tracker P5-1/P5-6, security report, release readiness,
+  `docs/TECH_DEBT.md` RES-61 and synced counts. Release decision unchanged:
+  NOT READY FOR EXTERNAL PILOT.
+
+### Gates
+`bun run test` **755 tests / 47 files / 12 236 assertions, 0 fail**. API
+unchanged at 600. `bun run typecheck` and `bun run lint` pass.
+
 ## [Unreleased] - organisation operations UI on Insights (P5-3)
 
 Product/analytics, 2026-12-29:

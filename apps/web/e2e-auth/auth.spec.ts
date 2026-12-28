@@ -170,12 +170,12 @@ test.describe("authentication enforced over HTTP", () => {
     await login(request, "viewer@e2e.invalid");
     expect((await request.get("/api/metrics")).status()).toBe(200);
 
-    for (const path of ["/api/family", "/api/queue", "/api/verify", "/api/plans", "/api/doses/action", "/api/seed"]) {
+    for (const path of ["/api/family", "/api/queue", "/api/verify", "/api/plans", "/api/doses/action", "/api/seed", "/api/staff/users/role", "/api/staff/users/status"]) {
       const res = await request.post(path, { data: {} });
       expect(res.status(), path).toBe(403);
       expect(await res.json(), path).toEqual({ ok: false, error: "forbidden for this role" });
     }
-    for (const path of ["/api/billing/overview", "/api/audit", "/api/audit/export", "/api/ai/failures"]) {
+    for (const path of ["/api/billing/overview", "/api/audit", "/api/audit/export", "/api/ai/failures", "/api/staff/users"]) {
       expect((await request.get(path)).status(), path).toBe(403);
     }
   });
@@ -237,6 +237,52 @@ test.describe("authentication enforced over HTTP", () => {
     expect(plans.status()).toBe(200);
     const plansBody = (await plans.json()) as { data: { patient: { id: string; name: string } | null } };
     expect(plansBody.data.patient?.name).toBe(patientName);
+
+    const staffEmail = `staff-${Date.now()}@e2e.invalid`;
+    const tempStaff = await prisma.user.create({
+      data: {
+        organizationId: "org_e2e_auth",
+        email: staffEmail,
+        passwordHash: "scrypt$32768$8$1$AA==$AA==",
+        role: "viewer",
+      },
+      select: { id: true },
+    });
+    try {
+      const staffList = await request.get("/api/staff/users");
+      expect(staffList.status()).toBe(200);
+      const staffBody = (await staffList.json()) as {
+        data: { canManage: boolean; staff: { id: string; role: string; disabledAt: string | null }[] };
+      };
+      expect(staffBody.data.canManage).toBe(true);
+      expect(
+        staffBody.data.staff.some(
+          (m) => m.id === tempStaff.id && m.role === "viewer" && m.disabledAt === null,
+        ),
+      ).toBe(true);
+
+      const changed = await request.post("/api/staff/users/role", {
+        data: { userId: tempStaff.id, role: "clinician" },
+      });
+      expect(changed.status()).toBe(200);
+      const changedBody = (await changed.json()) as { data: { member: { role: string } } };
+      expect(changedBody.data.member.role).toBe("clinician");
+
+      const deactivated = await request.post("/api/staff/users/status", {
+        data: { userId: tempStaff.id, disabled: true },
+      });
+      expect(deactivated.status()).toBe(200);
+      const deactivatedBody = (await deactivated.json()) as { data: { member: { disabledAt: string | null } } };
+      expect(deactivatedBody.data.member.disabledAt).not.toBeNull();
+
+      const owner = await prisma.user.findUnique({ where: { email: "owner@e2e.invalid" }, select: { id: true } });
+      const selfDeactivate = await request.post("/api/staff/users/status", {
+        data: { userId: owner!.id, disabled: true },
+      });
+      expect(selfDeactivate.status()).toBe(409);
+    } finally {
+      await prisma.user.delete({ where: { id: tempStaff.id } }).catch(() => undefined);
+    }
   });
 
   test("logout revokes the session server-side (old cookie refused)", async ({ request }) => {

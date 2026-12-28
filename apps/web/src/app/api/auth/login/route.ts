@@ -61,6 +61,18 @@ export async function POST(req: Request) {
     return fail("Invalid email or password", 401);
   }
 
+  // A disabled account is refused with the same public 401 as a wrong password
+  // (no account-state oracle). The audit row is for administrators, not the
+  // caller, and never contains the password or token.
+  if (user.disabledAt) {
+    await audit(
+      "auth.login_failed",
+      { email: email.slice(0, 254), reason: "account_disabled" },
+      { organizationId: user.organizationId, actorId: null },
+    );
+    return fail("Invalid email or password", 401);
+  }
+
   // A credential change or an operator action revokes sessions; a revoked user
   // must not be able to log back in and silently re-establish authority.
   await ensureDefaultOrganization(user.organizationId);

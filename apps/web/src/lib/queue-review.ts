@@ -100,13 +100,13 @@ export async function assignQueueItem(
     }
     const assignee = await db.user.findUnique({
       where: { id: input.assigneeId },
-      select: { id: true, organizationId: true, role: true },
+      select: { id: true, organizationId: true, role: true, disabledAt: true },
     });
     const role = assignee && isRole(assignee.role) ? assignee.role : "viewer";
     // ONE ANSWER for "no such user", "another organisation's user" and "role
     // cannot resolve a clinical field": an assignee lookup must not become a
     // cross-tenant user-enumeration oracle.
-    if (!assignee || assignee.organizationId !== principal.organizationId || !roleAllows(role, "clinical_write")) {
+    if (!assignee || assignee.organizationId !== principal.organizationId || assignee.disabledAt || !roleAllows(role, "clinical_write")) {
       return {
         ok: false,
         status: 422,
@@ -228,7 +228,7 @@ export interface AssignableReviewer {
  */
 export async function listAssignableReviewers(principal: Principal): Promise<AssignableReviewer[]> {
   const users = await db.user.findMany({
-    where: { organizationId: principal.organizationId },
+    where: { organizationId: principal.organizationId, disabledAt: null },
     select: { id: true, email: true, role: true },
     orderBy: { email: "asc" },
   });

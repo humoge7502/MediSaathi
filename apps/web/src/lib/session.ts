@@ -193,6 +193,10 @@ export async function principalFromToken(token: string): Promise<Principal | nul
   });
   if (!session) return null;
   if (session.revokedAt) return null;
+  // Defense in depth beside explicit session revocation on deactivation: even
+  // a session row created or left live for a disabled account is not a
+  // credential. Do not slide its idle window.
+  if (session.user.disabledAt) return null;
   if (session.expiresAt <= now) return null;
   if (now.getTime() - session.lastSeenAt.getTime() > SESSION_IDLE_MS) return null;
 
@@ -314,6 +318,10 @@ export function unauthorized(requestId?: string): Response {
  * holds the hash, so a lost cookie is a re-login, not a password reset.
  */
 export async function createSession(userId: string): Promise<{ token: string; expiresAt: Date }> {
+  const user = await db.user.findUnique({ where: { id: userId }, select: { disabledAt: true } });
+  if (!user || user.disabledAt) {
+    throw new Error("Cannot create a session for a disabled or missing user");
+  }
   const token = newSessionToken();
   const expiresAt = new Date(Date.now() + SESSION_ABSOLUTE_MS);
   await db.session.create({
