@@ -27,7 +27,7 @@ Measured identity of the thing (all re-run 2026-10-29, except the API suite and 
 
 | Asset | Value |
 |---|---|
-| Web suite | **658 tests / 36 files / 11 367 assertions**, 0 fail; `tsc` and `eslint` clean |
+| Web suite | **676 tests / 37 files / 11 465 assertions**, 0 fail; `tsc` and `eslint` clean |
 | Browser E2E | **64 tests in 6 files**; **47/47** deterministic (17 product journeys + 7 accessibility gates, 5 of them axe scans + 9 theme gates, 3 of them dark axe scans over 8 surfaces + 14 WCAG 2.2 geometry gates); the other 17 need a real clock, a registered worker or a headed window |
 | API suite | **600 passed**, 26.5–34.3 s over three runs (band, not a pinned figure) |
 | Cross-engine parity | **164/164** golden cases agree between TS and Python at corpus law v13 |
@@ -278,7 +278,7 @@ C7 + P1; week 3 P3 + P2 + Q3/Q4/Q5; weeks 4–8 C1/C2/C3 with the licensing work
 
 | Layer | Coverage | Evidence |
 |---|---|---|
-| Unit (pure law) | 658 web tests / 11 367 assertions across 36 files: gate law, interval law, dose-cap law, molecule identity, brand self-consistency, table invariants, streak + overdue-sweep + catch-up guidance, reminder plan, **the context-alias law so a condition filed under two spellings of one condition is reachable through either**, **the worker contract read back out of `public/sw.js` so the two planes cannot drift**, **theme resolution and the contrast law recomputed out of `globals.css` itself**, **the typeface law so a declared brand face cannot quietly revert to a system serif with the suite green**, **the deploy-budget fallback so a set-but-empty rate-limit variable cannot become a 429 on every mutation**, **the announcement law so a status message is delivered by a region that already existed rather than one born holding it**, **the placeholder law so a panel that is still waiting pulses the layout it will become and never a sentence** | `bun run test` — **0 fail, 11 367 expect() calls** |
+| Unit (pure law) | 676 web tests / 11 465 assertions across 37 files: gate law, interval law, dose-cap law, molecule identity, brand self-consistency, table invariants, streak + overdue-sweep + catch-up guidance, reminder plan, **the context-alias law so a condition filed under two spellings of one condition is reachable through either**, **the worker contract read back out of `public/sw.js` so the two planes cannot drift**, **theme resolution and the contrast law recomputed out of `globals.css` itself**, **the typeface law so a declared brand face cannot quietly revert to a system serif with the suite green**, **the deploy-budget fallback so a set-but-empty rate-limit variable cannot become a 429 on every mutation**, **the announcement law so a status message is delivered by a region that already existed rather than one born holding it**, **the placeholder law so a panel that is still waiting pulses the layout it will become and never a sentence** | `bun run test` — **0 fail, 11 465 expect() calls** |
 | Property / oracle | Python: 5 safety invariants over ~900 generated prescriptions (hypothesis). Web: a **200-history recount oracle** written independently of the metric it checks — it found the future-day hole | `tests/test_properties.py`; `tests/adherence.test.ts` |
 | Route / integration | every route handler against isolated SQLite, incl. ownership, limits, seed gate, breaker, middleware contracts | `tests/*.test.ts` |
 | Cross-engine conformance | 164/164 golden cases, versioned law (v13), same corpus both runners | `make parity` |

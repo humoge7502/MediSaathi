@@ -42,6 +42,7 @@ model Organization {
   usageEvents   UsageEvent[]
   invoices      BillingInvoice[]
   supportCases  SupportCase[]
+  invitations   StaffInvitation[]
 }
 
 model Patient {
@@ -339,6 +340,30 @@ model Session {
 
   @@index([userId])
   @@index([expiresAt])
+}
+
+// ============================================================================
+// Staff invitations (Phase Five A/B) — how a clinic adds a user without a
+// shared password. The raw invitation token is returned ONCE by the create
+// call and is never stored: `tokenHash` is its SHA-256, so a database read
+// cannot accept an invitation. Invitations are single-use, expiring and
+// org-scoped; accepting one creates a User with the invited role (owner
+// invitations require an owner caller — see src/lib/staff-invitation.ts).
+// ============================================================================
+model StaffInvitation {
+  id             String    @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  email          String
+  role           String
+  tokenHash      String    @unique
+  invitedById    String?
+  expiresAt      DateTime
+  acceptedAt     DateTime?
+  revokedAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([organizationId, email])
 }
 
 // ============================================================================

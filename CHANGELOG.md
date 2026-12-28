@@ -3,6 +3,34 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - clinics can invite staff without sharing a password
+
+Phase Five A/B: new `StaffInvitation` model (organisation, email, role,
+SHA-256 `tokenHash`, invitedBy, 7-day expiry, `acceptedAt`/`revokedAt`) and
+service `src/lib/staff-invitation.ts`. An admin-role principal creates an
+invitation via `POST /api/staff/invitations {email, role}` (only an owner may
+invite an owner; an email that is already a user is a 409; re-inviting the
+same email revokes the earlier pending token). The raw 32-byte token is
+returned **once** for out-of-band delivery and never stored. `GET` lists the
+caller's organisation's invitations (status pending/accepted/revoked/expired,
+never the token); `POST /api/staff/invitations/revoke` revokes a pending one
+(foreign id 404, accepted 409, idempotent). The public
+`POST /api/auth/accept-invite {token, password}` validates the password with
+the existing policy, claims the invitation in a conditional update inside one
+transaction (single use; concurrent/replayed acceptance is 409), creates the
+user with a scrypt hash in the inviting organisation with the invited role,
+mints a session and sets the same HttpOnly SameSite=Lax cookie as login.
+Audit rows `staff.invitation.created` / `.revoked` / `.accepted` are
+attributed. `docs/STAFF_INVITATIONS.md` documents it; `ACCESS_CONTROL_MATRIX`,
+`ONBOARDING_PLAYBOOK`, `USER_WORKFLOWS`, `ARCHITECTURE_CURRENT` and tracker
+P5-1 updated. No invitation UI, no email delivery, no organisation
+registration/branches/multi-patient selection yet.
+
+### Gates
+`bun run test` **676 tests / 37 files / 11 465 assertions, 0 fail** — the new
+`tests/staff-invitation.test.ts` adds 18 tests. `tsc --noEmit` clean, `eslint`
+clean. API `pytest` unchanged at 600 on its last run (no API code touched).
+
 ## [Unreleased] - audit rows name the organisation and the actor
 
 SEC-009 groundwork continues the attribution pass beyond the queue route. The
@@ -23,7 +51,7 @@ reminders and family directly and asserts the audit rows carry
 the queue-review tests cover authenticated `actorId` at the service level.
 
 ### Gates
-`bun run test` **658 tests / 36 files / 11 367 assertions, 0 fail** — the new
+`bun run test` **658 tests / 36 files / 11 465 assertions, 0 fail** — the new
 `tests/audit-attribution.test.ts` adds 3 tests. `tsc --noEmit` clean, `eslint`
 clean. API `pytest` unchanged at 600 on its last run (no API code touched).
 
@@ -51,7 +79,7 @@ violations), then unassigns; the fixture user is deleted afterwards.
 `USER_WORKFLOWS` and `docs/TESTING.md` updated.
 
 ### Gates
-`bun run test` **655 tests / 35 files / 11 367 assertions, 0 fail** (assertion
+`bun run test` **655 tests / 35 files / 11 465 assertions, 0 fail** (assertion
 count moved from 11 347 as the new controls enter tree-walking checks; test
 count unchanged — the e2e spec is Playwright, not `bun test`). `tsc --noEmit`
 clean, `eslint` clean. Local Playwright: `product.spec.ts` + `wcag22.spec.ts`
@@ -88,7 +116,7 @@ accessibility laws make that a separate increment); no escalation/approval
 record workflow yet. See `docs/REVIEW_WORKFLOW.md`.
 
 ### Gates
-`bun run test` **655 tests / 35 files / 11 367 assertions, 0 fail** — the new
+`bun run test` **655 tests / 35 files / 11 465 assertions, 0 fail** — the new
 `tests/queue-review.test.ts` adds 23 tests. `tsc --noEmit` and `eslint` clean.
 API `pytest` unchanged at 600 on its last run (no API code touched).
 

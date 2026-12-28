@@ -34,7 +34,7 @@
 
 ## Release implication
 
-The software gates pass (API 600, web 658, parity 164/164 v13, typecheck/lint, eval gate, claims gates) and several critical engineering controls were added this pass. **That does not move the release status** — it remains
+The software gates pass (API 600, web 676, parity 164/164 v13, typecheck/lint, eval gate, claims gates) and several critical engineering controls were added this pass. **That does not move the release status** — it remains
 **NOT READY FOR EXTERNAL PILOT** (`docs/RELEASE_READINESS.md`) because data rights, clinical approval and regulatory classification remain unresolved, and there are no customers or revenue.
 
 ## What this audit is not

@@ -125,7 +125,10 @@ thing to be implemented twice; its boundary sets are asserted equal by a test.
 
 ## 6. What the architecture does not yet support
 
-- Organisations, branches, staff roles/invitations (B2B tenancy).
+- Organisations/branches: organisation and user models exist and user roles are
+  capability-checked; **staff invitations implemented (backend)** —
+  `docs/STAFF_INVITATIONS.md`. Organisation registration UI, branches,
+  organisation settings and multi-patient selection are not built.
 - Pharmacist review queue: **assignment + comments + attribution backend, and the
   review-console UI for assignment/comments** (`docs/REVIEW_WORKFLOW.md`,
   `src/lib/queue-review.ts`, `src/components/app/console.tsx`); escalation

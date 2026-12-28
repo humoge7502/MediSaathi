@@ -36,8 +36,11 @@
   comments, reviewer directory and principal-derived attribution/audit
   (`docs/REVIEW_WORKFLOW.md`) — the console can assign a pending field, add and
   read comments. Escalation workflow and approval-record workflow are not built.
-- **Absent:** organisation onboarding, branches, staff invitations, role-based
-  navigation, institutional analytics, secure exports. See tracker Phase Five.
+- **Absent:** organisation onboarding, branches, role-based navigation,
+  institutional analytics, secure exports, multi-patient selection. **Staff
+  invitations exist as an admin API with token acceptance**
+  (`docs/STAFF_INVITATIONS.md`) — no invite UI or email delivery. See tracker
+  Phase Five.
 
 ## 3. Roles (implemented by capability gate, provisional policy HRD-18)
 
