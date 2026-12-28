@@ -30,6 +30,10 @@ import { sharedRateConfig } from "@/lib/rate-config";
  *    Without that explicit configuration the old in-memory posture remains,
  *    and a store failure falls back to memory instead of removing the ceiling.
  *    Cross-host sharing still needs Redis (P4 swap point).
+ *  - POST /api/auth/login has its own bucket and budget (threat T6), separate
+ *    from the generic write/read limits, so credential attempts cannot consume
+ *    the ordinary API budget and are capped more tightly. It still counts all
+ *    login POSTs, successful or not; account lockout is a separate policy.
  *  - Memory is bounded: at most MAX_KEYS buckets; eviction removes the
  *    OLDEST keys (insertion-order approximation of LRU), never clear-all.
  *  - Mutations carry a same-origin check (defense in depth for the day
@@ -62,6 +66,8 @@ const WRITE_LIMIT = envPositiveNumber(process.env.MEDISAATHI_RATE_WRITE, 60);
 const WRITE_WINDOW_MS = envPositiveNumber(process.env.MEDISAATHI_RATE_WRITE_WINDOW, 60) * 1000;
 const READ_LIMIT = envPositiveNumber(process.env.MEDISAATHI_RATE_READ, 300);
 const READ_WINDOW_MS = envPositiveNumber(process.env.MEDISAATHI_RATE_READ_WINDOW, 60) * 1000;
+const LOGIN_LIMIT = envPositiveNumber(process.env.MEDISAATHI_RATE_LOGIN, 10);
+const LOGIN_WINDOW_MS = envPositiveNumber(process.env.MEDISAATHI_RATE_LOGIN_WINDOW, 60) * 1000;
 const TRUST_PROXY = process.env.MEDISAATHI_TRUST_PROXY === "1";
 const MAX_KEYS = 10_000;
 const EVICT_BATCH = 1_000;
@@ -181,13 +187,14 @@ export async function proxy(req: NextRequest) {
       return res;
     }
 
-    const limit = isWrite ? WRITE_LIMIT : READ_LIMIT;
-    const window = isWrite ? WRITE_WINDOW_MS : READ_WINDOW_MS;
+    const isLogin = req.method === "POST" && req.nextUrl.pathname === "/api/auth/login";
+    const limit = isLogin ? LOGIN_LIMIT : isWrite ? WRITE_LIMIT : READ_LIMIT;
+    const window = isLogin ? LOGIN_WINDOW_MS : isWrite ? WRITE_WINDOW_MS : READ_WINDOW_MS;
     // Separate window per (class, client) — mirroring the FastAPI tier's distinct
     // _WRITES/_READS limiters. A single shared bucket would let read traffic
     // consume the write budget (and vice versa): a read-heavy browser session
     // would 429 its first POST after ~60 combined hits, which is wrong.
-    const key = `${isWrite ? "w" : "r"}:${clientKey(req.headers)}`;
+    const key = `${isLogin ? "l" : isWrite ? "w" : "r"}:${clientKey(req.headers)}`;
 
     if (!(await allowRequest(key, limit, window, Date.now()))) {
       const res = NextResponse.json(

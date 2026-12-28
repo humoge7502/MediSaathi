@@ -96,6 +96,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 | P3-8 | Admin audit read/export and AI-failure read API | **TESTED** | 2026-12-28: `src/lib/audit-query.ts`; `GET /api/audit` and `GET /api/audit/export` (admin, org-scoped, exact action filter, limit clamps, corrupt-meta flag, export truncated flag, JSON attachment/no-store); `GET /api/ai/failures` (admin, org-scoped, sanitized allowlisted fields only). 6 tests/44 assertions (`audit-query.test.ts`); auth e2e extended in place (viewer 403 / owner 200). Team panel read-only Audit activity and AI failure log sections added 2026-12-28 (last 20; no metadata values; Team e2e axe covers them; WCAG reflow passes). No dashboard, alerting or tamper-evidence hash chain yet. |
 | P3-9 | Revocable caregiver links | **TESTED** | 2026-12-28: `CaregiverLink.revokedAt`; `GET /api/family?code` and `acknowledge_by_code` refuse revoked codes; patient list shows active links only; `POST /api/family/revoke` (`care_write`, patient/org scoped conditional update, 404 for foreign/missing/revoked, audit `family.revoked` code-hint only); Family panel Revoke button + invalid/revoked code error state. 3 new tests in `tests/family.test.ts` (file 21 tests / 294 assertions); product e2e family journey now revokes and asserts 403. No code-expiry policy yet. |
 | P3-10 | Eval run cost gate (threat T14) | **TESTED** | 2026-12-28: `POST /api/evals` now calls `guardWith("admin")` BEFORE reading the body; `GET` remains public (published case list, no model call). Audit rows `evals.run` / `evals.failed` carry `{organizationId, actorId}`. Run guard remains as an independent cost control (single-flight + reuse window). `tests/evals-gate.test.ts` 8 tests / 17 assertions: 401 zero model calls, 403 zero calls, authorized reaches suite once, GET no spend, source ordering law. `tests/limits.test.ts` 17 tests still pass. |
+| P3-11 | Login-specific proxy rate budget (threat T6) | **TESTED** | 2026-12-28: `POST /api/auth/login` uses its own proxy bucket (`l:`) and budget `MEDISAATHI_RATE_LOGIN` default 10 per `MEDISAATHI_RATE_LOGIN_WINDOW` default 60 s, read through `envPositiveNumber`, separate from generic write/read buckets. All login attempts count, not only failures; not an account lockout. Env examples, compose web env, DEPLOYMENT table and auth e2e harness updated. `tests/proxy.security.test.ts` adds 2 tests: fresh proxy admits 3 then 429 and generic bucket remains allowed; production default/source check. No account lockout, adaptive challenge or cross-host store. |
 
 ---
 
@@ -137,7 +138,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 
 | ID | Task | Status | Evidence |
 |---|---|---|---|
-| P7-1 | Full suite green | **TESTED** | API 600; web **745 tests / 46 files / 12 142 assertions**; tsc + eslint; next build; parity 164/164 v13; selftest 18/18; eval gate passed |
+| P7-1 | Full suite green | **TESTED** | API 600; web **747 tests / 46 files / 12 152 assertions**; tsc + eslint; next build; parity 164/164 v13; selftest 18/18; eval gate passed |
 | P7-2 | Process-global rate limiter test isolation | **TESTED** | `apps/api/tests/conftest.py` autouse fixture; full suite 577 in one run (`7527104`) |
 | P7-3 | Documented counts derived, not hand-typed | **TESTED** | `tools/check_claims.py --tier api|web` both OK after each count move |
 | P7-4 | CI green on PR #1 | **TESTED** | PR #1 head `37c7ee1`: run `52105902594` **success** after one rerun — the first attempt failed only `e2e/pwa-delivery.spec.ts` ("a reminder … is not announced again on reopen"), a time-window-dependent headed test documented as needing a dose 2–180 min ahead of the real clock; it passed on rerun with no code change (a flake, recorded). Earlier head `9ddc5c2` was green too (run `52104855337`). `mergeable: MERGEABLE`, `mergeStateStatus: CLEAN`. Resolved by merging origin/master (LF dataset hashing, licence detection), fixing demo-check for the H-09 gate, and regenerating the manifest (`59d936cad6bacd07`). |
@@ -190,7 +191,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 
 | Question | Answer, 2026-12-28 |
 |---|---|
-| Do the software gates pass on this branch? | **Yes** — API 600, web 745 / 46 files / 12 142 assertions, parity 164/164, eval gate, claims gates, lint, typecheck, next build |
+| Do the software gates pass on this branch? | **Yes** — API 600, web 747 / 46 files / 12 152 assertions, parity 164/164, eval gate, claims gates, lint, typecheck, next build |
 | Is the branch mergeable into master? | **Yes** — PR #1 `MERGEABLE`/`CLEAN`, CI run `52104855337` **success** on head `9ddc5c2` (master was merged in, not force-pushed; the PR itself has **not** been merged) |
 | Can the product be sold? | **No** — 7 of 8 clinical datasets blocked by licence; HRD-01..09 unresolved |
 | Is a child still screened against adult maxima? | **No** (both tiers refuse since `6acaed9`/`b105d74`) — but the boundary is not clinically approved (HRD-10) |

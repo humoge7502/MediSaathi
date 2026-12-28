@@ -71,6 +71,10 @@ only the literal `"1"` opens the surface, for the cold-clone demo and e2e.
 expired session, a session past its idle window, and any database error during
 lookup (fail-closed). The proxy (`src/proxy.ts`) adds rate limits and a
 cross-origin mutation check (403) but is **not** the authentication authority.
+`POST /api/auth/login` has its own proxy bucket and budget
+(`MEDISAATHI_RATE_LOGIN`, default 10 per 60 s, separate from the generic
+write/read limits). It counts all login attempts, not only failures, and is
+not an account lockout; per-client keys require `MEDISAATHI_TRUST_PROXY=1`.
 
 A static coverage test — `apps/web/tests/auth-gate.test.ts` — fails if a new
 `route.ts` under `src/app/api` neither authenticates nor is on the explicit
@@ -145,3 +149,4 @@ The remaining exposure is a compromised admin session, or a deployment with
 | 2026-12-27 | Initial matrix. Verified by reading routes; added `tests/auth-gate.test.ts` route-coverage gate. Role enforcement was confirmed absent. |
 | 2026-12-27 (later, same day) | **Role enforcement implemented**, not merely recorded: `guardWith(capability)` + `CAPABILITY_ROLES` in `src/lib/auth-gate.ts`; all 11 guarded routes converted; 16 tests including a gate that fails if any route reverts to bare `guard()`. The capability table is a provisional engineering default — registered as **HRD-18** for professional-responsibility sign-off. |
 | 2026-12-28 | **Threat T14 cost gate:** `POST /api/evals` now calls `guardWith("admin")` before reading the body; `GET` stays public (case list only, no model call). Audit rows (`evals.run`, `evals.failed`) carry organisation and actor attribution. New `tests/evals-gate.test.ts` (8 tests / 17 assertions) pins the 401/403 zero-model-call contract and the source ordering; `tests/limits.test.ts` cost laws still pass. |
+| 2026-12-28 | **T6 login budget:** `POST /api/auth/login` gets its own proxy bucket (`l:`) and budget (`MEDISAATHI_RATE_LOGIN`, default 10 per 60 s; `_WINDOW`, default 60 s), separate from generic write/read limits. Counts all login attempts, not an account lockout; per-client keys require `MEDISAATHI_TRUST_PROXY=1`. Env examples, compose, deployment table and e2e-auth harness updated; tests in `proxy.security.test.ts`. |

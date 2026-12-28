@@ -138,7 +138,7 @@ describe("envPositiveNumber (a deploy typo must not become a total outage)", () 
     expect(allow(ok, envPositiveNumber("", 60), MINUTE, 1_000)).toBe(true);
   });
 
-  test("proxy.ts reads its four budgets through the guard", () => {
+  test("proxy.ts reads all six budgets through the guard", () => {
     // The guard only helps if the constants use it. Structural assertion, because
     // the module froze its budgets at import and a test cannot re-read them.
     const src = readFileSync(new URL("../src/proxy.ts", import.meta.url), "utf8");
@@ -146,8 +146,15 @@ describe("envPositiveNumber (a deploy typo must not become a total outage)", () 
     // keeps `envPositiveNumber(process.env.MEDISAATHI_RATE_…` from matching itself.
     expect(src).not.toMatch(/(?<![\w$])Number\(process\.env\.MEDISAATHI_RATE/);
     const guarded = src.match(/envPositiveNumber\(process\.env\.MEDISAATHI_RATE\w+/g) ?? [];
-    expect(guarded).toHaveLength(4);
-    for (const name of ["MEDISAATHI_RATE_WRITE", "MEDISAATHI_RATE_WRITE_WINDOW", "MEDISAATHI_RATE_READ", "MEDISAATHI_RATE_READ_WINDOW"]) {
+    expect(guarded).toHaveLength(6);
+    for (const name of [
+      "MEDISAATHI_RATE_WRITE",
+      "MEDISAATHI_RATE_WRITE_WINDOW",
+      "MEDISAATHI_RATE_READ",
+      "MEDISAATHI_RATE_READ_WINDOW",
+      "MEDISAATHI_RATE_LOGIN",
+      "MEDISAATHI_RATE_LOGIN_WINDOW",
+    ]) {
       expect(src, `${name} no longer goes through envPositiveNumber`).toContain(`envPositiveNumber(process.env.${name}`);
     }
   });
@@ -226,5 +233,60 @@ describe("nonce CSP on document routes (TD-2)", () => {
     const res = await proxyFn(fakeReq("/api/evidence"));
     expect(res.headers.get("x-request-id")).toBeTruthy();
     expect(res.headers.get("content-security-policy")).toBeNull();
+  });
+});
+
+// ------------------------------------------- login-specific budget (T6)
+
+describe("login POST has its own budget (T6 credential-stuffing limit)", () => {
+  test("a fresh proxy admits 3 login POSTs, refuses the 4th, and keeps the generic bucket separate", async () => {
+    const previous = {
+      login: process.env.MEDISAATHI_RATE_LOGIN,
+      window: process.env.MEDISAATHI_RATE_LOGIN_WINDOW,
+      store: process.env.MEDISAATHI_RATE_STORE,
+    };
+    process.env.MEDISAATHI_RATE_LOGIN = "3";
+    process.env.MEDISAATHI_RATE_LOGIN_WINDOW = "60";
+    process.env.MEDISAATHI_RATE_STORE = "memory";
+    try {
+      const mod = await import(`${"../src/proxy"}?login=1`);
+      const freshProxy = (mod as typeof import("../src/proxy")).proxy;
+      const loginReq = () =>
+        ({
+          method: "POST",
+          headers: new Headers(),
+          nextUrl: new URL("http://localhost:3000/api/auth/login"),
+        }) as Parameters<typeof proxyFn>[0];
+
+      for (let i = 0; i < 3; i++) {
+        expect((await freshProxy(loginReq())).status).not.toBe(429);
+      }
+      const blocked = await freshProxy(loginReq());
+      expect(blocked.status).toBe(429);
+      expect(await blocked.json()).toEqual({
+        ok: false,
+        error: "rate limit exceeded; slow down and retry",
+      });
+
+      const other = await freshProxy({
+        method: "GET",
+        headers: new Headers(),
+        nextUrl: new URL("http://localhost:3000/api/evidence"),
+      } as Parameters<typeof proxyFn>[0]);
+      expect(other.status).not.toBe(429);
+    } finally {
+      if (previous.login === undefined) delete process.env.MEDISAATHI_RATE_LOGIN;
+      else process.env.MEDISAATHI_RATE_LOGIN = previous.login;
+      if (previous.window === undefined) delete process.env.MEDISAATHI_RATE_LOGIN_WINDOW;
+      else process.env.MEDISAATHI_RATE_LOGIN_WINDOW = previous.window;
+      if (previous.store === undefined) delete process.env.MEDISAATHI_RATE_STORE;
+      else process.env.MEDISAATHI_RATE_STORE = previous.store;
+    }
+  });
+
+  test("the production default is 10 login POSTs per 60 s", () => {
+    const src = readFileSync(new URL("../src/proxy.ts", import.meta.url), "utf8");
+    expect(src).toContain("envPositiveNumber(process.env.MEDISAATHI_RATE_LOGIN, 10)");
+    expect(src).toContain("envPositiveNumber(process.env.MEDISAATHI_RATE_LOGIN_WINDOW, 60)");
   });
 });

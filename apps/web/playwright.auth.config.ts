@@ -40,6 +40,9 @@ export default defineConfig({
       NODE_ENV: "production",
       MEDISAATHI_RATE_WRITE: "600",
       MEDISAATHI_RATE_READ: "600",
+      // The suite logs in many times from one client in a few seconds; keep that
+      // test harness above the production T6 default (10 login POSTs/min).
+      MEDISAATHI_RATE_LOGIN: "600",
     },
     url: "http://localhost:3458/api/status",
     reuseExistingServer: false,

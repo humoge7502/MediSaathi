@@ -71,16 +71,17 @@ services:
       # port they are correct as shipped, so the default stays 0.
       - MEDISAATHI_TRUST_PROXY=${MEDISAATHI_TRUST_PROXY:-0}
       # Rate limits and the request-body ceiling, with the code's own defaults
-      # written down where an operator can see and change them. The defaults are
-      # spelled out rather than left empty because these values go through
-      # `Number(process.env.X ?? 60)`: a set-but-empty variable is `""`, not
-      # undefined, so `??` passes it straight through and `Number("")` is 0 — a zero
-      # request budget for every write. `${VAR:-default}` covers empty as well as
-      # unset, which is why the fallback lives here and not only in the code.
+      # written down where an operator can see and change them. The code reads
+      # these through `envPositiveNumber` (src/proxy.ts): a blank or non-numeric
+      # value falls back rather than becoming zero. `${VAR:-default}` also covers
+      # empty as well as unset, so the documented default is what ships.
       - MEDISAATHI_RATE_WRITE=${MEDISAATHI_RATE_WRITE:-60}
       - MEDISAATHI_RATE_WRITE_WINDOW=${MEDISAATHI_RATE_WRITE_WINDOW:-60}
       - MEDISAATHI_RATE_READ=${MEDISAATHI_RATE_READ:-300}
       - MEDISAATHI_RATE_READ_WINDOW=${MEDISAATHI_RATE_READ_WINDOW:-60}
+      # Threat T6: dedicated budget for POST /api/auth/login (all attempts).
+      - MEDISAATHI_RATE_LOGIN=${MEDISAATHI_RATE_LOGIN:-10}
+      - MEDISAATHI_RATE_LOGIN_WINDOW=${MEDISAATHI_RATE_LOGIN_WINDOW:-60}
       # SEC-005/TD-18: optional same-host shared limiter (web Prisma DB,
       # RateLimitHit table). `memory` is the default; `sqlite` needs the same
       # >=16-char key secret across web workers. Cross-host needs Redis.

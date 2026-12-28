@@ -3,6 +3,33 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - login-specific proxy rate budget (T6)
+
+Security, 2026-12-28:
+
+- `POST /api/auth/login` now has a dedicated proxy bucket (`l:`) and budget
+  `MEDISAATHI_RATE_LOGIN` (default 10 per `MEDISAATHI_RATE_LOGIN_WINDOW`
+  default 60 s), read via `envPositiveNumber`, separate from the generic
+  write/read limits. All login POSTs count; this is not an account lockout and
+  per-client keys still require `MEDISAATHI_TRUST_PROXY=1`.
+- Env examples (root + web), the `docker-compose.yml` web service,
+  `docs/DEPLOYMENT.md` and the auth e2e harness carry the new values;
+  e2e-auth sets 600 for its high-volume local login tests.
+- Tests: `tests/proxy.security.test.ts` +2 tests - a fresh proxy admits 3 login
+  POSTs, refuses the 4th with 429, and leaves the generic bucket separate; a
+  structural check pins the production defaults. Targeted proxy + env-hygiene
+  33 tests / 93 assertions; full web suite **747 tests / 46 files /
+  12 152 assertions**, 0 fail; API unchanged at 600. `bun run typecheck`,
+  `bun run lint`, `next build` pass.
+- Docs: `docs/THREAT_MODEL.md` T6, `docs/ACCESS_CONTROL_MATRIX.md`,
+  `docs/REPOSITORY_AUDIT.md` F-25, tracker P3-11, security report, deployment
+  table, release-readiness history and `TECH_DEBT` RES-58 updated. Release
+  decision unchanged: NOT READY FOR EXTERNAL PILOT.
+
+### Gates
+`bun run test` **747 tests / 46 files / 12 152 assertions, 0 fail**. API
+unchanged at 600. `bun run typecheck` and `bun run lint` pass.
+
 ## [Unreleased] - authenticated eval run cost gate (T14)
 
 Security/access control, 2026-12-28:
