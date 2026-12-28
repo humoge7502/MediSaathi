@@ -126,9 +126,10 @@ thing to be implemented twice; its boundary sets are asserted equal by a test.
 ## 6. What the architecture does not yet support
 
 - Organisations, branches, staff roles/invitations (B2B tenancy).
-- Pharmacist review queue: **assignment + comments + principal attribution
-  implemented** (`docs/REVIEW_WORKFLOW.md`, `src/lib/queue-review.ts`); review UI,
-  escalation workflow, approval records and turnaround analytics not built.
+- Pharmacist review queue: **assignment + comments + attribution backend, and the
+  review-console UI for assignment/comments** (`docs/REVIEW_WORKFLOW.md`,
+  `src/lib/queue-review.ts`, `src/components/app/console.tsx`); escalation
+  workflow, approval records and turnaround analytics not built.
 - Billing: **technical foundation only** (Prisma models, org-scoped service,
   disabled provider interface, admin read route — `docs/BILLING_FOUNDATIONS.md`);
   no payment collection, no seeded plans/prices, no plan-limit enforcement in

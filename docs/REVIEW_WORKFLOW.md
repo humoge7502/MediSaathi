@@ -2,9 +2,9 @@
 
 **Document ID:** CLIN-WF-001
 **Date:** 2026-12-28
-**Status:** backend implemented and tested; **no review UI, no escalation workflow,
-no separate approval-record workflow yet.** The safety law of the confirm queue
-is unchanged.
+**Status:** backend **and review-console UI** implemented and tested; **no
+escalation workflow and no separate approval-record workflow yet.** The safety
+law of the confirm queue is unchanged.
 
 ## What the confirm queue is
 
@@ -93,15 +93,47 @@ recorded; reviewer list excludes other orgs and non-clinical roles; thin route
 wiring (400 validation / 200 envelope). Full web suite at this change: 655 tests
 / 35 files / 11 347 assertions, 0 fail; typecheck and lint clean.
 
+### UI (`src/components/app/console.tsx`)
+
+Each open queue item now renders:
+
+- a **reviewer select** (`aria-label="Assign field N to a clinical reviewer"`):
+  default "Unassigned" plus the directory from `/api/queue/reviewers` (the
+  current assignee is kept as an option even if the directory did not load).
+  Choosing a reviewer posts `/api/queue/assign`; choosing "Unassigned" posts
+  `assigneeId: null`. Announced via the console's existing `StatusLine`
+  ("Reviewer assigned." / "Assignment cleared."); failures via `AlertLine`.
+- a **Comments** button that loads `/api/queue/comment?prescriptionId=…&fieldIndex=…`,
+  shows "No comments yet." when empty, and reveals a labelled comment input
+  (max 2000) + **Add comment** button. A successful post announces "Comment
+  recorded." and re-reads the list. Errors are shown through `AlertLine`.
+
+The console was already one of the eight "writer" panels, so the status-message
+law (`tests/status.test.ts`) continues to hold: no new `aria-live` regions were
+added, every catch block sets state, and the single-active-draft convention is
+kept (`activeKey` = `prescriptionId:fieldIndex` for the comment box). The
+reviewer directory load 403s for a read-only role; the message is shown and the
+select stays empty.
+
+E2E `e2e/review-workflow.spec.ts` (main dev-open Playwright suite): creates one
+temporary clinician in org_demo via Prisma, verifies an invented brand to queue
+it, opens Review, waits for that clinician in the select, assigns, checks
+`/api/queue` reports `assignedToId`, opens Comments, adds one, sees it listed,
+runs axe (`wcag2a/2aa/21a/21aa/22aa`, no serious/critical violations) with the
+new controls open, then unassigns. It deletes the fixture user afterwards.
+Local run 2026-12-28: **1 passed** (16.7 s).
+
 ## Not built / open
 
-- **Review UI**: the console does not yet show/assign reviewers or comments. (A
-  new UI writer would enter the pinned writer/status-message law in
-  `tests/status.test.ts` and the axe e2e scans — a separate increment.)
 - **Escalation workflow** (e.g. escalate a stuck queue item to a senior
-  reviewer): absent.
+  reviewer): absent. No separate review-case list or review-status beyond the
+  queue state.
 - **Approval records** distinct from the queue transition: absent.
 - **Turnaround / workflow-completion analytics**: absent.
+- **Reviewer directory scope**: `/api/queue/reviewers` returns id/email/role for
+  clinical_write staff of the caller's organisation; this is staff data, not
+  patient data, but showing emails in the select is a product/privacy choice to
+  revisit (names instead of emails).
 - **Named professional reviewer / policy approval** (HRD-12, HRD-18): the
   capability policy remains provisional; this code does not approve it.
 - No role-specific "pharmacist" role exists in `ROLES` (`clinician`/`reviewer`

@@ -3,6 +3,36 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - the review console can assign reviewers and carry comments
+
+Phase Five D UI (follows the review-workflow backend): `src/components/app/console.tsx`
+now renders, for each open confirm-queue item, a reviewer select populated from
+`GET /api/queue/reviewers` (with the current assignee kept as an option even if
+the directory fails to load), and a Comments panel that loads
+`GET /api/queue/comment`, shows "No comments yet." when empty, and posts an
+append-only comment (2000-char limit) with "Comment recorded." announced. Both
+actions reuse the console's existing `StatusLine`/`AlertLine` — no new live
+regions; the writer/status-message law in `tests/status.test.ts` still passes.
+Assignment is announced ("Reviewer assigned." / "Assignment cleared.");
+failures are assertive. Read-only roles get the reviewer-directory 403 message
+and an empty select.
+
+E2E `e2e/review-workflow.spec.ts` (main dev-open Playwright suite; run locally
+1 passed, 16.7 s): creates one temporary clinician in org_demo via Prisma,
+verifies an invented brand to queue it, assigns that clinician, asserts
+`/api/queue` carries the `assignedToId`, adds and reads a comment, runs axe
+(wcag2a/2aa/21a/21aa/22aa) with the new controls open (no serious/critical
+violations), then unassigns; the fixture user is deleted afterwards.
+`docs/REVIEW_WORKFLOW.md`, tracker P5-2, `ARCHITECTURE_CURRENT`,
+`USER_WORKFLOWS` and `docs/TESTING.md` updated.
+
+### Gates
+`bun run test` **655 tests / 35 files / 11 350 assertions, 0 fail** (assertion
+count moved from 11 347 as the new controls enter tree-walking checks; test
+count unchanged — the e2e spec is Playwright, not `bun test`). `tsc --noEmit`
+clean, `eslint` clean. Local Playwright: `product.spec.ts` + `wcag22.spec.ts`
+31 passed; `review-workflow.spec.ts` 1 passed.
+
 ## [Unreleased] - review queue gains assignment, comments and real attribution
 
 Phase Five D slice: the confirm queue (which blocks plan generation until a
@@ -34,7 +64,7 @@ accessibility laws make that a separate increment); no escalation/approval
 record workflow yet. See `docs/REVIEW_WORKFLOW.md`.
 
 ### Gates
-`bun run test` **655 tests / 35 files / 11 347 assertions, 0 fail** — the new
+`bun run test` **655 tests / 35 files / 11 350 assertions, 0 fail** — the new
 `tests/queue-review.test.ts` adds 23 tests. `tsc --noEmit` and `eslint` clean.
 API `pytest` unchanged at 600 on its last run (no API code touched).
 

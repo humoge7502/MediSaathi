@@ -32,10 +32,10 @@
 
 - A clinician can run verify, resolve the confirm queue, build a plan, manage
   reminders/doses via the same single-patient surface.
-- **Partially present (backend):** confirm-queue assignment, reviewer comments,
-  reviewer directory and principal-derived attribution/audit
-  (`docs/REVIEW_WORKFLOW.md`) — there is no review UI, escalation workflow or
-  approval-record workflow yet.
+- **Present (backend + review console UI):** confirm-queue assignment, reviewer
+  comments, reviewer directory and principal-derived attribution/audit
+  (`docs/REVIEW_WORKFLOW.md`) — the console can assign a pending field, add and
+  read comments. Escalation workflow and approval-record workflow are not built.
 - **Absent:** organisation onboarding, branches, staff invitations, role-based
   navigation, institutional analytics, secure exports. See tracker Phase Five.
 

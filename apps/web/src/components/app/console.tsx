@@ -35,8 +35,29 @@ interface OpenItem {
   band: string;
   why: string;
   state: string;
+  assignedToId: string | null;
   createdAt: string;
   prescription: { verdict: string; confidence: number; rawText: string; createdAt: string };
+}
+
+interface Reviewer {
+  id: string;
+  email: string;
+  role: string;
+}
+
+interface ReviewerComment {
+  id: string;
+  fieldIndex: number;
+  authorId: string | null;
+  authorRole: string;
+  body: string;
+  createdAt: string;
+}
+
+interface CommentsResponse {
+  comments: ReviewerComment[];
+  count: number;
 }
 
 interface OpenResponse {
@@ -93,6 +114,17 @@ export function ReviewConsole() {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  // Phase Five D: reviewer assignment + append-only comments. `activeKey` is
+  // `${prescriptionId}:${fieldIndex}` — the one item the comment box belongs to
+  // (the same single-active-draft convention as `activeId` for brand/note).
+  const [reviewers, setReviewers] = useState<Reviewer[]>([]);
+  const [commentsByKey, setCommentsByKey] = useState<Record<string, ReviewerComment[]>>({});
+  const [openComments, setOpenComments] = useState<Record<string, boolean>>({});
+  const [activeKey, setActiveKey] = useState<string | null>(null);
+  const [commentText, setCommentText] = useState("");
+
+  const keyOf = (item: { prescriptionId: string; fieldIndex: number }) =>
+    `${item.prescriptionId}:${item.fieldIndex}`;
 
   const refreshOpen = useCallback(async () => {
     try {
@@ -112,6 +144,14 @@ export function ReviewConsole() {
     api<OpenResponse>("/api/queue")
       .then((r) => { setOpen(r.open); setError(null); })
       .catch((e) => setError(e instanceof Error ? e.message : "Could not load the queue"));
+  }, []);
+
+  // The reviewer directory needs clinical_write; a read-only role gets a 403
+  // here, which simply leaves the select empty and shows the message.
+  useEffect(() => {
+    api<{ reviewers: Reviewer[] }>("/api/queue/reviewers")
+      .then((r) => setReviewers(r.reviewers))
+      .catch((e) => setError(e instanceof Error ? e.message : "Could not load reviewers"));
   }, []);
 
   const loadDetail = useCallback(async (prescriptionId: string) => {
@@ -156,6 +196,62 @@ export function ReviewConsole() {
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Resolve failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function assign(item: OpenItem, assigneeId: string) {
+    setBusy(true);
+    setNotice(null);
+    try {
+      await post<{ assignedToId: string | null }>("/api/queue/assign", {
+        prescriptionId: item.prescriptionId,
+        fieldIndex: item.fieldIndex,
+        assigneeId: assigneeId || null,
+      });
+      setNotice(assigneeId ? "Reviewer assigned." : "Assignment cleared.");
+      await refreshOpen();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Assignment failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function loadComments(item: OpenItem) {
+    try {
+      const r = await api<CommentsResponse>(
+        `/api/queue/comment?prescriptionId=${encodeURIComponent(item.prescriptionId)}&fieldIndex=${item.fieldIndex}`,
+      );
+      const k = keyOf(item);
+      setCommentsByKey((m) => ({ ...m, [k]: r.comments }));
+      setOpenComments((m) => ({ ...m, [k]: true }));
+      setActiveKey(k);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not load comments");
+    }
+  }
+
+  async function addComment(item: OpenItem) {
+    if (activeKey !== keyOf(item)) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      await post<{ comment: ReviewerComment }>("/api/queue/comment", {
+        prescriptionId: item.prescriptionId,
+        fieldIndex: item.fieldIndex,
+        body: commentText,
+      });
+      setNotice("Comment recorded.");
+      setCommentText("");
+      const r = await api<CommentsResponse>(
+        `/api/queue/comment?prescriptionId=${encodeURIComponent(item.prescriptionId)}&fieldIndex=${item.fieldIndex}`,
+      );
+      const k = keyOf(item);
+      setCommentsByKey((m) => ({ ...m, [k]: r.comments }));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not add the comment");
     } finally {
       setBusy(false);
     }
@@ -278,6 +374,77 @@ export function ReviewConsole() {
                     Audit trail
                   </button>
                 </div>
+
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <select
+                    aria-label={`Assign field ${item.fieldIndex} to a clinical reviewer`}
+                    value={item.assignedToId ?? ""}
+                    disabled={busy}
+                    onChange={(e) => {
+                      setActiveKey(keyOf(item));
+                      void assign(item, e.target.value);
+                    }}
+                    className="rounded-full border bg-background px-3 py-1.5 text-xs outline-none focus:ring-2 focus:ring-[color:var(--ring)] disabled:opacity-40"
+                  >
+                    <option value="">Unassigned</option>
+                    {item.assignedToId && !reviewers.some((r) => r.id === item.assignedToId) && (
+                      <option value={item.assignedToId}>{item.assignedToId}</option>
+                    )}
+                    {reviewers.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.email} ({r.role})
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => { void loadComments(item); }}
+                    className="rounded-full border px-4 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-secondary"
+                  >
+                    Comments
+                  </button>
+                </div>
+
+                {openComments[keyOf(item)] && (
+                  <div className="vy-fade-up mt-3 rounded-lg border p-4">
+                    <p className="vy-eyebrow">Reviewer comments · field {item.fieldIndex}</p>
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <input
+                        aria-label={`Comment on field ${item.fieldIndex}`}
+                        value={activeKey === keyOf(item) ? commentText : ""}
+                        maxLength={2000}
+                        onFocus={() => setActiveKey(keyOf(item))}
+                        onChange={(e) => {
+                          setActiveKey(keyOf(item));
+                          setCommentText(e.target.value);
+                        }}
+                        placeholder="reviewer note"
+                        className="min-w-0 flex-1 rounded-full border bg-background px-3 py-1.5 text-xs outline-none focus:ring-2 focus:ring-[color:var(--ring)]"
+                      />
+                      <button
+                        type="button"
+                        disabled={busy || !(activeKey === keyOf(item) && commentText.trim())}
+                        onClick={() => { void addComment(item); }}
+                        className="rounded-full px-4 py-1.5 text-xs font-semibold text-white transition-transform hover:scale-[1.02] disabled:opacity-40"
+                        style={{ background: "var(--vy-pine)" }}
+                      >
+                        Add comment
+                      </button>
+                    </div>
+                    {(commentsByKey[keyOf(item)] ?? []).length > 0 ? (
+                      <ol className="mt-2 space-y-1 text-[11px] text-muted-foreground">
+                        {(commentsByKey[keyOf(item)] ?? []).map((c) => (
+                          <li key={c.id} className="whitespace-pre-wrap break-words">
+                            {c.createdAt} · {c.authorRole}
+                            {c.authorId ? ` (${c.authorId.slice(0, 8)}…)` : ""}: {c.body}
+                          </li>
+                        ))}
+                      </ol>
+                    ) : (
+                      <p className="mt-2 text-[11px] text-muted-foreground">No comments yet.</p>
+                    )}
+                  </div>
+                )}
 
                 {isActive && status && (
                   <div className="vy-fade-up mt-4 rounded-lg border p-4">
