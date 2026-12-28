@@ -36,6 +36,10 @@ only the literal `"1"` opens the surface, for the cold-clone demo and e2e.
 | `/api/plans` | GET, POST | ✅ | patient data |
 | `/api/queue` | GET, POST | ✅ | patient data |
 | `/api/queue/history` | GET | ✅ | patient data |
+| `/api/queue/assign` | POST | ✅ | patient data (assignee user id) — `clinical_write` |
+| `/api/queue/comment` | GET, POST | ✅ | patient review comments — `read` / `clinical_write` |
+| `/api/queue/reviewers` | GET | ✅ | org staff directory (id, email, role) — `clinical_write` |
+| `/api/billing/overview` | GET | ✅ | billing state — `admin` |
 | `/api/doses/action` | POST | ✅ | patient data |
 | `/api/family` | GET, POST | ✅ | patient data |
 | `/api/reminders` | GET, POST | ✅ | patient data |
@@ -70,10 +74,10 @@ check cannot drift apart at a new write route. The policy lives as data in
 
 | Capability | Roles allowed | Routes |
 |---|---|---|
-| `read` | owner, admin, clinician, reviewer, caregiver, viewer | analytics, copilot, metrics, plans GET, queue GET, queue/history, family GET, reminders GET |
+| `read` | owner, admin, clinician, reviewer, caregiver, viewer | analytics, copilot, metrics, plans GET, queue GET, queue/history, queue/comment GET, family GET, reminders GET |
 | `care_write` | owner, admin, clinician, reviewer, caregiver | doses/action, family POST, reminders POST |
-| `clinical_write` | owner, admin, clinician, reviewer | verify, plans POST, queue POST (resolve) |
-| `admin` | owner, admin | seed (demo reset) |
+| `clinical_write` | owner, admin, clinician, reviewer | verify, plans POST, queue POST (resolve), queue/assign, queue/comment POST, queue/reviewers |
+| `admin` | owner, admin | seed (demo reset), billing/overview |
 
 Refusal is `403 {"ok":false,"error":"forbidden for this role"}` — distinct from
 the gate's `401`, so a client can tell "not logged in" from "not permitted".

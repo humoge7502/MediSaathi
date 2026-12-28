@@ -3,7 +3,7 @@ import {
   ok, fail, audit, bumpMetric, parseStored, UnreadableRecordError, readJson, bodyError,
   prescriptionInScope,
 } from "@/lib/api-helpers";
-import { currentPrincipal, scopeFor } from "@/lib/session";
+import { scopeFor } from "@/lib/session";
 import { guardWith, isRefusal } from "@/lib/auth-gate";
 import { normalizeLine, runSafetyPlane, overallConfidence } from "@/lib/safety/engine";
 import { DEFAULT_THRESHOLD_SET_ID } from "@/lib/safety/gate";
@@ -79,6 +79,7 @@ export async function GET(req: Request) {
       band: row.band,
       why: row.why,
       state: row.state,
+      assignedToId: row.assignedToId,
       createdAt: row.createdAt,
       prescription: {
         verdict: row.prescription.verdict,
@@ -126,7 +127,7 @@ export async function POST(req: Request) {
   const prescriptionId = typeof rawId === "string" ? rawId : null;
   const brandText = typeof body.brandText === "string" ? body.brandText : null;
   const note = typeof body.note === "string" ? body.note.slice(0, 500) : null;
-  const actor = typeof body.actor === "string" ? body.actor.slice(0, 60) : "pharmacist";
+  const requestedActor = typeof body.actor === "string" ? body.actor.slice(0, 60) : "pharmacist";
   if (!prescriptionId || typeof fieldIndex !== "number" || typeof accepted !== "boolean") {
     return fail("prescriptionId, fieldIndex and accepted are required");
   }
@@ -135,7 +136,12 @@ export async function POST(req: Request) {
   // re-decided by a length rule. Note and actor are prose, so they may clamp.
   if (brandText && brandText.length > 200) return fail("brandText is too long (max 200 chars)");
 
-  const principal = await currentPrincipal();
+  // Attribution (SEC-009): an authenticated caller's identity comes from the
+  // validated session (the `gate` principal), never from the request body. The
+  // free-text `actor` is honoured only on the anonymous demo/dev-open path.
+  const principal = gate;
+  const actor = principal.authenticated && principal.userId ? principal.userId : requestedActor;
+  const attribution = { organizationId: principal.organizationId, actorId: principal.userId };
   const prescription = await db.prescription.findUnique({ where: { id: prescriptionId } });
   // TWO DIFFERENT ABSENCES, ONE ANSWER. "This prescription does not exist" and
   // "it exists but belongs to another organisation" must be indistinguishable,
@@ -164,7 +170,7 @@ export async function POST(req: Request) {
 
   // Replay law: a terminal row is never re-mutated (double-tap / retry / script).
   if (row.state !== "pending") {
-    await audit("queue.replayed", { prescriptionId, fieldIndex, state: row.state });
+    await audit("queue.replayed", { prescriptionId, fieldIndex, state: row.state }, attribution);
     return ok({
       status: "already_resolved",
       item: row,
@@ -188,7 +194,7 @@ export async function POST(req: Request) {
     contexts = parseStored<string[]>(prescription.contextsJson, "declared patient contexts");
   } catch (e) {
     if (e instanceof UnreadableRecordError) {
-      await audit("queue.unreadable_record", { prescriptionId });
+      await audit("queue.unreadable_record", { prescriptionId }, attribution);
       return fail(e.message, 409);
     }
     throw e;
@@ -232,6 +238,7 @@ export async function POST(req: Request) {
     resolvedBrand:
       accepted && fieldIndex !== 0 ? (lines[fieldIndex - 1]?.raw ?? null) : null,
     actor,
+    actorId: principal.userId,
     note:
       fieldIndex === 0
         ? accepted
@@ -250,7 +257,7 @@ export async function POST(req: Request) {
     });
     await Promise.all([
       bumpMetric(principal.organizationId, "queue_resolved"),
-      audit("queue.resolve", { prescriptionId, fieldIndex, accepted, verdict: "confirm_queue" }),
+      audit("queue.resolve", { prescriptionId, fieldIndex, accepted, verdict: "confirm_queue" }, attribution),
     ]);
     return ok({
       status: "resolved",
@@ -303,7 +310,7 @@ export async function POST(req: Request) {
   await syncQueue(prescriptionId, confirmQueue);
   await Promise.all([
     bumpMetric(principal.organizationId, "queue_resolved"),
-    audit("queue.resolve", { prescriptionId, fieldIndex, accepted, verdict: finalVerdict, regimenEscalated: escalated }),
+    audit("queue.resolve", { prescriptionId, fieldIndex, accepted, verdict: finalVerdict, regimenEscalated: escalated }, attribution),
   ]);
 
   return ok({

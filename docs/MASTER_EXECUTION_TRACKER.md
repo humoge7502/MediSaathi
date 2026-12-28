@@ -108,7 +108,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 | ID | Task | Status | Evidence |
 |---|---|---|---|
 | P5-1 | Organisations / branches / roles | **NOT_STARTED** | current app is single-patient-scope product tier; no org model observed in this pass |
-| P5-2 | Pharmacist review workflow | **NOT_STARTED** | confirm queue exists; no role-based review workflow implemented |
+| P5-2 | Pharmacist review workflow | **IN_PROGRESS (assignment + comments + attribution)** | 2026-12-28: `ConfirmQueueItem.assignedToId`, append-only `QueueComment`, `QueueTransition.actorId`; org-scoped service `src/lib/queue-review.ts` (assignee must be a same-org user with `clinical_write`; foreign/missing/unclaimed rows share one 404; resolved items 409) and routes `POST /api/queue/assign`, `GET/POST /api/queue/comment`, `GET /api/queue/reviewers`; `POST /api/queue` now derives actor/actorId from the auth principal (not the request body) and writes attributed audit rows. 23 tests (`tests/queue-review.test.ts`). **Not built**: review UI, escalation workflow, approval records, turnaround analytics. See `docs/REVIEW_WORKFLOW.md` |
 | P5-3 | Org-level analytics/reporting | **NOT_STARTED** | |
 | P5-4 | Multilingual instructions | **IMPLEMENTED** | NLG templates (`apps/api/app/nlg/templates.py`), spoken plan, en/ta/hi; no clinical approval of wording |
 

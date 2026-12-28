@@ -128,11 +128,18 @@ model ConfirmQueueItem {
   resolvedBrand     String?
   actor             String   @default("system")
   note              String   @default("")
+  // Phase Five review workflow: the clinical reviewer this pending item is
+  // assigned to. Optional — an unassigned item is the queue's normal state.
+  // Set only through src/lib/queue-review.ts, which verifies the assignee is a
+  // user of the same organisation with the clinical_write capability.
+  assignedToId      String?
+  assignedTo        User?    @relation("QueueAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
   @@unique([prescriptionId, fieldIndex])
   @@index([prescriptionId, state])
+  @@index([assignedToId])
 }
 
 // Append-only audit of every queue transition (first transition wins).
@@ -143,10 +150,31 @@ model QueueTransition {
   fromState      String
   toState        String
   actor          String   @default("system")
+  // Principal user id when the transition was made by an authenticated session.
+  // NULL means "no authenticated actor" (the demo/dev-open path) — never a
+  // guessed id. `actor` stays as the display label for old rows.
+  actorId        String?
   note           String   @default("")
   createdAt      DateTime @default(now())
 
   @@index([prescriptionId, fieldIndex])
+}
+
+// Reviewer comments on a queued field (Phase Five review workflow). Append-only:
+// a comment is never edited or deleted by the API, so the review discussion stays
+// part of the clinical record. `authorId` is the authenticated principal's user
+// id (NULL on the demo/dev-open path, never invented).
+model QueueComment {
+  id             String   @id @default(cuid())
+  prescriptionId String
+  fieldIndex     Int
+  authorId       String?
+  author         User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  authorRole     String   @default("system")
+  body           String
+  createdAt      DateTime @default(now())
+
+  @@index([prescriptionId, fieldIndex, createdAt])
 }
 
 model TherapyPlan {
@@ -286,6 +314,8 @@ model User {
   role           String    @default("clinician")
   createdAt      DateTime  @default(now())
   sessions       Session[]
+  assignedQueueItems ConfirmQueueItem[] @relation("QueueAssignee")
+  queueComments  QueueComment[]
 
   @@index([organizationId])
 }

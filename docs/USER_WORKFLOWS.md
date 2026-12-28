@@ -32,9 +32,12 @@
 
 - A clinician can run verify, resolve the confirm queue, build a plan, manage
   reminders/doses via the same single-patient surface.
+- **Partially present (backend):** confirm-queue assignment, reviewer comments,
+  reviewer directory and principal-derived attribution/audit
+  (`docs/REVIEW_WORKFLOW.md`) — there is no review UI, escalation workflow or
+  approval-record workflow yet.
 - **Absent:** organisation onboarding, branches, staff invitations, role-based
-  navigation, pharmacist review queue with assignment/comments/approval/audit
-  history, institutional analytics, secure exports. See tracker Phase Five.
+  navigation, institutional analytics, secure exports. See tracker Phase Five.
 
 ## 3. Roles (implemented by capability gate, provisional policy HRD-18)
 
@@ -44,6 +47,8 @@ capabilities `read`, `care_write`, `clinical_write`, `admin`
 
 ## 4. Not implemented, stated
 
-Clinic onboarding and organisation/branch setup as a product UI; subscription
-and billing; consent records UI beyond the API `consent` endpoints; multi-patient
+Clinic onboarding and organisation/branch setup as a product UI; billing is
+foundation-only (models, service, disabled provider, admin read route — no
+payment collection, no UI); consent records UI beyond the API `consent`
+endpoints; multi-patient
 selection within an organisation (the app currently serves one patient per org).

@@ -1,0 +1,379 @@
+/**
+ * Pharmacist review workflow extensions (Phase Five D): assignment and
+ * comments on the confirm queue — org-scoped, role-gated, attributed.
+ *
+ * The queue's safety law is unchanged by this feature (tested elsewhere):
+ * assignment and comments never resolve a field and never unblock a plan.
+ * These tests pin the new boundaries:
+ *  - an assignee must be a clinical reviewer OF THE CALLER'S ORGANISATION;
+ *  - missing / foreign / unclaimed queue rows all answer with one 404 text;
+ *  - comments are append-only and attributed to the authenticated principal;
+ *  - audit rows for assign/unassign/comment carry organisation + actor id.
+ */
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { execSync } from "node:child_process";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const dbDir = mkdtempSync(join(tmpdir(), "medisaathi-queue-review-test-"));
+const dbUrl = `file:${join(dbDir, "test.db")}`;
+process.env.DATABASE_URL = dbUrl;
+setDefaultTimeout(20_000);
+
+const { db } = await import("@/lib/db");
+const svc = await import("@/lib/queue-review");
+const { queueHistory, queueStatus, resolveQueueField } = await import("@/lib/queue");
+type Principal = import("@/lib/session").Principal;
+
+const ORG_A = "org_qr_a";
+const ORG_B = "org_qr_b";
+
+let rxPending: string;
+let rxResolved: string;
+let rxNoRow: string;
+let rxUnclaimed: string;
+let rxForeign: string;
+let rxResolvedAssign: string;
+
+let reviewerA: { id: string };
+let ownerA: { id: string };
+let viewerA: { id: string };
+let caregiverA: { id: string };
+let reviewerB: { id: string };
+
+function principal(userId: string, role: Principal["role"], organizationId: string, authenticated = true): Principal {
+  return { organizationId, userId, role, authenticated };
+}
+
+let R: Principal;
+let O: Principal;
+let FOREIGN: Principal;
+
+async function cleanup() {
+  const orgIds = [ORG_A, ORG_B];
+  const patients = await db.patient.findMany({
+    where: { organizationId: { in: orgIds } },
+    select: { id: true },
+  });
+  const patientIds = patients.map((p) => p.id);
+  // Our prescriptions: claimed ones point at our patients, and the unclaimed
+  // fixture (patientId null) is found by its QR-TEST rawText tag. Queue rows
+  // must go before the prescriptions they reference.
+  const prescriptions = await db.prescription.findMany({
+    where: { OR: [{ patientId: { in: patientIds } }, { rawText: { contains: "QR-TEST-" } }] },
+    select: { id: true },
+  });
+  const rxIds = prescriptions.map((p) => p.id);
+  if (rxIds.length) {
+    await db.queueComment.deleteMany({ where: { prescriptionId: { in: rxIds } } });
+    await db.queueTransition.deleteMany({ where: { prescriptionId: { in: rxIds } } });
+    await db.confirmQueueItem.deleteMany({ where: { prescriptionId: { in: rxIds } } });
+    await db.prescription.deleteMany({ where: { id: { in: rxIds } } });
+  }
+  await db.queueComment.deleteMany({ where: { author: { organizationId: { in: orgIds } } } });
+  await db.patient.deleteMany({ where: { organizationId: { in: orgIds } } });
+  await db.session.deleteMany({ where: { user: { organizationId: { in: orgIds } } } });
+  await db.auditLog.deleteMany({ where: { organizationId: { in: orgIds } } });
+  await db.user.deleteMany({ where: { organizationId: { in: orgIds } } });
+  await db.organization.deleteMany({ where: { id: { in: orgIds } } });
+}
+
+beforeAll(async () => {
+  execSync("bunx prisma db push --skip-generate", {
+    cwd: join(__dirname, ".."),
+    env: { ...process.env, DATABASE_URL: dbUrl },
+    stdio: "pipe",
+  });
+  await cleanup();
+
+  await db.organization.create({ data: { id: ORG_A, name: "Queue review clinic A" } });
+  await db.organization.create({ data: { id: ORG_B, name: "Queue review clinic B" } });
+
+  reviewerA = await db.user.create({ data: { organizationId: ORG_A, email: "qr.reviewer@example.invalid", passwordHash: "scrypt$32768$8$1$AA==$AA==", role: "clinician" }, select: { id: true } });
+  ownerA = await db.user.create({ data: { organizationId: ORG_A, email: "qr.owner@example.invalid", passwordHash: "scrypt$32768$8$1$AA==$AA==", role: "owner" }, select: { id: true } });
+  viewerA = await db.user.create({ data: { organizationId: ORG_A, email: "qr.viewer@example.invalid", passwordHash: "scrypt$32768$8$1$AA==$AA==", role: "viewer" }, select: { id: true } });
+  caregiverA = await db.user.create({ data: { organizationId: ORG_A, email: "qr.caregiver@example.invalid", passwordHash: "scrypt$32768$8$1$AA==$AA==", role: "caregiver" }, select: { id: true } });
+  reviewerB = await db.user.create({ data: { organizationId: ORG_B, email: "qr.reviewer.b@example.invalid", passwordHash: "scrypt$32768$8$1$AA==$AA==", role: "clinician" }, select: { id: true } });
+
+  R = principal(reviewerA.id, "clinician", ORG_A);
+  O = principal(ownerA.id, "owner", ORG_A);
+  FOREIGN = principal(reviewerB.id, "clinician", ORG_B);
+
+  const patientA = await db.patient.create({
+    data: { organizationId: ORG_A, name: "QR-TEST patient A", ageYears: 60, sex: "female", contexts: "" },
+  });
+  const patientB = await db.patient.create({
+    data: { organizationId: ORG_B, name: "QR-TEST patient B", ageYears: 55, sex: "male", contexts: "" },
+  });
+
+  async function makeRx(patientId: string | null, claim: boolean, tag: string) {
+    const rx = await db.prescription.create({
+      data: {
+        rawText: `QR-TEST-${tag} Tab Dolo 650 - 1-0-1`,
+        verdict: "confirm_queue",
+        confidence: 0.5,
+        extractionJson: JSON.stringify({ lines: [{ raw: `Tab Dolo 650 - 1-0-1`, confidence: 0.5 }], engine: "test" }),
+        findingsJson: "[]",
+        engineSnapshot: "test",
+        patientId,
+        claimedAt: claim ? new Date() : null,
+      },
+    });
+    return rx;
+  }
+
+  const p1 = await makeRx(patientA.id, true, "PENDING");
+  const p2 = await makeRx(patientA.id, true, "RESOLVED");
+  const p3 = await makeRx(patientA.id, true, "NOROW");
+  const p4 = await makeRx(patientA.id, true, "RESOLVED-ASSIGN");
+  const p5 = await makeRx(patientB.id, true, "FOREIGN");
+  const p6 = await makeRx(null, false, "UNCLAIMED");
+  rxPending = p1.id;
+  rxResolved = p2.id;
+  rxNoRow = p3.id;
+  rxResolvedAssign = p4.id;
+  rxForeign = p5.id;
+  rxUnclaimed = p6.id;
+
+  await db.confirmQueueItem.create({ data: { prescriptionId: rxPending, fieldIndex: 1, rawText: "Dolo", state: "pending" } });
+  await db.confirmQueueItem.create({ data: { prescriptionId: rxResolved, fieldIndex: 1, rawText: "Dolo", state: "confirmed" } });
+  await db.confirmQueueItem.create({ data: { prescriptionId: rxResolvedAssign, fieldIndex: 1, rawText: "Dolo", state: "pending" } });
+  await db.confirmQueueItem.create({ data: { prescriptionId: rxForeign, fieldIndex: 1, rawText: "Dolo", state: "pending" } });
+  await db.confirmQueueItem.create({ data: { prescriptionId: rxUnclaimed, fieldIndex: 1, rawText: "Dolo", state: "pending" } });
+}, 120_000);
+
+afterAll(async () => {
+  await cleanup();
+}, 60_000);
+
+describe("queue assignment", () => {
+  test("assigns a pending item to a same-organisation clinical reviewer", async () => {
+    const res = await svc.assignQueueItem(O, { prescriptionId: rxPending, fieldIndex: 1, assigneeId: reviewerA.id });
+    expect(res).toEqual({ ok: true, assignedToId: reviewerA.id });
+    const row = await db.confirmQueueItem.findUnique({
+      where: { prescriptionId_fieldIndex: { prescriptionId: rxPending, fieldIndex: 1 } },
+    });
+    expect(row!.assignedToId).toBe(reviewerA.id);
+    // Queue status exposes the assignee; the item is STILL pending/blocking.
+    const status = await queueStatus(rxPending);
+    expect(status.items[0].assignedToId).toBe(reviewerA.id);
+    expect(status.pending).toBe(1);
+    expect(status.blocked).toBe(true);
+  });
+
+  test("the assignment audit row names the organisation and the authenticated actor", async () => {
+    const row = await db.auditLog.findFirst({
+      where: { action: "queue.assigned", organizationId: ORG_A },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(row).not.toBeNull();
+    expect(row!.actorId).toBe(ownerA.id);
+    expect(JSON.parse(row!.metaJson)).toMatchObject({ prescriptionId: rxPending, fieldIndex: 1, assigneeId: reviewerA.id });
+  });
+
+  test("unassigning (assigneeId null) clears the assignee", async () => {
+    expect(await svc.assignQueueItem(O, { prescriptionId: rxPending, fieldIndex: 1, assigneeId: null })).toEqual({
+      ok: true,
+      assignedToId: null,
+    });
+    const row = await db.confirmQueueItem.findUnique({
+      where: { prescriptionId_fieldIndex: { prescriptionId: rxPending, fieldIndex: 1 } },
+    });
+    expect(row!.assignedToId).toBeNull();
+  });
+
+  test("refuses an assignee from another organisation", async () => {
+    const res = await svc.assignQueueItem(O, { prescriptionId: rxPending, fieldIndex: 1, assigneeId: reviewerB.id });
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.status).toBe(422);
+      expect(res.error).toBe("assignee is not a clinical reviewer in this organisation");
+    }
+  });
+
+  test("refuses same-organisation users without clinical_write (viewer, caregiver)", async () => {
+    for (const id of [viewerA.id, caregiverA.id]) {
+      const res = await svc.assignQueueItem(O, { prescriptionId: rxPending, fieldIndex: 1, assigneeId: id });
+      expect(res.ok).toBe(false);
+      if (!res.ok) expect(res.status).toBe(422);
+    }
+  });
+
+  test("refuses an unknown assignee id with the same 422 answer", async () => {
+    const res = await svc.assignQueueItem(O, { prescriptionId: rxPending, fieldIndex: 1, assigneeId: "not-a-user-id" });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.status).toBe(422);
+  });
+
+  test("a foreign prescription is the same 404 as a missing queue row", async () => {
+    const foreign = await svc.assignQueueItem(O, { prescriptionId: rxForeign, fieldIndex: 1, assigneeId: reviewerA.id });
+    const missingRow = await svc.assignQueueItem(O, { prescriptionId: rxNoRow, fieldIndex: 1, assigneeId: reviewerA.id });
+    const missingRx = await svc.assignQueueItem(O, { prescriptionId: "no-such-prescription", fieldIndex: 1, assigneeId: reviewerA.id });
+    for (const res of [foreign, missingRow, missingRx]) {
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.status).toBe(404);
+        expect(res.error).toBe(svc.QUEUE_ITEM_NOT_FOUND);
+      }
+    }
+  });
+
+  test("an unclaimed prescription (patientId + claimedAt null) is out of scope", async () => {
+    const res = await svc.assignQueueItem(O, { prescriptionId: rxUnclaimed, fieldIndex: 1, assigneeId: reviewerA.id });
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.status).toBe(404);
+      expect(res.error).toBe(svc.QUEUE_ITEM_NOT_FOUND);
+    }
+  });
+
+  test("a resolved queue item cannot be assigned (409)", async () => {
+    const res = await svc.assignQueueItem(O, { prescriptionId: rxResolved, fieldIndex: 1, assigneeId: reviewerA.id });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.status).toBe(409);
+  });
+
+  test("invalid input is a 400", async () => {
+    const cases = [
+      { prescriptionId: "", fieldIndex: 1, assigneeId: null },
+      { prescriptionId: rxPending, fieldIndex: -1, assigneeId: null },
+      { prescriptionId: rxPending, fieldIndex: 1.5, assigneeId: null },
+      { prescriptionId: rxPending, fieldIndex: 1, assigneeId: 7 },
+    ];
+    for (const input of cases) {
+      const res = await svc.assignQueueItem(O, input);
+      expect(res.ok).toBe(false);
+      if (!res.ok) expect(res.status).toBe(400);
+    }
+  });
+
+  test("a clinical reviewer (not only an owner) may assign", async () => {
+    const res = await svc.assignQueueItem(R, { prescriptionId: rxResolvedAssign, fieldIndex: 1, assigneeId: reviewerA.id });
+    expect(res).toEqual({ ok: true, assignedToId: reviewerA.id });
+  });
+});
+
+describe("review comments", () => {
+  test("a clinician comment is appended with the principal as author and attributed in the audit log", async () => {
+    const res = await svc.addQueueComment(R, {
+      prescriptionId: rxPending,
+      fieldIndex: 1,
+      body: "  Brand read looks like a partial Dolo; confirm strength before resolving.  ",
+    });
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.comment.body).toBe("Brand read looks like a partial Dolo; confirm strength before resolving.");
+      expect(res.comment.authorId).toBe(reviewerA.id);
+      expect(res.comment.authorRole).toBe("clinician");
+    }
+    const auditRow = await db.auditLog.findFirst({
+      where: { action: "queue.comment", organizationId: ORG_A },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(auditRow).not.toBeNull();
+    expect(auditRow!.actorId).toBe(reviewerA.id);
+  });
+
+  test("comments are listed oldest-first and filterable by field index", async () => {
+    const second = await svc.addQueueComment(O, { prescriptionId: rxPending, fieldIndex: 1, body: "Second note." });
+    expect(second.ok).toBe(true);
+    const all = await svc.listQueueComments(O, rxPending);
+    expect(all.count).toBe(2);
+    expect(all.comments.map((c) => c.body)).toEqual([
+      "Brand read looks like a partial Dolo; confirm strength before resolving.",
+      "Second note.",
+    ]);
+    expect(all.comments[1].authorId).toBe(ownerA.id);
+    expect((await svc.listQueueComments(O, rxPending, 1)).count).toBe(2);
+    expect((await svc.listQueueComments(O, rxPending, 2)).count).toBe(0);
+  });
+
+  test("a comment never resolves the item or unblocks the plan", async () => {
+    const status = await queueStatus(rxPending);
+    expect(status.pending).toBe(1);
+    expect(status.blocked).toBe(true);
+  });
+
+  test("a foreign prescription answers with an empty list and a 404 on write", async () => {
+    expect(await svc.listQueueComments(O, rxForeign)).toEqual({ comments: [], count: 0 });
+    expect(await svc.listQueueComments(O, "no-such-prescription")).toEqual({ comments: [], count: 0 });
+    const res = await svc.addQueueComment(O, { prescriptionId: rxForeign, fieldIndex: 1, body: "should not land" });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.status).toBe(404);
+  });
+
+  test("an unclaimed prescription cannot be commented on", async () => {
+    const res = await svc.addQueueComment(O, { prescriptionId: rxUnclaimed, fieldIndex: 1, body: "should not land" });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.status).toBe(404);
+  });
+
+  test("invalid comment bodies are refused (empty, too long, control characters)", async () => {
+    for (const body of ["", "   ", "x".repeat(2001), "bad\u0000byte", 42]) {
+      const res = await svc.addQueueComment(O, { prescriptionId: rxPending, fieldIndex: 1, body });
+      expect(res.ok).toBe(false);
+      if (!res.ok) expect(res.status).toBe(400);
+    }
+    // nothing was written by the refused attempts
+    expect((await svc.listQueueComments(O, rxPending)).count).toBe(2);
+  });
+
+  test("queue history records the resolving reviewer's user id on the transition", async () => {
+    const done = await svc.assignQueueItem(O, { prescriptionId: rxResolved, fieldIndex: 1, assigneeId: null });
+    expect(done.ok).toBe(false); // resolved item cannot be re-assigned
+    const resolved = await resolveQueueField(rxResolvedAssign, 1, true, { actor: "test", actorId: reviewerA.id });
+    expect(resolved).toEqual({ replayed: false });
+    const history = await queueHistory(rxResolvedAssign);
+    expect(history.length).toBe(1);
+    expect(history[0].actorId).toBe(reviewerA.id);
+    expect(history[0].toState).toBe("confirmed");
+  });
+});
+
+describe("assignable reviewers", () => {
+  test("lists only same-organisation users with clinical_write", async () => {
+    const list = await svc.listAssignableReviewers(O);
+    const ids = list.map((r) => r.id);
+    expect(ids).toContain(reviewerA.id);
+    expect(ids).toContain(ownerA.id);
+    expect(ids).not.toContain(viewerA.id);
+    expect(ids).not.toContain(caregiverA.id);
+    expect(ids).not.toContain(reviewerB.id);
+    expect(list.every((r) => typeof r.email === "string" && !("passwordHash" in r))).toBe(true);
+  });
+
+  test("clinic B's caller sees only clinic B's reviewer", async () => {
+    const list = await svc.listAssignableReviewers(FOREIGN);
+    expect(list.map((r) => r.id)).toEqual([reviewerB.id]);
+  });
+});
+
+describe("thin route wiring (guard runs; validation answers)", () => {
+  test("POST /api/queue/assign with an empty body is a 400 after the gate", async () => {
+    const { POST } = await import("@/app/api/queue/assign/route");
+    const res = await POST(
+      new Request("http://localhost/api/queue/assign", { method: "POST", body: "{}", headers: { "content-type": "application/json" } }) as never,
+    );
+    expect(res.status).toBe(400);
+  });
+
+  test("POST /api/queue/comment with an empty body and GET without an id are 400s", async () => {
+    const { GET, POST } = await import("@/app/api/queue/comment/route");
+    const post = await POST(
+      new Request("http://localhost/api/queue/comment", { method: "POST", body: "{}", headers: { "content-type": "application/json" } }) as never,
+    );
+    expect(post.status).toBe(400);
+    const get = await GET(new Request("http://localhost/api/queue/comment") as never);
+    expect(get.status).toBe(400);
+  });
+
+  test("GET /api/queue/reviewers answers 200 with an envelope (thin wrapper)", async () => {
+    const { GET } = await import("@/app/api/queue/reviewers/route");
+    const res = await GET();
+    const body = (await res.json()) as { ok: boolean; data?: { reviewers: unknown[]; count: number } };
+    expect(res.status).toBe(200);
+    expect(body.ok).toBe(true);
+    expect(Array.isArray(body.data!.reviewers)).toBe(true);
+  });
+});

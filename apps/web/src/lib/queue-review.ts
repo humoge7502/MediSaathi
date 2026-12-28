@@ -1,0 +1,238 @@
+/**
+ * Pharmacist review workflow extensions (Phase Five D): assignment and comments
+ * on the persisted confirm queue.
+ *
+ * The queue's safety law does not change here: a pending row still blocks plan
+ * generation, the first human resolution still wins, and a terminal row is
+ * never re-mutated. This module only adds WHO is looking at a pending item and
+ * a place to record what reviewers said about it.
+ *
+ * SECURITY / TENANCY. Every function takes the authenticated `Principal` and
+ * resolves the prescription through the same served-patient scope the queue
+ * routes use (`scopeFor` + `prescriptionInScope`). A missing row and a row
+ * outside scope return the same `No queue row for that field` error so the API
+ * is not an existence oracle. An assignee must be a user of the caller's own
+ * organisation AND hold the `clinical_write` capability — an assignee id from
+ * another clinic, or a viewer/caregiver id, is refused.
+ *
+ * ATTRIBUTION. Every write passes `{organizationId, actorId}` to the audit log,
+ * and a comment stores the principal's `userId` (NULL on the demo/dev-open path,
+ * never a guessed id) and role. Comments are append-only; there is no edit or
+ * delete.
+ */
+import type { ConfirmQueueItem } from "@prisma/client";
+import { db } from "@/lib/db";
+import { audit, prescriptionInScope } from "@/lib/api-helpers";
+import { roleAllows } from "@/lib/auth-gate";
+import { isRole, scopeFor, type Principal } from "@/lib/session";
+
+/** Same text as the queue routes' anti-oracle 404. */
+export const QUEUE_ITEM_NOT_FOUND = "No queue row for that field";
+
+const MAX_FIELD_INDEX = 1000;
+const MAX_COMMENT_LENGTH = 2000;
+const FORBIDDEN_CONTROL_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
+
+export type QueueReviewResult<T> =
+  | ({ ok: true } & T)
+  | { ok: false; status: number; error: string };
+
+export interface QueueCommentView {
+  id: string;
+  prescriptionId: string;
+  fieldIndex: number;
+  authorId: string | null;
+  authorRole: string;
+  body: string;
+  createdAt: string;
+}
+
+function isValidIndex(fieldIndex: unknown): fieldIndex is number {
+  return Number.isSafeInteger(fieldIndex) && (fieldIndex as number) >= 0 && (fieldIndex as number) <= MAX_FIELD_INDEX;
+}
+
+async function prescriptionInPrincipalScope(principal: Principal, prescriptionId: string): Promise<boolean> {
+  const scope = await scopeFor(principal);
+  const prescription = await db.prescription.findUnique({
+    where: { id: prescriptionId },
+    select: { patientId: true, claimedAt: true },
+  });
+  return !!prescription && prescriptionInScope(prescription, scope?.id ?? null);
+}
+
+type RowLookup =
+  | { ok: false; status: number; error: string }
+  | { ok: true; row: ConfirmQueueItem; prescriptionId: string; fieldIndex: number };
+
+async function queueRowInScope(principal: Principal, prescriptionId: unknown, fieldIndex: unknown): Promise<RowLookup> {
+  if (typeof prescriptionId !== "string" || prescriptionId.length === 0 || prescriptionId.length > 64) {
+    return { ok: false, status: 400, error: "prescriptionId is required" };
+  }
+  if (!isValidIndex(fieldIndex)) {
+    return { ok: false, status: 400, error: "fieldIndex must be a non-negative integer" };
+  }
+  if (!(await prescriptionInPrincipalScope(principal, prescriptionId))) {
+    return { ok: false, status: 404, error: QUEUE_ITEM_NOT_FOUND };
+  }
+  const row = await db.confirmQueueItem.findUnique({
+    where: { prescriptionId_fieldIndex: { prescriptionId, fieldIndex } },
+  });
+  if (!row) return { ok: false, status: 404, error: QUEUE_ITEM_NOT_FOUND };
+  return { ok: true, row, prescriptionId, fieldIndex };
+}
+
+/**
+ * Assign (or with `assigneeId: null`, unassign) a pending queue item to a
+ * clinical reviewer of the caller's organisation.
+ */
+export async function assignQueueItem(
+  principal: Principal,
+  input: { prescriptionId: unknown; fieldIndex: unknown; assigneeId: unknown },
+): Promise<QueueReviewResult<{ assignedToId: string | null }>> {
+  const found = await queueRowInScope(principal, input.prescriptionId, input.fieldIndex);
+  if (!found.ok) return found;
+  const { row, prescriptionId, fieldIndex } = found;
+
+  let assigneeId: string | null = null;
+  if (input.assigneeId !== null) {
+    if (typeof input.assigneeId !== "string" || input.assigneeId.length === 0 || input.assigneeId.length > 64) {
+      return { ok: false, status: 400, error: "assigneeId must be a user id or null" };
+    }
+    const assignee = await db.user.findUnique({
+      where: { id: input.assigneeId },
+      select: { id: true, organizationId: true, role: true },
+    });
+    const role = assignee && isRole(assignee.role) ? assignee.role : "viewer";
+    // ONE ANSWER for "no such user", "another organisation's user" and "role
+    // cannot resolve a clinical field": an assignee lookup must not become a
+    // cross-tenant user-enumeration oracle.
+    if (!assignee || assignee.organizationId !== principal.organizationId || !roleAllows(role, "clinical_write")) {
+      return {
+        ok: false,
+        status: 422,
+        error: "assignee is not a clinical reviewer in this organisation",
+      };
+    }
+    assigneeId = assignee.id;
+  }
+
+  if (row.state !== "pending") {
+    return { ok: false, status: 409, error: "queue item is already resolved" };
+  }
+
+  await db.confirmQueueItem.update({ where: { id: row.id }, data: { assignedToId: assigneeId } });
+  await audit(
+    assigneeId ? "queue.assigned" : "queue.unassigned",
+    { prescriptionId, fieldIndex, assigneeId },
+    { organizationId: principal.organizationId, actorId: principal.userId },
+  );
+  return { ok: true, assignedToId: assigneeId };
+}
+
+function commentBodyProblem(raw: unknown): string | null {
+  if (typeof raw !== "string") return "comment is required";
+  const body = raw.trim();
+  if (!body) return "comment is required";
+  if (body.length > MAX_COMMENT_LENGTH) return `comment is too long (max ${MAX_COMMENT_LENGTH} characters)`;
+  if (FORBIDDEN_CONTROL_CHARS.test(body)) return "comment contains control characters";
+  return null;
+}
+
+/** Append a reviewer comment to a queue item. Append-only: no edit, no delete. */
+export async function addQueueComment(
+  principal: Principal,
+  input: { prescriptionId: unknown; fieldIndex: unknown; body: unknown },
+): Promise<QueueReviewResult<{ comment: QueueCommentView }>> {
+  const found = await queueRowInScope(principal, input.prescriptionId, input.fieldIndex);
+  if (!found.ok) return found;
+  const { row, prescriptionId, fieldIndex } = found;
+
+  const problem = commentBodyProblem(input.body);
+  if (problem) return { ok: false, status: 400, error: problem };
+
+  const body = (input.body as string).trim();
+  const comment = await db.queueComment.create({
+    data: {
+      prescriptionId,
+      fieldIndex,
+      authorId: principal.userId,
+      authorRole: principal.role,
+      body,
+    },
+  });
+  await audit(
+    "queue.comment",
+    { prescriptionId: comment.prescriptionId, fieldIndex: comment.fieldIndex, commentId: comment.id },
+    { organizationId: principal.organizationId, actorId: principal.userId },
+  );
+  return {
+    ok: true,
+    comment: {
+      id: comment.id,
+      prescriptionId: comment.prescriptionId,
+      fieldIndex: comment.fieldIndex,
+      authorId: comment.authorId,
+      authorRole: comment.authorRole,
+      body: comment.body,
+      createdAt: comment.createdAt.toISOString(),
+    },
+  };
+}
+
+/**
+ * Comments for one prescription (optionally one field), newest last. Out-of-
+ * scope and missing prescriptions answer with the same empty list the history
+ * route returns.
+ */
+export async function listQueueComments(
+  principal: Principal,
+  prescriptionId: string | null,
+  fieldIndex?: number | null,
+): Promise<{ comments: QueueCommentView[]; count: number }> {
+  if (!prescriptionId || !(await prescriptionInPrincipalScope(principal, prescriptionId))) {
+    return { comments: [], count: 0 };
+  }
+  if (fieldIndex !== undefined && fieldIndex !== null && !isValidIndex(fieldIndex)) {
+    return { comments: [], count: 0 };
+  }
+  const rows = await db.queueComment.findMany({
+    where: {
+      prescriptionId,
+      ...(fieldIndex !== undefined && fieldIndex !== null ? { fieldIndex } : {}),
+    },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    take: 500,
+  });
+  const comments = rows.map((row) => ({
+    id: row.id,
+    prescriptionId: row.prescriptionId,
+    fieldIndex: row.fieldIndex,
+    authorId: row.authorId,
+    authorRole: row.authorRole,
+    body: row.body,
+    createdAt: row.createdAt.toISOString(),
+  }));
+  return { comments, count: comments.length };
+}
+
+export interface AssignableReviewer {
+  id: string;
+  email: string;
+  role: string;
+}
+
+/**
+ * Users of the caller's organisation who hold the clinical_write capability and
+ * can therefore be assigned a queue item. Restricted to callers who could
+ * assign (clinical_write) — a viewer/caregiver cannot enumerate staff accounts.
+ */
+export async function listAssignableReviewers(principal: Principal): Promise<AssignableReviewer[]> {
+  const users = await db.user.findMany({
+    where: { organizationId: principal.organizationId },
+    select: { id: true, email: true, role: true },
+    orderBy: { email: "asc" },
+  });
+  return users
+    .filter((u) => roleAllows(isRole(u.role) ? u.role : "viewer", "clinical_write"))
+    .map((u) => ({ id: u.id, email: u.email, role: u.role }));
+}

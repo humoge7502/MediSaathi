@@ -3,6 +3,41 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - review queue gains assignment, comments and real attribution
+
+Phase Five D slice: the confirm queue (which blocks plan generation until a
+human resolves each uncertain field) can now record **who is reviewing** a
+pending item and **what reviewers said about it**. Additive Prisma changes:
+`ConfirmQueueItem.assignedToId` (optional FK to a user, `SetNull`),
+`QueueComment` (append-only: prescription, field index, author user id + role,
+body, timestamp) and `QueueTransition.actorId` (the authenticated principal's
+user id, NULL when there is none). New org-scoped service
+`src/lib/queue-review.ts` and guarded routes `POST /api/queue/assign`
+(clinical_write), `GET/POST /api/queue/comment` (read / clinical_write) and
+`GET /api/queue/reviewers` (clinical_write). An assignee must be a user of the
+**caller's own organisation** holding clinical_write; missing, foreign and
+unclaimed queue rows all answer with the same 404 text as before; resolved
+items cannot be assigned. `GET /api/queue` and `queueStatus` now include
+`assignedToId`.
+
+**Attribution fix (SEC-009 groundwork):** `POST /api/queue` used to trust the
+free-text `actor` from the request body and wrote queue audit rows without an
+organisation or actor. It now takes the principal from the auth gate: an
+authenticated caller's actor/actorId is their session user id (the body's
+`actor` is honoured only on the anonymous demo/dev-open path), transitions
+store `actorId`, and the queue audit rows (`queue.resolve`, `queue.replayed`,
+`queue.unreadable_record`, plus the new `queue.assigned`/`queue.unassigned`/
+`queue.comment`) carry `{organizationId, actorId}`.
+
+No UI was added for assignment/comments in this change (the panel writer and
+accessibility laws make that a separate increment); no escalation/approval
+record workflow yet. See `docs/REVIEW_WORKFLOW.md`.
+
+### Gates
+`bun run test` **655 tests / 35 files / 11 347 assertions, 0 fail** — the new
+`tests/queue-review.test.ts` adds 23 tests. `tsc --noEmit` and `eslint` clean.
+API `pytest` unchanged at 600 on its last run (no API code touched).
+
 ## [Unreleased] - authentication and roles proven over real HTTP
 
 The auth gate and role policy had unit tests with injected I/O edges and

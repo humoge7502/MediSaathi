@@ -54,6 +54,7 @@ export type QueueStatus = {
     resolvedBrand: string | null;
     actor: string;
     note: string;
+    assignedToId: string | null;
     createdAt: Date;
     updatedAt: Date;
   }[];
@@ -171,7 +172,7 @@ export async function resolveQueueField(
   prescriptionId: string,
   fieldIndex: number,
   accepted: boolean,
-  opts: { resolvedBrand?: string | null; actor?: string; note?: string } = {}
+  opts: { resolvedBrand?: string | null; actor?: string; actorId?: string | null; note?: string } = {}
 ): Promise<{ replayed: boolean; error?: string }> {
   const row = await db.confirmQueueItem.findUnique({
     where: { prescriptionId_fieldIndex: { prescriptionId, fieldIndex } },
@@ -197,6 +198,7 @@ export async function resolveQueueField(
         fromState: "pending",
         toState,
         actor: opts.actor ?? "pharmacist",
+        actorId: opts.actorId ?? null,
         note: opts.note ?? "human resolved the queued field",
       },
     }),
@@ -229,6 +231,7 @@ export async function queueStatus(prescriptionId: string): Promise<QueueStatus> 
       resolvedBrand: r.resolvedBrand,
       actor: r.actor,
       note: r.note,
+      assignedToId: r.assignedToId,
       createdAt: r.createdAt,
       updatedAt: r.updatedAt,
     })),
