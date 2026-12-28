@@ -84,7 +84,7 @@ engineering work; the decision to exclude or disclose is clinical.
 |---|---|---|---|
 | 2.1 | Authentication on every patient-data route | **Complete** | — |
 | 2.2 | Tenant isolation via required `Principal` | **Complete** | — |
-| 2.3 | Shared rate limiting (survives multi-instance) | **Absent** | SEC-005 |
+| 2.3 | Shared rate limiting (survives multi-instance) | **Partial** — same-host SQLite shared store for both tiers (opt-in, 2026-12-28); cross-host Redis absent | Redis / SEC-005 |
 | 2.4 | Encryption at rest + key management | **Absent** | SEC-010 |
 | 2.5 | Read-access logging | **Absent** | SEC-009 |
 | 2.6 | Audit export + integrity chain | **Absent** | SEC-009 |

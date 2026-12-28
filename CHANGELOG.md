@@ -3,6 +3,37 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - shared web-tier rate limiting (opt-in SQLite)
+
+SEC-005 / TD-18, 2026-12-28:
+
+- The web proxy (`src/proxy.ts`) now supports an opt-in shared sliding-window
+  limiter using a new Prisma `RateLimitHit` table:
+  `MEDISAATHI_RATE_STORE=sqlite` plus `MEDISAATHI_RATE_KEY_SECRET` (at least
+  16 characters). The default remains the existing in-memory limiter.
+- Buckets are stored as HMAC-SHA256 under the deployment secret, never as a
+  raw client address. Admission is ONE SQLite statement (`INSERT ... SELECT
+  ... WHERE count < limit`), so concurrent callers cannot both pass a
+  check-then-insert race; a 20-call concurrency test admits exactly the limit.
+- A store error falls back to the in-memory limiter for a 30-second cooldown
+  and increments `sharedRateState().failures`; the ceiling is never removed.
+  A periodic stale-row sweep is best-effort and never turns an admitted
+  request into a denial.
+- `sharedRateConfig` refuses a missing/short secret or any mode other than
+  `sqlite` (default `memory`), matching the API tier's fail-safe posture.
+- `.env.example`, `apps/web/.env.example`, `docker-compose.yml` and
+  `docs/DEPLOYMENT.md` document the new variables for both tiers.
+- Verified beyond unit tests with a standalone production build and a
+  throwaway SQLite database: three reads returned 200, the next two returned
+  429, and the database held three HMAC bucket rows (no raw client key).
+- Cross-host sharing (Redis or equivalent) and per-process API counters remain
+  open; this is same-host / shared-database-file sharing only.
+
+### Gates
+`bun run test` **710 tests / 41 files / 11 886 assertions, 0 fail** — new
+`tests/rate-config.test.ts` (6) and `tests/rate-store.test.ts` (5). `bun run
+typecheck`, `bun run lint` and `next build` clean. API unchanged at 600.
+
 ## [Unreleased] - atomic dose actions and caregiver codes resolve their own patient
 
 Safety and security hardening, 2026-12-28:

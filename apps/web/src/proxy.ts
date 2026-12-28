@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { sharedRateConfig } from "@/lib/rate-config";
 
 /**
  * Proxy for the /api/* surface: request-ID correlation + per-client
@@ -8,8 +9,9 @@ import { NextRequest, NextResponse } from "next/server";
  *
  * Next.js 16 renamed the `middleware` file convention to `proxy` and moved the
  * default runtime from edge to Node. Both halves of this contract survive the
- * move unchanged: the bucket table is still per-process (the same law it always
- * documented), and `crypto.randomUUID` / `btoa` are global in Node 18+.
+ * move unchanged: the default bucket table remains per-process, with an
+ * optional shared SQLite store (SEC-005/TD-18), and `crypto.randomUUID` /
+ * `btoa` are global in Node 18+.
  *
  * Threat-model notes (mirrored from the API tier, see docs/security/SECURITY_AUDIT.md):
  *  - X-Forwarded-For is honored ONLY when MEDISAATHI_TRUST_PROXY=1. A client
@@ -22,8 +24,12 @@ import { NextRequest, NextResponse } from "next/server";
  *    unauthenticated strangers share one budget, and only a proxy we explicitly
  *    trust can give a client its own key. Same law as the API
  *    tier (XFF honored only behind MEDISAATHI_TRUST_PROXY=1).
- *  - The limiter is per process/instance, deliberately: this is a demo-scale
- *    monolith. Swap point for Redis = `limit()` (see docs/DECISIONS.md).
+ *  - The default limiter is per process/instance. SEC-005/TD-18 adds an opt-in
+ *    shared SQLite-backed window for same-host/shared-DB deployments:
+ *    MEDISAATHI_RATE_STORE=sqlite + MEDISAATHI_RATE_KEY_SECRET (>=16 chars).
+ *    Without that explicit configuration the old in-memory posture remains,
+ *    and a store failure falls back to memory instead of removing the ceiling.
+ *    Cross-host sharing still needs Redis (P4 swap point).
  *  - Memory is bounded: at most MAX_KEYS buckets; eviction removes the
  *    OLDEST keys (insertion-order approximation of LRU), never clear-all.
  *  - Mutations carry a same-origin check (defense in depth for the day
@@ -59,6 +65,10 @@ const READ_WINDOW_MS = envPositiveNumber(process.env.MEDISAATHI_RATE_READ_WINDOW
 const TRUST_PROXY = process.env.MEDISAATHI_TRUST_PROXY === "1";
 const MAX_KEYS = 10_000;
 const EVICT_BATCH = 1_000;
+const SHARED_RATE = sharedRateConfig();
+const SHARED_RETRY_COOLDOWN_MS = 30_000;
+let sharedRateFailures = 0;
+let sharedRateRetryAfter = 0;
 
 const REQUEST_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -92,6 +102,36 @@ export function allow(classedKey: string, limit: number, windowMs: number, now: 
 }
 
 /**
+ * The proxy's admission decision. Shared mode is tried first when configured;
+ * a store error falls back to the in-memory window for a cooldown period and
+ * increments the observable failure count, mirroring the API tier's
+ * `shared_failures` behavior. Exported for tests and operational readback.
+ */
+export function sharedRateState() {
+  return { enabled: SHARED_RATE.enabled, failures: sharedRateFailures, retryAfter: sharedRateRetryAfter };
+}
+
+async function allowRequest(
+  classedKey: string,
+  limit: number,
+  windowMs: number,
+  now: number,
+): Promise<boolean> {
+  if (SHARED_RATE.enabled && SHARED_RATE.secret && now >= sharedRateRetryAfter) {
+    try {
+      const { allowSharedRate } = await import("@/lib/rate-store");
+      const allowed = await allowSharedRate(classedKey, limit, windowMs, now, SHARED_RATE.secret);
+      sharedRateRetryAfter = 0;
+      return allowed;
+    } catch {
+      sharedRateFailures += 1;
+      sharedRateRetryAfter = now + SHARED_RETRY_COOLDOWN_MS;
+    }
+  }
+  return allow(classedKey, limit, windowMs, now);
+}
+
+/**
  * Rate-limit key source. NEVER trusts a client-settable header without an
  * explicit proxy trust flag: unproxied callers share the "anon" bucket
  * instead of minting private ones. Exported for the contract tests.
@@ -120,7 +160,7 @@ export function originAllowed(origin: string | null, host: string): boolean {
   }
 }
 
-export function proxy(req: NextRequest) {
+export async function proxy(req: NextRequest) {
   const requestId =
     req.headers.get("x-request-id") && REQUEST_ID_RE.test(req.headers.get("x-request-id")!)
       ? (req.headers.get("x-request-id") as string)
@@ -149,7 +189,7 @@ export function proxy(req: NextRequest) {
     // would 429 its first POST after ~60 combined hits, which is wrong.
     const key = `${isWrite ? "w" : "r"}:${clientKey(req.headers)}`;
 
-    if (!allow(key, limit, window, Date.now())) {
+    if (!(await allowRequest(key, limit, window, Date.now()))) {
       const res = NextResponse.json(
         { ok: false, error: "rate limit exceeded; slow down and retry" },
         { status: 429, headers: { "retry-after": String(Math.ceil(window / 1000)) } }

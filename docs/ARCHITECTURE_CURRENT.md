@@ -137,10 +137,10 @@ thing to be implemented twice; its boundary sets are asserted equal by a test.
   disabled provider interface, admin read route — `docs/BILLING_FOUNDATIONS.md`);
   no payment collection, no seeded plans/prices, no plan-limit enforcement in
   product routes, no billing UI.
-- Shared rate limiting / multi-worker counters: API tier has an optional shared
-  SQLite store (`MEDISAATHI_RATE_STORE=sqlite`, same-host only); the web tier
-  (`proxy.ts`) and schema-fail counters remain per-process; no cross-host store
-  (TD-7/TD-18, tracker P3-6).
+- Shared rate limiting / multi-worker counters: both tiers now have an optional
+  same-host SQLite store (`MEDISAATHI_RATE_STORE=sqlite` + HMAC secret; web
+  uses Prisma `RateLimitHit`); schema-fail/API counters remain per-process and
+  no cross-host store exists (TD-7/TD-18, tracker P3-6).
 - Encryption at rest / key management.
 - Backup and restore runbooks and tests.
 - Regulatory-grade change control (rule registry, approvals).

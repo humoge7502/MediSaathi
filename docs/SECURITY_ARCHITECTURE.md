@@ -18,6 +18,8 @@ In one line: authentication is enforced by default on every patient-data route
 (`guard()`), and since 2026-12-27 least-privilege role capabilities are enforced
 (`guardWith(capability)`, provisional policy HRD-18); tenant isolation is by
 `scopeFor(principal)`; **no claim of compliance, certification or a complete
-security audit is made**. Known gaps: no encryption at rest, no shared rate
-limiting, no backup/restore implemented, no centralised monitoring, 401 path
-untested over HTTP.
+security audit is made**. Known gaps: no encryption at rest, no centralised
+monitoring, no scheduled/off-host/encrypted backup or real-data restore drill;
+both rate limiters have an opt-in same-host SQLite shared store but no
+cross-host store. The 401/403 paths are covered by unit and HTTP e2e tests
+(2026-12-28).

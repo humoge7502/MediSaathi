@@ -23,7 +23,7 @@
 | F-10 | docs (`DATASET_REGISTER`, `CLINICAL_RISK_MANAGEMENT`, etc.) | Stale/wrong claims: salad CLEAR, dose_caps CLEAR, H-09 "control absent", NOTICE "missing" | **Medium** | measured corrections in `docs/DATASET_REGISTER.md` §5; risk table fixed | Misleads diligence/review | **Fixed** docs | Yes | `tools/check_claims.py`; manifest tests |
 | F-11 | `docs/clinical/CLINICAL_RISK_MANAGEMENT.md` | No clinician-approved rule (T6 = 0); no appointed reviewer; rule registry absent | **High** | tracker P2-7; HRD-12 | Cannot claim clinical approval | **Open** — human | **No** | Rule approval workflow (doc only) |
 | F-12 | corpus coverage | 83 of 583 molecules addressed by no rule; UI silent on finite coverage (H-02) | **High** | TD-20; HRD-11 | "No interaction found" reads as clean | **Open** — disclosure wording (clinical) | No (wording) | disclosure test once approved |
-| F-13 | platform | No encryption at rest; no shared rate limiting; no centralised monitoring | **Medium** | `THREAT_MODEL.md` T15/T20; TD-7/TD-18 | Breach exposure; multi-worker limits fragment | Open engineering | Yes for shared limiter/encryption; policy for keys | to add |
+| F-13 | platform | No encryption at rest; rate limiters were per-process; no centralised monitoring | **Medium** | `THREAT_MODEL.md` T15/T20; TD-7/TD-18 | Breach exposure; multi-worker limits fragment | **Shared rate limiting partly fixed 2026-12-28**: both tiers have an opt-in same-host SQLite shared store (API `rate_store.py`; web `rate-store.ts` + Prisma `RateLimitHit`); default remains memory, no cross-host Redis; encryption/monitoring still open | Yes for shared limiter/encryption; policy for keys | `rate-config.test.ts`, `rate-store.test.ts`, `proxy.security.test.ts`, API `test_rate_store.py`; standalone HTTP smoke 3×200 then 429 |
 | F-14 | `apps/web` client | No retention/deletion workflow | **Medium** | tracker P3-5; privacy decision open | Non-compliance with erasure | Open — privacy decision | No | erasure test after decision |
 | F-15 | `apps/web/src/lib/ai/*` | No pinned model-version register; no monitored AI failure logging | **Medium** | `docs/AI_MODEL_REGISTER.md` | Non-reproducible AI output | Open engineering | Yes | model register populated |
 | F-16 | regulatory | No classification under India MDR-2017 (or any jurisdiction); CDSCO 21 Jul 2026 guidance unverified | **High** | `docs/REGULATORY_ASSESSMENT_INDIA.md`; HRD-13, P4-4 | Cannot market in India | **Open** — regulatory professional | No | written classification opinion |
@@ -36,7 +36,7 @@
 
 ## Release implication
 
-The software gates pass (API 600, web 699, parity 164/164 v13, typecheck/lint, eval gate, claims gates) and several critical engineering controls were added this pass. **That does not move the release status** — it remains
+The software gates pass (API 600, web 710, parity 164/164 v13, typecheck/lint, eval gate, claims gates) and several critical engineering controls were added this pass. **That does not move the release status** — it remains
 **NOT READY FOR EXTERNAL PILOT** (`docs/RELEASE_READINESS.md`) because data rights, clinical approval and regulatory classification remain unresolved, and there are no customers or revenue.
 
 ## What this audit is not

@@ -91,7 +91,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 | P3-3f | Caregiver join-code bearer path resolves its own patient across organisations | **TESTED** | 2026-12-28: `GET /api/family?code=` looks up `CaregiverLink` by code and returns `link.patient`; `POST acknowledge_by_code` accepts a valid code without a separate session, scopes the update to `link.patientId`, audits against `link.patient.organizationId` with `actorId: null`; other POST actions remain `guardWith("care_write")`; 2 cross-clinic tests in `tests/family.test.ts`. Privacy/consent policy remains human-owned (HRD-09). |
 | P3-3c | Role-based authorisation per route (RBAC) | **TESTED** | `guardWith(capability)` + `CAPABILITY_ROLES` in `src/lib/auth-gate.ts`; all 11 guarded routes converted from bare `guard()`; `403 forbidden for this role`. `tests/auth-gate.test.ts` 16 tests incl. role-policy table and a gate against reverting to bare `guard()`. Policy is a provisional engineering default — **HRD-18** (`HUMAN_REVIEW_REQUIRED` for approval). No HTTP 403-path test yet. |
 | P3-5 | Backup/recovery, retention/deletion | **TESTED (utility) / NOT IMPLEMENTED (schedule, off-host, encryption, retention)** | `tools/backup_sqlite.py` — WAL-safe online backup (SQLite `backup()` API), `verify` (integrity_check + manifest sha256), `restore` (verifies first; refuses overwrite unless `--force`; removes stale `-wal`/`-shm` on force). 7 tests `apps/api/tests/test_backup_sqlite.py` (synthetic WAL DB, tamper detection, round-trip). `docs/BACKUP_AND_RECOVERY.md` updated. Still missing: schedule, off-host copy, encryption, retention policy, RPO/RTO, real-data drill. Retention/deletion remains an open privacy decision. |
-| P3-6 | Shared rate limiting (SEC-005) | **IN_PROGRESS** | 2026-12-27: API tier gained an optional SQLite-backed shared limiter (`apps/api/app/rate_store.py`: `MEDISAATHI_RATE_STORE=sqlite`, requires `MEDISAATHI_RATE_KEY_SECRET` ≥16 chars, optional `MEDISAATHI_RATE_DB_PATH`; HMAC-hashed keys; shared budget across instances; degrades to in-memory on store failure). 16 tests (`test_rate_store.py`). Default remains in-memory; **web tier `proxy.ts` still per-process**; no cross-host store (Redis). Not verified in a real multi-worker deployment |
+| P3-6 | Shared rate limiting (SEC-005) | **IN_PROGRESS (both tiers same-host; cross-host open)** | 2026-12-27: API optional SQLite shared limiter (`rate_store.py`, HMAC, 16 tests). 2026-12-28: **web tier** added opt-in SQLite shared store via Prisma `RateLimitHit` + `rate-config.ts`/`rate-store.ts`, HMAC buckets, single atomic `INSERT ... SELECT ... WHERE count < limit`, periodic cleanup, memory fallback for a 30 s cooldown; 11 new tests (`rate-config.test.ts` 6, `rate-store.test.ts` 5), async proxy/bridge suites pass; standalone production HTTP smoke: 3×200 then 429, 3 HMAC rows persisted. Default remains memory on both tiers; **no cross-host store (Redis)**; API counters remain per-process; no multi-worker real deployment measured |
 
 ---
 
@@ -132,7 +132,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 
 | ID | Task | Status | Evidence |
 |---|---|---|---|
-| P7-1 | Full suite green | **TESTED** | API 600; web **699 tests / 39 files / 11 589 assertions**; tsc + eslint; parity 164/164 v13; selftest 18/18; eval gate passed |
+| P7-1 | Full suite green | **TESTED** | API 600; web **710 tests / 41 files / 11 886 assertions**; tsc + eslint; next build; parity 164/164 v13; selftest 18/18; eval gate passed |
 | P7-2 | Process-global rate limiter test isolation | **TESTED** | `apps/api/tests/conftest.py` autouse fixture; full suite 577 in one run (`7527104`) |
 | P7-3 | Documented counts derived, not hand-typed | **TESTED** | `tools/check_claims.py --tier api|web` both OK after each count move |
 | P7-4 | CI green on PR #1 | **TESTED** | PR #1 head `37c7ee1`: run `52105902594` **success** after one rerun — the first attempt failed only `e2e/pwa-delivery.spec.ts` ("a reminder … is not announced again on reopen"), a time-window-dependent headed test documented as needing a dose 2–180 min ahead of the real clock; it passed on rerun with no code change (a flake, recorded). Earlier head `9ddc5c2` was green too (run `52104855337`). `mergeable: MERGEABLE`, `mergeStateStatus: CLEAN`. Resolved by merging origin/master (LF dataset hashing, licence detection), fixing demo-check for the H-09 gate, and regenerating the manifest (`59d936cad6bacd07`). |
@@ -183,9 +183,9 @@ row is `VERIFIED` for anything that depends on a human decision.
 
 ## The one-page truth
 
-| Question | Answer, 2026-12-27 |
+| Question | Answer, 2026-12-28 |
 |---|---|
-| Do the software gates pass on this branch? | **Yes** — API 600, web 699 / 39 files / 11 589 assertions, parity 164/164, eval gate, claims gates, lint, typecheck |
+| Do the software gates pass on this branch? | **Yes** — API 600, web 710 / 41 files / 11 886 assertions, parity 164/164, eval gate, claims gates, lint, typecheck, next build |
 | Is the branch mergeable into master? | **Yes** — PR #1 `MERGEABLE`/`CLEAN`, CI run `52104855337` **success** on head `9ddc5c2` (master was merged in, not force-pushed; the PR itself has **not** been merged) |
 | Can the product be sold? | **No** — 7 of 8 clinical datasets blocked by licence; HRD-01..09 unresolved |
 | Is a child still screened against adult maxima? | **No** (both tiers refuse since `6acaed9`/`b105d74`) — but the boundary is not clinically approved (HRD-10) |

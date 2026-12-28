@@ -190,8 +190,8 @@ describe("nonce CSP on document routes (TD-2)", () => {
     } as Parameters<typeof proxyFn>[0];
   }
 
-  test("document routes get a per-request nonce + strict-dynamic script CSP", () => {
-    const res = proxyFn(fakeReq("/"));
+  test("document routes get a per-request nonce + strict-dynamic script CSP", async () => {
+    const res = await proxyFn(fakeReq("/"));
     const csp = res.headers.get("content-security-policy") ?? "";
     expect(csp).toContain("script-src 'self' 'nonce-");
     expect(csp).toContain("'strict-dynamic'");
@@ -204,9 +204,9 @@ describe("nonce CSP on document routes (TD-2)", () => {
     expect(csp).toContain("frame-ancestors 'none'");
   });
 
-  test("the nonce is per-request, not a constant", () => {
-    const a = proxyFn(fakeReq("/")).headers.get("content-security-policy") ?? "";
-    const b = proxyFn(fakeReq("/")).headers.get("content-security-policy") ?? "";
+  test("the nonce is per-request, not a constant", async () => {
+    const a = (await proxyFn(fakeReq("/"))).headers.get("content-security-policy") ?? "";
+    const b = (await proxyFn(fakeReq("/"))).headers.get("content-security-policy") ?? "";
     const nonceOf = (c: string) => /'nonce-([^']+)'/.exec(c)?.[1] ?? "";
     const na = nonceOf(a);
     expect(na).not.toBe("");
@@ -214,16 +214,16 @@ describe("nonce CSP on document routes (TD-2)", () => {
     expect(a).not.toBe(b); // nonces differ between requests
   });
 
-  test("the nonce travels to the renderer via request headers", () => {
+  test("the nonce travels to the renderer via request headers", async () => {
     // Proxy is invoked with a mutable request-headers channel; assert
     // indirectly: two sequential calls produce different CSPs (already
     // pinned above), and the CSP header is present on the response.
-    const res = proxyFn(fakeReq("/workspace"));
+    const res = await proxyFn(fakeReq("/workspace"));
     expect(res.headers.get("content-security-policy")).toBeTruthy();
   });
 
-  test("API routes keep the limiter contract and do NOT get the page CSP", () => {
-    const res = proxyFn(fakeReq("/api/evidence"));
+  test("API routes keep the limiter contract and do NOT get the page CSP", async () => {
+    const res = await proxyFn(fakeReq("/api/evidence"));
     expect(res.headers.get("x-request-id")).toBeTruthy();
     expect(res.headers.get("content-security-policy")).toBeNull();
   });

@@ -20,7 +20,7 @@
 | Python tests | `pytest apps/api -q` | **600 passed** (was 584 before `test_rate_store.py` +16) |
 | Web typecheck | `bun run typecheck` | exit 0 |
 | Web lint | `bun run lint` | exit 0 |
-| Web tests | `bun test tests/` | **699 passed / 39 files** (11,589 assertions) |
+| Web tests | `bun test tests/` | **710 passed / 41 files** (11,886 assertions) |
 | Cross-engine parity | `python eval/parity/parity.py`, `bun run parity` | 164/164, law v13 |
 | CI on PR #1 head `568a441` | GitHub Actions `52162131144` | success — all 6 jobs including `container` and `web-e2e` (Playwright + axe) |
 | Auth-enforced HTTP e2e | `bunx playwright test --config playwright.auth.config.ts` | **14 passed** (1.5 m incl. server boot, 2026-12-28; 13 HTTP-only tests plus the invitation+browser flow at ~24 s) against the production standalone build on `:3458` with `MEDISAATHI_AUTH_DEV_OPEN` **unset**, throwaway DB `db/e2e-auth.db`; wired into the CI `web-e2e` job |
@@ -52,7 +52,7 @@ accessibility re-audit by hand, a backup/restore drill, load/performance test.
 | Unauthorised caregiver access | `apps/web/tests/family.test.ts`, `ownership.test.ts` | codes shown once; cross-patient row refused; code-file audit hints. **2026-12-28**: a code resolves its own patient across organisations (not the default org's first patient); `acknowledge_by_code` scopes the update to `link.patientId` and audits to the patient's organisation with `actorId: null`; 4 new tests |
 | Concurrent dose actions (double-dose guardrail integrity) | `apps/web/tests/family.test.ts` (2026-12-28) | two concurrent `taken`/`skipped` requests and two concurrent `taken` requests on the guardrail-skip branch: exactly one wins, one escalation event, the loser returns `already_acted`; conditional `updateMany` claim |
 | Secret leakage | gitleaks in CI; env-hygiene test (`env-hygiene.test.ts`) | tests that `.env.example` holds no real secret |
-| Rate limiting | `test_redteam.py`, `proxy.security.test.ts`, `test_rate_store.py` (16, new) | **API tier**: optional shared SQLite store (`MEDISAATHI_RATE_STORE=sqlite`) — two limiter instances share one budget, HMAC-hashed keys, window expiry, thread-concurrency, degrade-to-memory on store failure. Default remains in-memory. **Web tier still per-process**; no cross-host store |
+| Rate limiting | `test_redteam.py`, `proxy.security.test.ts`, `test_rate_store.py` (16), `rate-config.test.ts` (6, new), `rate-store.test.ts` (5, new) | **Both tiers**: optional same-host SQLite shared store (`MEDISAATHI_RATE_STORE=sqlite` + secret ≥16). API uses `rate_store.py`; web uses Prisma `RateLimitHit` with HMAC buckets, a single atomic `INSERT ... SELECT ... WHERE count < limit`, 20-concurrent-calls → exactly-limit test, and a periodic stale-row sweep. Default remains in-memory; store failure falls back to memory for a 30 s cooldown. Standalone production-build smoke: 3 reads 200, next two 429, 3 HMAC rows persisted. **Still no cross-host store (Redis)** |
 | HTTP-level authentication and role boundary | `apps/web/e2e-auth/auth.spec.ts` (14, new) via `playwright.auth.config.ts` | real HTTP requests against the auth-enforced production build: public endpoints 200; protected reads/writes 401 `authentication required`; forged cookie 401; expired session row 401; live session 200 then revoked row 401; wrong password and unknown email return the identical 401 body; login sets HttpOnly SameSite=Lax cookie and never echoes password/token; viewer read 200 and 403 `forbidden for this role` on care/clinical/admin writes and billing overview; caregiver reaches care writes (400 from handler) but gets 403 on clinical/admin; clinician reaches clinical writes but 403 on admin; owner reads billing overview; logout revokes server-side (old cookie replayed → 401); cross-origin mutation 403 before the handler; **invitation flow**: owner creates an invitation via `POST /api/staff/invitations`, a fresh browser opens `/invite/<token>` (axe: no serious/critical), sets a password, sees the accepted status, the new clinician session gets 200 from `/api/metrics`, and the user exists in the inviting org with role `clinician` |
 | Audit attribution | `apps/web/tests/audit-attribution.test.ts` (3, new), `tests/queue-review.test.ts` | guarded routes `verify`, `plans`, `family`, `reminders`, `seed` write audit rows with `{organizationId, actorId}` (actorId = session user or NULL on the demo path); queue route attribution covered with an authenticated principal in `queue-review.test.ts`; `actorId` in `QueueTransition` tested there too. `evals` remains unauthenticated by design; older audit rows stay unattributed |
 | Staff invitations | `apps/web/tests/staff-invitation.test.ts` (18) | raw token returned once and stored only as SHA-256; admin-only create/list/revoke; only an owner may invite an owner; clinician (non-admin) 403; org-scoped listing/revocation (foreign id 404); single-use acceptance (replay/concurrent claim 409); expired/revoked token generic 400; weak/email-as-password 400 without burning the invitation; acceptance creates a scrypt-hashed user in the inviting org and a working session (`principalFromToken`); audit attribution. Not covered: concurrent acceptance across processes; HTTP-level acceptance with cookie; UI/email (absent) |
@@ -96,12 +96,14 @@ accessibility re-audit by hand, a backup/restore drill, load/performance test.
    real-data restore drill.
 6. **Data retention and deletion** — absent; privacy decision open.
 7. **Encryption at rest** — absent.
-8. **Shared rate limiting** — **partially covered 2026-12-27**: the API tier can
-   share one budget across worker processes on the same host / database file
-   (`MEDISAATHI_RATE_STORE=sqlite` + `MEDISAATHI_RATE_KEY_SECRET`, see
-   `apps/api/app/rate_store.py`; 16 tests). Still open: the web tier
-   (`apps/web/src/proxy.ts`) remains per-process, and no cross-host store
-   (Redis etc.) exists (SEC-005 / TD-18).
+8. **Shared rate limiting** — **both tiers covered for same-host / shared-DB
+   deployments (2026-12-28)**: `MEDISAATHI_RATE_STORE=sqlite` with
+   `MEDISAATHI_RATE_KEY_SECRET` (≥16 chars) shares one budget across worker
+   processes sharing the tier's SQLite database. The web implementation is
+   `src/lib/rate-config.ts` + `src/lib/rate-store.ts` + Prisma `RateLimitHit`
+   (11 tests plus a standalone HTTP smoke: 3×200 then 429). Still open: no
+   cross-host store (Redis etc.), and the default remains per-process memory
+   when the opt-in is not configured (SEC-005 / TD-18).
 
 ## 4. Honest status
 
@@ -114,6 +116,10 @@ accessibility re-audit by hand, a backup/restore drill, load/performance test.
   behind `guardWith("care_write")`.
 - **Dose-action integrity (2026-12-28)**: concurrent dose actions are claimed
   atomically; tests cover both the ordinary and guardrail-skip branches.
+- **Shared rate limiting (2026-12-28)**: both tiers have an opt-in same-host
+  SQLite shared limiter; the web path is verified by config/store tests and a
+  standalone HTTP smoke (3×200 then 429). Default remains memory; no
+  cross-host Redis store exists yet.
 - **Authorisation per role**: implemented as a **provisional** capability policy
   (`guardWith()`, `CAPABILITY_ROLES` in `src/lib/auth-gate.ts`) on all guarded
   routes (12 since the billing overview route); role policy tests, decision-path
@@ -134,3 +140,4 @@ accessibility re-audit by hand, a backup/restore drill, load/performance test.
 | 2026-12-28 | v1.3: public invitation acceptance page `/invite/[token]` (`src/components/invite-accept.tsx`) + `robots: noindex`; ninth UI writer added to the pinned status-law set. Auth-enforced e2e gains test 14 (owner invites via API → fresh browser accepts at `/invite/<token>` with axe scan → new clinician session works → user in inviting org); suite 14 passed locally; auth config timeout 120 s. Still open: admin invite UI, email delivery, invitation-flow HTTP-only checks for revoke/expiry over HTTP (service-level tested), encryption at rest, retention, shared web-tier limiter. |
 | 2026-12-28 | v1.2: **HTTP-level auth e2e** added — `apps/web/e2e-auth/auth.spec.ts` (14 tests, `playwright.auth.config.ts`, CI step in `web-e2e`; production build, auth enforced, own throwaway DB). Closes the "no HTTP test of forged/expired/revoked cookie" and "no HTTP role test" gaps; session fixation/token entropy, encryption at rest, retention, shared web-tier limiter remain open. Counts refreshed to API 600 / web 632 (34 files). |
 | 2026-12-28 | v1.5: caregiver join-code resolution across organisations, bearer `acknowledge_by_code`, and atomic dose actions (conditional pending-state claim). 4 new tests in `tests/family.test.ts`; full web suite 699 / 39 files / 11 589 assertions. API 600 unchanged. |
+| 2026-12-28 | v1.6: opt-in shared SQLite web-tier rate limiter (`MEDISAATHI_RATE_STORE=sqlite` + HMAC key secret). New `RateLimitHit` model, `rate-config.ts`, `rate-store.ts`, async proxy wiring, memory fallback, 11 new tests; standalone HTTP smoke passed (3×200 then 429, HMAC rows persisted). Full web suite 710 / 41 files / 11 886 assertions. Cross-host store still open. |

@@ -134,7 +134,7 @@ even with a process in place. It is the highest-priority data-protection gap.
 | CSRF | **MITIGATED** | Same-origin check on mutations; SameSite=Lax cookies | `proxy.security.test.ts` |
 | CSP | **IMPLEMENTED** | Nonce-based, `strict-dynamic`, no `unsafe-inline` for scripts | `proxy.security.test.ts` (TD-2) |
 | Request body limit | **IMPLEMENTED** | Streamed 64 KB cap; 413 before allocation | `limits.test.ts` |
-| Rate limiting | **IMPLEMENTED, PER-PROCESS** | Sliding window, separate read/write buckets, LRU-bounded key table | `proxy.security.test.ts` — **does not survive multi-instance** |
+| Rate limiting | **IMPLEMENTED — default per-process; opt-in shared SQLite (same host)** | Sliding window, separate read/write buckets, LRU-bounded in-memory table; `MEDISAATHI_RATE_STORE=sqlite` + HMAC secret shares a budget through Prisma `RateLimitHit` / API SQLite store; cross-host Redis absent | `proxy.security.test.ts` (23), `rate-config.test.ts` (6), `rate-store.test.ts` (5), `test_rate_store.py` (16); standalone HTTP smoke 3×200 then 429 |
 | Client key spoofing resistance | **IMPLEMENTED** | XFF honoured only behind `MEDISAATHI_TRUST_PROXY=1`; otherwise shared anon bucket | `proxy.security.test.ts` (MS-02) |
 | Request tracing | **IMPLEMENTED** | `x-request-id` minted or validated per request | Contract tests |
 | Upload validation | **PARTIAL** | Size and content checks; no malware scanning integration point | SEC-013 |

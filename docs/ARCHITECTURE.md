@@ -155,7 +155,7 @@ self-test suite exercises (see docs/TESTING.md).
 | 003 | SQLite WAL + indexed verdict column | Postgres at event time, in-memory dict | one-writer ceiling; swap point documented |
 | 004 | Fixtures carry the API demo; live vision key-gated | live-only demo | extraction runs on sealed corpus in the walkthrough |
 | 005 | Template-grounded NLG, slot-traceable | free LLM generation of spoken doses | narrower phrasing; every word auditable |
-| 006 | In-memory sliding-window limiter | Redis | per-process only; interface is the swap point |
+| 006 | In-memory sliding-window limiter (default) + optional same-host SQLite shared store (SEC-005, 2026-12-28) | Redis | per-process by default; shared SQLite store requires opt-in and a secret; Redis remains the cross-host swap point |
 | 007 | Refusal = HTTP 200 with refused verdict | 4xx | clients must read the verdict field |
 | 008 | **Product app = self-contained Next.js fullstack** (integrated from `vaidya-project.zip`) | keeping the two-service split as the only product; running two overlapping web UIs | two safety-plane implementations (TS + Python) must not drift — mitigated by independent test suites and the shared dataset discipline; the API tier stays the deep-verification companion |
 

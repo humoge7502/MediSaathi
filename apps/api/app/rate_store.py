@@ -28,8 +28,9 @@ What the shared store is and is not
   event (``shared_failures``). A store outage must neither drop the ceiling
   entirely nor take the clinical API down. This is a degraded mode, not
   fail-open.
-* The web tier (``apps/web/src/proxy.ts``) still keeps its limiter in process
-  memory; this module covers the FastAPI tier only.
+* The web tier (``apps/web/src/proxy.ts``) now has the same opt-in SQLite
+  shared store (Prisma ``RateLimitHit``, 2026-12-28); its default remains
+  in-process memory. This module covers the FastAPI tier only.
 """
 from __future__ import annotations
 

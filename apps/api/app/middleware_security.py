@@ -10,8 +10,9 @@ Design notes:
     monolith. SEC-005: set `MEDISAATHI_RATE_STORE=sqlite` (plus
     `MEDISAATHI_RATE_KEY_SECRET`, optional `MEDISAATHI_RATE_DB_PATH`) to make
     every worker process on the same host / database file draw from ONE
-    budget. `app/rate_store.py` documents exactly what that does and does not
-    cover (the web tier stays per-process; cross-host needs a network store).
+     budget. `app/rate_store.py` documents exactly what that does and does not
+     cover (the web tier has the same opt-in SQLite store since 2026-12-28;
+     its default remains in-process; cross-host needs a network store).
     The `RateLimiter` interface (allow(key) -> bool) is the swap point
     (see docs/DECISIONS.md ADR-006).
   * Request IDs are server-generated UUIDs; client-supplied ids are accepted

@@ -280,6 +280,20 @@ model AuditLog {
   @@index([organizationId, createdAt])
 }
 
+// Web-tier shared rate limiter (SEC-005 / TD-18). Opt-in with
+// MEDISAATHI_RATE_STORE=sqlite + MEDISAATHI_RATE_KEY_SECRET >= 16 chars.
+// `bucket` is an HMAC-SHA256 of the read/write bucket key under the deployment
+// secret — never a raw client address — and `hitAt` is epoch milliseconds.
+// The table is security bookkeeping only; it holds no patient data.
+model RateLimitHit {
+  id     Int    @id @default(autoincrement())
+  bucket String
+  hitAt  Float
+
+  @@index([bucket, hitAt])
+  @@index([hitAt])
+}
+
 // Counters are per-organisation (SEC-006 groundwork). `key` is no longer unique
 // on its own: two clinics both have a counter called `plans_started`, and a
 // global unique key made the second clinic's first plan increment the first
