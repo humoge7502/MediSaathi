@@ -1,12 +1,14 @@
 /**
  * Single-flight guard for expensive, repeatable server work.
  *
- * `/api/evals` is the case it exists for: an unauthenticated POST that runs
- * ~20 copilot calls plus ~20 rubric-judge calls and is allowed 300 seconds to
- * do it. The request *count* was limited by the proxy; the cost per
- * request never was, so a tab that re-renders, a retry, or one curious
- * script-writer could stack runs, each of which bills the model provider and
- * holds a worker. Two laws, both enforced here rather than in the route:
+ * `/api/evals` is the case it exists for: a POST that runs ~20 copilot calls
+ * plus ~20 rubric-judge calls and is allowed 300 seconds to do it. The request
+ * *count* was limited by the proxy; the cost per request never was, so a tab
+ * that re-renders, a retry, or one curious script-writer could stack runs, each
+ * of which bills the model provider and holds a worker. POST is now also an
+ * authenticated `admin` action (threat T14), but that is a second, independent
+ * control: a logged-in operator who double-clicks must still not buy two runs.
+ * Two laws, both enforced here rather than in the route:
  *
  *   1. one run at a time — a caller arriving mid-run JOINS the run already in
  *      flight instead of starting a second one;

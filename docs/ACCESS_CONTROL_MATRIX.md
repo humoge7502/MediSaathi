@@ -64,7 +64,7 @@ only the literal `"1"` opens the surface, for the cold-clone demo and e2e.
 | `/api/formulary/search` | GET | ❌ | **public allowlist** — published catalogue, no patient |
 | `/api/status` | GET | ❌ | **public allowlist** — liveness, patient-free |
 | `/api/auth/login`, `/api/auth/logout` | POST | ❌ | auth prefix — by definition |
-| `/api/evals` | GET, POST | ❌ | **unauthenticated by design** — not patient data; single-flight + reuse guard exists because of this |
+| `/api/evals` | GET, POST | GET ❌ public / POST ✅ `admin` | GET returns the published labelled case list only (no patient data, no model call); POST runs ~20 copilot calls + judge and is an `admin` capability that refuses before reading the body; single-flight + reuse guard still bounds cost |
 | `/api` | GET | ❌ | liveness message; no data, no model |
 
 **What the gate refuses:** no cookie, a forged cookie, a revoked session, an
@@ -126,12 +126,17 @@ role `owner`, so the dev-open demo and e2e surface are unaffected.
   rejected 403 by `src/proxy.ts` before the handler runs.
 - Session cookie is `SameSite=Lax` and `HttpOnly`.
 
-## 6. Unauthenticated-by-design — the risk, stated
+## 6. Public by design — the risk, stated
 
-`POST /api/evals` runs the copilot eval suite (model calls, up to 300 s) with no
-session. It is not patient data and the route is single-flight with a reuse
-window, but it is a cost/abuse surface and is the reason `run-guard.ts` exists.
-Treating it as admin-only is an open decision.
+`GET /api/evals` returns the published labelled case list (no patient data, no
+model call) and remains public. `POST /api/evals` runs the copilot eval suite
+(model calls, up to 300 s) and is now an `admin` capability: it authenticates
+and authorises before reading the body and records organisation/actor
+attribution on its audit rows. `run-guard.ts` remains as an independent cost
+control (single-flight + reuse window), not as a substitute for authentication.
+The remaining exposure is a compromised admin session, or a deployment with
+`MEDISAATHI_AUTH_DEV_OPEN=1` — already treated as an incident in
+`docs/THREAT_MODEL.md` T18.
 
 ## 7. Change log
 
@@ -139,3 +144,4 @@ Treating it as admin-only is an open decision.
 |---|---|
 | 2026-12-27 | Initial matrix. Verified by reading routes; added `tests/auth-gate.test.ts` route-coverage gate. Role enforcement was confirmed absent. |
 | 2026-12-27 (later, same day) | **Role enforcement implemented**, not merely recorded: `guardWith(capability)` + `CAPABILITY_ROLES` in `src/lib/auth-gate.ts`; all 11 guarded routes converted; 16 tests including a gate that fails if any route reverts to bare `guard()`. The capability table is a provisional engineering default — registered as **HRD-18** for professional-responsibility sign-off. |
+| 2026-12-28 | **Threat T14 cost gate:** `POST /api/evals` now calls `guardWith("admin")` before reading the body; `GET` stays public (case list only, no model call). Audit rows (`evals.run`, `evals.failed`) carry organisation and actor attribution. New `tests/evals-gate.test.ts` (8 tests / 17 assertions) pins the 401/403 zero-model-call contract and the source ordering; `tests/limits.test.ts` cost laws still pass. |

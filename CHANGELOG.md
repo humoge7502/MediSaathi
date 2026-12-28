@@ -3,6 +3,32 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - authenticated eval run cost gate (T14)
+
+Security/access control, 2026-12-28:
+
+- `POST /api/evals` now calls `guardWith("admin")` and returns a 401/403
+  refusal before reading the request body; `GET /api/evals` remains public
+  because it returns only the published, labelled case list and spends no
+  model calls.
+- The single-flight + reuse guard remains as an independent cost control; an
+  authorised run still records `evals.run` / `evals.failed` audit rows, now
+  attributed with `{organizationId, actorId}`.
+- Tests: new `tests/evals-gate.test.ts` — 8 tests / 17 assertions (401 and 403
+  zero model calls, authorised run reaches the suite once, public GET, source
+  ordering law). `tests/limits.test.ts` cost laws updated to use the direct-
+  handler test seam and still pass (17 tests). Full web suite **745 tests /
+  46 files / 12 142 assertions**, 0 fail; API unchanged at 600. `bun run
+  typecheck` and `bun run lint` pass.
+- `docs/THREAT_MODEL.md` T14, `docs/ACCESS_CONTROL_MATRIX.md`,
+  `docs/INCIDENT_RESPONSE_PLAN.md`, `docs/AI_EVALUATION_PLAN.md` and
+  `docs/MASTER_EXECUTION_TRACKER.md` updated. Release decision unchanged:
+  NOT READY FOR EXTERNAL PILOT.
+
+### Gates
+`bun run test` **745 tests / 46 files / 12 142 assertions, 0 fail**. API
+unchanged at 600. `bun run typecheck` and `bun run lint` pass.
+
 ## [Unreleased] - pinned web AI model and eval egress guard
 
 AI governance/security, 2026-12-28:

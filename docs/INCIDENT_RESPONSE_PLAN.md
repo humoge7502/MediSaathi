@@ -16,7 +16,7 @@
 - Cross-tenant or cross-patient exposure.
 - Leaked secret / API key; secret committed to the repository.
 - Compromised dependency or container image.
-- Abuse of the unauthenticated `/api/evals` route (cost/availability).
+- Abuse of the authenticated `/api/evals` admin run route (cost/availability; see `docs/THREAT_MODEL.md` T14).
 - Loss or corruption of data (also see `docs/BACKUP_AND_RECOVERY.md`).
 
 ## 2. Detect

@@ -41,7 +41,7 @@
 | T11 | **Out-of-population patient screened as adult** | H-09 population gate refuses before any finding in both tiers | boundary is engineer-default, unapproved (HRD-10) |
 | T12 | **Silent absence of a rule** ("no interaction found" for an uncovered pair) | coverage figures recorded (83 of 583 molecules addressed by no rule) | no corpus-coverage disclosure (H-02 / HRD-11) |
 | T13 | **Rule/data tampering** | manifest hashes (LF-normalised) checked by `make data-check`; generated tables hash-pinned | repo write access = trust root |
-| T14 | **Abuse of the unauthenticated eval route** | single-flight + reuse window (`run-guard.ts`) | `POST /api/evals` is unauthenticated (model cost, 300 s) — open decision |
+| T14 | **Abuse of the eval run endpoint** | `POST /api/evals` is an authenticated `admin` capability and refuses before reading the body; single-flight + reuse window (`run-guard.ts`) still bounds cost; `GET` remains public (labelled case list only, no model) | resolved 2026-12-28 for anonymous abuse; a compromised admin session or a deployment with `MEDISAATHI_AUTH_DEV_OPEN=1` remains a risk, as for any admin action |
 | T15 | **Secret leakage in logs** | request logging is metadata; credentials/tokens not logged; admin-only org-scoped audit read/export and AI-failure read APIs (2026-12-28) | no central log review, dashboard, alerting or tamper-evidence chain |
 | T16 | **Dependency / supply chain** | pinned constraints, `pip-audit`, `bun audit`, gitleaks secret scan, container checks in CI | — |
 | T17 | **Data exfiltration via export** | FHIR/export paths gated by consent/verification (tests `test_export_consent.py`, `test_fhir_export_refuses_unverified_reads`) | not re-audited this pass |

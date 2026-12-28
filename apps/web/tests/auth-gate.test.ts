@@ -57,12 +57,6 @@ const UNAUTHENTICATED_BY_DESIGN = new Map<string, string>([
     "/api",
     "liveness message ('Hello, world!'); touches no data and no model",
   ],
-  [
-    "/api/evals",
-    "documented unauthenticated in run-guard.ts: it exposes labelled eval " +
-      "cases and runs the copilot eval suite; the single-flight + reuse guard " +
-      "exists because it is unauthenticated. Not patient data.",
-  ],
 ]);
 
 describe("authRequired — the default is enforce", () => {
@@ -124,6 +118,7 @@ describe("isPublicPath — exact match, never a prefix", () => {
       "/api/copilot",
       "/api/metrics",
       "/api/seed",
+      "/api/evals",
     ]) {
       expect(isPublicPath(p), `${p} must not be in the public allowlist`).toBe(false);
     }
@@ -185,7 +180,7 @@ describe("route coverage — every API route authenticates or is named", () => {
   });
 });
 
-describe("role policy � least privilege (provisional default)", () => {
+describe("role policy — least privilege (provisional default)", () => {
   test("viewer can read but cannot write", () => {
     expect(roleAllows("viewer", "read")).toBe(true);
     expect(roleAllows("viewer", "care_write")).toBe(false);

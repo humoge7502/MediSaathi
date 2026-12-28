@@ -1,8 +1,10 @@
 /**
  * run-guard laws (bun test, no database).
  *
- * The guard exists because /api/evals is an unauthenticated POST that bills
- * ~20 model calls and may run for 300 seconds. These tests hold the two
+ * The guard exists because /api/evals is a POST that bills ~20 model calls and
+ * may run for 300 seconds. `POST` is now an authenticated admin action
+ * (threat T14 / `guardWith`), but the guard remains a second, independent cost
+ * control. These tests hold the two
  * properties that make it safe: one run at a time, and a finished run answers
  * for a window. Both are asserted on the launch counter — the number the guard
  * exists to keep small — not on timing, so they cannot flake.

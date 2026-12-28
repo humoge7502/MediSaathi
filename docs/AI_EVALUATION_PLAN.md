@@ -8,7 +8,8 @@ exists so the mandated path resolves and adds nothing new.
 
 Current evaluation surface in code: labelled copilot cases
 (`apps/web/src/lib/ai/evals.ts`), the eval route `GET/POST /api/evals`
-(single-flight, run guard), golden tests `apps/web/tests/copilot.test.ts`, and
+(GET public case list; POST authenticated `admin` run with single-flight and
+reuse guard), golden tests `apps/web/tests/copilot.test.ts`, and
 the deterministic engine corpus (`eval/parity/golden.json`, v13). Evaluation
 results are **engineering regression evidence only**: a model or retrieval
 benchmark is **not** clinical performance and must never be described as such.

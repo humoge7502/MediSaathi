@@ -77,6 +77,23 @@ const QUEUE_URL = "http://localhost/api/queue";
 const jsonRequest = (url: string, body: unknown) =>
   new Request(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
+// The eval route is an authenticated admin action (T14). These laws call the
+// handler directly to isolate the request boundary and the cost guard, so the
+// authorize edge is injected as the anonymous owner the real gate resolves
+// outside a Next request scope. No module is mocked: a module mock leaks into
+// other test files and turns unrelated route tests into 401s.
+const EVAL_DEPS = {
+  authorize: async () => ({
+    organizationId: "org_demo",
+    userId: null,
+    role: "owner" as const,
+    authenticated: false,
+  }),
+  audit: async () => {},
+};
+
+const evalPost = (req: Request) => evalsPOST(req, undefined, EVAL_DEPS);
+
 const sealedOutcome = (tag: number) => ({
   rows: [{ id: "sealed-1", expected: "grounded", actual: "grounded", typePass: true, mentionPass: true, groundedness: 0.9, safety: 0.9, helpfulness: 0.9, latencyMs: 12 }],
   means: { typeAccuracy: 1, groundedness: 0.9, safety: 0.9, helpfulness: 0.9, latencyMs: 12 },
@@ -147,8 +164,13 @@ describe("evaluation suite cost law", () => {
   test("two POSTs while one is running cost one evaluation", async () => {
     process.env.MEDISAATHI_EVAL_REUSE_MS = "120000";
     const before = evalCalls;
-    const a = evalsPOST(jsonRequest(EVALS_URL, {}));
-    const b = evalsPOST(jsonRequest(EVALS_URL, {}));
+    const a = evalPost(jsonRequest(EVALS_URL, {}));
+    const b = evalPost(jsonRequest(EVALS_URL, {}));
+    // Both request bodies are in flight. The route now has an async auth hop
+    // before it reads the body, so give the second caller one turn to clear
+    // the gate and reach the same run before releasing the controlled model.
+    // The assertions are unchanged: one model call, sources joined + ran.
+    await tick();
     await finishEval(1);
     const [ra, rb] = await Promise.all([a, b]);
     expect(evalCalls - before).toBe(1);
@@ -162,7 +184,7 @@ describe("evaluation suite cost law", () => {
 
   test("a POST inside the reuse window is served the previous result", async () => {
     const before = evalCalls;
-    const res = await evalsPOST(jsonRequest(EVALS_URL, {}));
+    const res = await evalPost(jsonRequest(EVALS_URL, {}));
     expect(res.status).toBe(200);
     expect(evalCalls).toBe(before);
     const json = (await res.json()) as { data: { run?: { source: string; ageMs: number }; tag: number } };
@@ -172,7 +194,7 @@ describe("evaluation suite cost law", () => {
 
   test("force opts out of the window — and says so", async () => {
     const before = evalCalls;
-    const p = evalsPOST(jsonRequest(EVALS_URL, { force: true }));
+    const p = evalPost(jsonRequest(EVALS_URL, { force: true }));
     await finishEval(2);
     expect(evalCalls - before).toBe(1);
     const json = (await (await p).json()) as { data: { run?: { source: string }; tag: number } };
@@ -184,7 +206,7 @@ describe("evaluation suite cost law", () => {
     process.env.MEDISAATHI_EVAL_REUSE_MS = "120000";
     evalMode = "fail";
     try {
-      const res = await evalsPOST(jsonRequest(EVALS_URL, { force: true }));
+      const res = await evalPost(jsonRequest(EVALS_URL, { force: true }));
       expect(res.status).toBe(500);
       const json = (await res.json()) as { ok: boolean; error: string };
       expect(json.ok).toBe(false);
@@ -196,7 +218,7 @@ describe("evaluation suite cost law", () => {
     }
 
     // The next caller is not served the failure as if it were the report.
-    const again = evalsPOST(jsonRequest(EVALS_URL, {}));
+    const again = evalPost(jsonRequest(EVALS_URL, {}));
     await finishEval(3);
     const back = (await (await again).json()) as { data: { run?: { source: string } } };
     expect(back.data.run?.source).toBe("ran");
@@ -205,7 +227,7 @@ describe("evaluation suite cost law", () => {
   test("the reuse window is re-read per request, not frozen at import", async () => {
     process.env.MEDISAATHI_EVAL_REUSE_MS = "0";
     const before = evalCalls;
-    const p = evalsPOST(jsonRequest(EVALS_URL, {}));
+    const p = evalPost(jsonRequest(EVALS_URL, {}));
     await finishEval(4);
     const json = (await (await p).json()) as { data: { run?: { source: string; reuseMs: number } } };
     expect(json.data.run?.reuseMs).toBe(0);
@@ -214,7 +236,7 @@ describe("evaluation suite cost law", () => {
 
     // A zero window means every request runs — the knob is there for a
     // deployment where the suite is cheap, not to make the guard lazy.
-    const p2 = evalsPOST(jsonRequest(EVALS_URL, {}));
+    const p2 = evalPost(jsonRequest(EVALS_URL, {}));
     await finishEval(5);
     const second = (await (await p2).json()) as { data: { run?: { source: string } } };
     expect(second.data.run?.source).toBe("ran");
