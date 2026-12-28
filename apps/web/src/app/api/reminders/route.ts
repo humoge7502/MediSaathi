@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import {
   ok, fail, audit, readJson, bodyError, parseStored, UnreadableRecordError,
 } from "@/lib/api-helpers";
-import { currentPrincipal, scopeFor } from "@/lib/session";
+import { scopeFor } from "@/lib/session";
 import { guardWith, isRefusal } from "@/lib/auth-gate";
 import {
   DEFAULT_SETTINGS, sanitizeSettings, settingsPatchErrors, type ReminderSettings,
@@ -110,7 +110,7 @@ export async function POST(req: Request) {
   const errors = settingsPatchErrors(body);
   if (errors.length > 0) return fail(errors[0]);
 
-  const principal = await currentPrincipal();
+  const principal = gate;
   const patient = await scopeFor(principal);
   if (!patient) return fail("No patient profile yet — verify a prescription first");
 
@@ -131,13 +131,17 @@ export async function POST(req: Request) {
     update: data,
   });
 
-  await audit("reminders.updated", {
-    enabled: next.enabled,
-    leadMinutes: next.leadMinutes,
-    lateMinutes: next.lateMinutes,
-    quiet: next.quiet,
-    mutedMedications: next.mutedMedications,
-  });
+  await audit(
+    "reminders.updated",
+    {
+      enabled: next.enabled,
+      leadMinutes: next.leadMinutes,
+      lateMinutes: next.lateMinutes,
+      quiet: next.quiet,
+      mutedMedications: next.mutedMedications,
+    },
+    { organizationId: principal.organizationId, actorId: principal.userId },
+  );
 
   return ok({ settings: next });
 }

@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { ok, fail, audit, readJson, bodyError } from "@/lib/api-helpers";
 import { answerCopilot } from "@/lib/ai/copilot";
-import { currentPrincipal, scopeFor } from "@/lib/session";
+import { scopeFor } from "@/lib/session";
 import { guardWith, isRefusal } from "@/lib/auth-gate";
 
 export const runtime = "nodejs";
@@ -49,7 +49,7 @@ export async function POST(req: Request) {
   // (SEC-002). The previous query took whichever active plan came back first,
   // so on a shared instance the copilot would answer questions about another
   // clinic's regimen — a disclosure, not merely a wrong answer.
-  const principal = await currentPrincipal();
+  const principal = gate;
   const scope = await scopeFor(principal);
   const plan = scope
     ? await db.therapyPlan.findFirst({

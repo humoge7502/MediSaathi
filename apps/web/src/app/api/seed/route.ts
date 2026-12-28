@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { ok, fail, audit, readJson, bodyError, BodyTooLargeError } from "@/lib/api-helpers";
-import { currentPrincipal, ensureScopePatient } from "@/lib/session";
+import { ensureScopePatient } from "@/lib/session";
 import { guardWith, isRefusal } from "@/lib/auth-gate";
 
 export const runtime = "nodejs";
@@ -58,10 +58,14 @@ export async function POST(req: Request) {
   if (force && !forceAllowed(req)) {
     // Which switch was missing, not what the token was: an audit row that
     // recorded the supplied header would put a credential in the database.
-    await audit("seed.force_denied", {
-      adminTokenConfigured: Boolean(process.env.MEDISAATHI_ADMIN_TOKEN),
-      demoResetOptIn: process.env.MEDISAATHI_ALLOW_DEMO_RESET ?? "",
-    });
+    await audit(
+      "seed.force_denied",
+      {
+        adminTokenConfigured: Boolean(process.env.MEDISAATHI_ADMIN_TOKEN),
+        demoResetOptIn: process.env.MEDISAATHI_ALLOW_DEMO_RESET ?? "",
+      },
+      { organizationId: gate.organizationId, actorId: gate.userId },
+    );
     return fail(
       "Force reset is disabled in this deployment — set MEDISAATHI_ALLOW_DEMO_RESET=1 for a local demo, or send x-admin-token",
       403,
@@ -71,7 +75,7 @@ export async function POST(req: Request) {
   // Same resolver as every other write path (SEC-002): the seeded plan is
   // stamped with this organisation, and a cold clone gets its org minted here
   // rather than at the first verify.
-  const principal = await currentPrincipal();
+  const principal = gate;
   let patient = await ensureScopePatient(principal);
 
   const active = await db.therapyPlan.findFirst({ where: { patientId: patient.id, status: "active" } });
@@ -168,6 +172,6 @@ export async function POST(req: Request) {
     ],
   });
 
-  await audit("seed.demo", { planId: plan.id, forced: force });
+  await audit("seed.demo", { planId: plan.id, forced: force }, { organizationId: principal.organizationId, actorId: principal.userId });
   return ok({ seeded: true, planId: plan.id, patientId: patient.id });
 }

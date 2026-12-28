@@ -95,7 +95,8 @@ export async function POST(req: Request) {
     return bodyError(e);
   }
 
-  const principal = await currentPrincipal();
+  const principal = gate;
+  const attribution = { organizationId: principal.organizationId, actorId: principal.userId };
   const patient = await scopeFor(principal);
   if (!patient) return fail("No patient profile yet — verify a prescription first");
 
@@ -111,7 +112,7 @@ export async function POST(req: Request) {
       data: { acknowledged: true },
     });
     if (updated.count === 0) return fail("No such escalation for this patient", 404);
-    await audit("family.acknowledged", { eventId: body.eventId });
+    await audit("family.acknowledged", { eventId: body.eventId }, attribution);
     return ok({ acknowledged: true });
   }
 
@@ -128,7 +129,7 @@ export async function POST(req: Request) {
       data: { acknowledged: true },
     });
     if (updated.count === 0) return fail("No such escalation for this caregiver's patient", 404);
-    await audit("family.acknowledged_by_caregiver", { eventId: body.eventId, code: codeHint(body.code) });
+    await audit("family.acknowledged_by_caregiver", { eventId: body.eventId, code: codeHint(body.code) }, attribution);
     return ok({ acknowledged: true });
   }
 
@@ -151,6 +152,6 @@ export async function POST(req: Request) {
     },
   });
 
-  await audit("family.linked", { caregiverName: name, code: codeHint(link.code) });
+  await audit("family.linked", { caregiverName: name, code: codeHint(link.code) }, attribution);
   return ok({ joinCode: link.code, caregiverName: name });
 }

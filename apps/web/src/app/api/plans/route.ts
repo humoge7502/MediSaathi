@@ -74,7 +74,7 @@ export async function POST(req: Request) {
     contexts = parseStored<string[]>(prescription.contextsJson, "declared patient contexts");
   } catch (e) {
     if (e instanceof UnreadableRecordError) {
-      await audit("plan.unreadable_record", { prescriptionId: prescription.id });
+      await audit("plan.unreadable_record", { prescriptionId: prescription.id }, { organizationId: principal.organizationId, actorId: principal.userId });
       return fail(e.message, 409);
     }
     throw e;
@@ -196,10 +196,11 @@ export async function POST(req: Request) {
     // back, so keep the stack server-side and answer with the envelope the
     // client can render instead of a 500 with internals attached.
     console.error("plans.POST failed", e);
-    await audit("plan.start_failed", {
-      prescriptionId,
-      error: e instanceof Error ? e.name : "unknown",
-    });
+    await audit(
+      "plan.start_failed",
+      { prescriptionId, error: e instanceof Error ? e.name : "unknown" },
+      { organizationId: principal.organizationId, actorId: principal.userId },
+    );
     return fail("Could not start the plan. Nothing was scheduled.", 500);
   }
   const plan = created.plan;

@@ -20,7 +20,7 @@
 | Python tests | `pytest apps/api -q` | **600 passed** (was 584 before `test_rate_store.py` +16) |
 | Web typecheck | `bun run typecheck` | exit 0 |
 | Web lint | `bun run lint` | exit 0 |
-| Web tests | `bun test tests/` | **655 passed / 35 files** (11,350 assertions) |
+| Web tests | `bun test tests/` | **658 passed / 36 files** (11,367 assertions) |
 | Cross-engine parity | `python eval/parity/parity.py`, `bun run parity` | 164/164, law v13 |
 | CI on PR #1 head `568a441` | GitHub Actions `52162131144` | success — all 6 jobs including `container` and `web-e2e` (Playwright + axe) |
 | Auth-enforced HTTP e2e | `bunx playwright test --config playwright.auth.config.ts` | **13 passed** (14.4 s, 2026-12-28) against the production standalone build on `:3458` with `MEDISAATHI_AUTH_DEV_OPEN` **unset**, throwaway DB `db/e2e-auth.db`; wired into the CI `web-e2e` job |
@@ -53,6 +53,7 @@ accessibility re-audit by hand, a backup/restore drill, load/performance test.
 | Secret leakage | gitleaks in CI; env-hygiene test (`env-hygiene.test.ts`) | tests that `.env.example` holds no real secret |
 | Rate limiting | `test_redteam.py`, `proxy.security.test.ts`, `test_rate_store.py` (16, new) | **API tier**: optional shared SQLite store (`MEDISAATHI_RATE_STORE=sqlite`) — two limiter instances share one budget, HMAC-hashed keys, window expiry, thread-concurrency, degrade-to-memory on store failure. Default remains in-memory. **Web tier still per-process**; no cross-host store |
 | HTTP-level authentication and role boundary | `apps/web/e2e-auth/auth.spec.ts` (13, new) via `playwright.auth.config.ts` | real HTTP requests against the auth-enforced production build: public endpoints 200; protected reads/writes 401 `authentication required`; forged cookie 401; expired session row 401; live session 200 then revoked row 401; wrong password and unknown email return the identical 401 body; login sets HttpOnly SameSite=Lax cookie and never echoes password/token; viewer read 200 and 403 `forbidden for this role` on care/clinical/admin writes and billing overview; caregiver reaches care writes (400 from handler) but gets 403 on clinical/admin; clinician reaches clinical writes but 403 on admin; owner reads billing overview; logout revokes server-side (old cookie replayed → 401); cross-origin mutation 403 before the handler |
+| Audit attribution | `apps/web/tests/audit-attribution.test.ts` (3, new), `tests/queue-review.test.ts` | guarded routes `verify`, `plans`, `family`, `reminders`, `seed` write audit rows with `{organizationId, actorId}` (actorId = session user or NULL on the demo path); queue route attribution covered with an authenticated principal in `queue-review.test.ts`; `actorId` in `QueueTransition` tested there too. `evals` remains unauthenticated by design; older audit rows stay unattributed |
 | Population-gate safety control | `apps/api/tests/test_population_gate.py` (34), `apps/web/tests/population-gate.test.ts` (23) | not a security test but the patient-safety fail-closed law |
 
 ## 3. What is NOT tested (gaps, deliberately named)

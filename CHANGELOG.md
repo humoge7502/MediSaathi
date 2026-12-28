@@ -3,6 +3,30 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - audit rows name the organisation and the actor
+
+SEC-009 groundwork continues the attribution pass beyond the queue route. The
+guarded routes `verify`, `plans`, `family`, `reminders`, `seed` and `copilot`
+now write `auditLog` rows with `{organizationId, actorId}`: `verify.refused` and
+`verify.run`, `plan.unreadable_record`, `plan.start_failed` (joining the
+already-attributed `plan.started`), `family.acknowledged`,
+`family.acknowledged_by_caregiver`, `family.linked`, `reminders.updated`,
+`seed.force_denied` and `seed.demo` (plus the already-attributed
+`copilot.query`). `family`, `reminders`, `seed` and `copilot` now take the
+principal from the auth gate instead of a second `currentPrincipal()` read.
+`actorId` is the validated session's user id when there is one and NULL on the
+anonymous demo/dev-open path — never a guessed id. `evals` and the auth routes
+are unchanged (`evals` is unauthenticated by design; login/logout were already
+attributed). New `tests/audit-attribution.test.ts` (3 tests) drives verify,
+reminders and family directly and asserts the audit rows carry
+`organizationId: org_demo` (and `actorId: null` in that no-session context);
+the queue-review tests cover authenticated `actorId` at the service level.
+
+### Gates
+`bun run test` **658 tests / 36 files / 11 367 assertions, 0 fail** — the new
+`tests/audit-attribution.test.ts` adds 3 tests. `tsc --noEmit` clean, `eslint`
+clean. API `pytest` unchanged at 600 on its last run (no API code touched).
+
 ## [Unreleased] - the review console can assign reviewers and carry comments
 
 Phase Five D UI (follows the review-workflow backend): `src/components/app/console.tsx`
@@ -27,7 +51,7 @@ violations), then unassigns; the fixture user is deleted afterwards.
 `USER_WORKFLOWS` and `docs/TESTING.md` updated.
 
 ### Gates
-`bun run test` **655 tests / 35 files / 11 350 assertions, 0 fail** (assertion
+`bun run test` **655 tests / 35 files / 11 367 assertions, 0 fail** (assertion
 count moved from 11 347 as the new controls enter tree-walking checks; test
 count unchanged — the e2e spec is Playwright, not `bun test`). `tsc --noEmit`
 clean, `eslint` clean. Local Playwright: `product.spec.ts` + `wcag22.spec.ts`
@@ -64,7 +88,7 @@ accessibility laws make that a separate increment); no escalation/approval
 record workflow yet. See `docs/REVIEW_WORKFLOW.md`.
 
 ### Gates
-`bun run test` **655 tests / 35 files / 11 350 assertions, 0 fail** — the new
+`bun run test` **655 tests / 35 files / 11 367 assertions, 0 fail** — the new
 `tests/queue-review.test.ts` adds 23 tests. `tsc --noEmit` and `eslint` clean.
 API `pytest` unchanged at 600 on its last run (no API code touched).
 

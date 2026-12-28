@@ -79,7 +79,7 @@ export async function POST(req: Request) {
       }),
       bumpMetric(principal.organizationId, "verifications"),
       bumpMetric(principal.organizationId, "refusals"),
-      audit("verify.refused", { engine: extraction.engine }),
+      audit("verify.refused", { engine: extraction.engine }, { organizationId: principal.organizationId, actorId: principal.userId }),
     ]);
     return ok({
       verdict: "refused",
@@ -156,7 +156,7 @@ export async function POST(req: Request) {
     ...(finalVerdict === "refused" ? [bumpMetric(principal.organizationId, "refusals")] : []),
     ...(report.findings.length > 0 ? [bumpMetric(principal.organizationId, "findings_raised", report.findings.length)] : []),
     ...(regimenEscalated ? [bumpMetric(principal.organizationId, "regimen_escalations")] : []),
-    audit("verify.run", { verdict: finalVerdict, engine: extraction.engine, findings: report.findings.length, engineMs: report.engineMs, regimenEscalated }),
+    audit("verify.run", { verdict: finalVerdict, engine: extraction.engine, findings: report.findings.length, engineMs: report.engineMs, regimenEscalated }, { organizationId: principal.organizationId, actorId: principal.userId }),
   ]);
 
   return ok({
