@@ -32,8 +32,42 @@ interface Invitation {
   invitedById: string | null;
 }
 
+interface AuditEvent {
+  id: string;
+  actorId: string | null;
+  action: string;
+  createdAt: string;
+}
+
+interface AiFailure {
+  id: string;
+  stage: string;
+  provider: string;
+  model: string | null;
+  errorName: string;
+  errorCode: string | null;
+  breakerState: string | null;
+  latencyMs: number;
+  createdAt: string;
+}
+
+async function fetchTeamData() {
+  const [r, auditData, aiData] = await Promise.all([
+    api<{ invitations: Invitation[] }>("/api/staff/invitations"),
+    api<{ events: AuditEvent[] }>("/api/audit?limit=20"),
+    api<{ failures: AiFailure[] }>("/api/ai/failures?limit=20"),
+  ]);
+  return {
+    invitations: r.invitations,
+    auditEvents: auditData.events,
+    aiFailures: aiData.failures,
+  };
+}
+
 export function TeamPanel() {
   const [invitations, setInvitations] = useState<Invitation[] | null>(null);
+  const [auditEvents, setAuditEvents] = useState<AuditEvent[] | null>(null);
+  const [aiFailures, setAiFailures] = useState<AiFailure[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -47,18 +81,33 @@ export function TeamPanel() {
 
   const refresh = useCallback(async () => {
     try {
-      const r = await api<{ invitations: Invitation[] }>("/api/staff/invitations");
-      setInvitations(r.invitations);
+      const data = await fetchTeamData();
+      setInvitations(data.invitations);
+      setAuditEvents(data.auditEvents);
+      setAiFailures(data.aiFailures);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load invitations");
+      setError(e instanceof Error ? e.message : "Could not load team data");
     }
   }, []);
 
   useEffect(() => {
-    api<{ invitations: Invitation[] }>("/api/staff/invitations")
-      .then((r) => setInvitations(r.invitations))
-      .catch((e) => setError(e instanceof Error ? e.message : "Could not load invitations"))
-      .finally(() => setLoading(false));
+    let cancelled = false;
+    fetchTeamData()
+      .then((data) => {
+        if (cancelled) return;
+        setInvitations(data.invitations);
+        setAuditEvents(data.auditEvents);
+        setAiFailures(data.aiFailures);
+      })
+      .catch((e) => {
+        if (!cancelled) setError(e instanceof Error ? e.message : "Could not load team data");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   async function create(e: React.FormEvent) {
@@ -296,6 +345,73 @@ export function TeamPanel() {
                     </button>
                   )}
                 </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section aria-label="Audit activity" className="vy-hairline-card p-5">
+        <h2 className="vy-serif text-lg">Audit activity</h2>
+        <p className="mt-1 max-w-3xl text-xs text-muted-foreground">
+          Recent organisation audit events (admin-only, last 20). Metadata values are not shown here to keep this
+          overview compact; the admin JSON export at <code>/api/audit/export</code> carries the full record.
+        </p>
+        {auditEvents && auditEvents.length === 0 ? (
+          <p className="mt-3 text-xs text-muted-foreground">No audit events yet.</p>
+        ) : (
+          <ul className="mt-3 space-y-2">
+            {(auditEvents ?? []).map((ev) => (
+              <li
+                key={ev.id}
+                className="flex flex-wrap items-center justify-between gap-2 border-b pb-2 text-xs last:border-0 last:pb-0"
+              >
+                <span className="break-all font-mono">{ev.action}</span>
+                <span className="text-muted-foreground">
+                  {ev.actorId ? `actor ${ev.actorId}` : "system / demo"} ·{" "}
+                  {new Date(ev.createdAt).toLocaleString("en-IN", {
+                    day: "numeric",
+                    month: "short",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section aria-label="AI failure log" className="vy-hairline-card p-5">
+        <h2 className="vy-serif text-lg">AI failure log</h2>
+        <p className="mt-1 max-w-3xl text-xs text-muted-foreground">
+          Recent privacy-safe AI failure metadata (last 20). This view carries stage, provider/model, error name/code,
+          breaker state and latency only — no prompts, answers or prescription text.
+        </p>
+        {aiFailures && aiFailures.length === 0 ? (
+          <p className="mt-3 text-xs text-muted-foreground">No AI failure events recorded.</p>
+        ) : (
+          <ul className="mt-3 space-y-2">
+            {(aiFailures ?? []).map((f) => (
+              <li
+                key={f.id}
+                className="flex flex-wrap items-center justify-between gap-2 border-b pb-2 text-xs last:border-0 last:pb-0"
+              >
+                <span className="break-all font-mono">
+                  {f.stage} · {f.errorName}
+                  {f.errorCode ? ` (${f.errorCode})` : ""}
+                </span>
+                <span className="text-muted-foreground">
+                  {f.provider}
+                  {f.model ? `/${f.model}` : ""} · {f.latencyMs} ms
+                  {f.breakerState ? ` · breaker ${f.breakerState}` : ""} ·{" "}
+                  {new Date(f.createdAt).toLocaleString("en-IN", {
+                    day: "numeric",
+                    month: "short",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
+                </span>
               </li>
             ))}
           </ul>

@@ -28,6 +28,8 @@ test("team panel: create an invitation, see the one-time link, axe passes, revok
 
   await page.getByRole("button", { name: "Team", exact: true }).click();
   await expect(page.getByText("Invite colleagues to this organisation.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Audit activity" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "AI failure log" })).toBeVisible();
 
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Role").selectOption("clinician");

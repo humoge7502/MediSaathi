@@ -3,6 +3,27 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - Team panel audit and AI-failure visibility
+
+Observability/UI, 2026-12-28:
+
+- Team panel now loads `/api/audit?limit=20` and `/api/ai/failures?limit=20`
+  alongside invitations, and renders read-only **Audit activity** and **AI
+  failure log** sections with empty states. Only action/actor/time and the
+  already-sanitized failure fields are displayed; audit metadata values are
+  not shown (the admin JSON export carries the full record).
+- Invitation create/revoke refreshes all three admin datasets; failures still
+  surface through the existing AlertLine and the panel remains a single writer
+  file (status law unchanged).
+- Team e2e asserts both new headings, so its existing axe scan covers them;
+  WCAG 2.2 reflow at 320px still passes for the Team tab.
+- No new bun tests: web suite remains **729 tests / 43 files / 12 046
+  assertions**. Auth e2e remains 18. Team + WCAG browser suites: **17 passed**.
+
+### Gates
+`bun run test` **729 tests / 43 files / 12 046 assertions, 0 fail**.
+`bun run typecheck`, `bun run lint`, `next build` clean. API unchanged at 600.
+
 ## [Unreleased] - revocable caregiver links
 
 Security/privacy, 2026-12-28:
