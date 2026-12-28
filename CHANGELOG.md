@@ -3,6 +3,29 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - patient e2e row locator
+
+Test fix, 2026-12-28:
+
+- `apps/web/e2e/product.spec.ts` now asserts the patient-registry `<li>` row and
+  its Active badge via `getByRole("listitem").filter({ hasText: patientName })`.
+  The old `getByText(patientName)` matched both the StatusLine announcement and
+  the row, failing Playwright strict mode in CI runs 52292717505 (`d64d2af`) and
+  52303119430 (`b6a43dd`). No product code changed.
+- This corrects the multi-patient block below: its claim that the
+  product/WCAG/theme suites passed was not true when written. The failed CI job
+  otherwise passed 68 of 69 browser tests. The affected 43-test
+  product/WCAG/theme run after the fix passed 42/43: the patient journey and all
+  WCAG/theme tests passed; the landing-page test hit its 30s timeout under
+  unrelated heavy host load and then passed in isolation.
+- `bun run typecheck` and `bun run lint` pass after the test fix. The unit suite
+  is unchanged.
+
+### Gates
+`bun run test` **733 tests / 44 files / 12 097 assertions, 0 fail** (unchanged;
+e2e locator fix only). API unchanged at 600. `bun run typecheck`, `bun run lint`
+pass.
+
 ## [Unreleased] - CDSCO MDSW guidance primary source verified
 
 Regulatory/evidence, 2026-12-28:
@@ -70,7 +93,8 @@ Product/enterprise, 2026-12-28:
 ### Gates
 `bun run test` **733 tests / 44 files / 12 097 assertions, 0 fail**.
 `bun run typecheck`, `bun run lint`, `next build` clean. API unchanged at 600.
-Auth-e2e 18 passed; product/WCAG/theme browser suites passed (17 + 17 + 9).
+Auth-e2e 18 passed. CI exposed a strict-mode locator collision in the new
+product e2e assertion; see the newer patient-e2e fix block.
 ## [Unreleased] - Team panel audit and AI-failure visibility
 
 Observability/UI, 2026-12-28:

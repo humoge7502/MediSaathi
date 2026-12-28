@@ -66,7 +66,11 @@ test("workspace opens with all ten sections and can create/select a patient", as
   await page.getByLabel("Sex").selectOption("female");
   await page.getByRole("button", { name: "Add patient" }).click();
   await expect(page.getByText(`Patient ${patientName} created and selected.`)).toBeVisible();
-  await expect(page.getByText(patientName)).toBeVisible();
+  // The status line repeats the patient's name, so getByText(patientName) has
+  // two matches. Assert the registry row itself, and that it is the active one.
+  const patientRow = page.getByRole("listitem").filter({ hasText: patientName });
+  await expect(patientRow).toBeVisible();
+  await expect(patientRow).toContainText("Active");
 });
 
 test("verify: warfarin + aspirin → severe interaction with DDInter source", async ({ page }) => {
