@@ -20,7 +20,9 @@ delete process.env.MEDISAATHI_AUTH_DEV_OPEN;
 
 export default defineConfig({
   testDir: "./e2e-auth",
-  timeout: 30_000,
+  // The HTTP-only tests finish in seconds; the invitation flow drives a real
+  // browser (launch + page load + axe), which measured ~36 s on a local run.
+  timeout: 120_000,
   retries: 0,
   workers: 1,
   reporter: [["list"]],

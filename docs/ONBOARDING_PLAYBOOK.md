@@ -9,7 +9,9 @@
 > invitations exist as a backend API** — an admin creates an invitation token
 > (returned once, not stored raw, no email delivery) and the invitee accepts it
 > at `POST /api/auth/accept-invite` with a password, which creates the user with
-> the invited role and sets a session. There is no invitation UI. This playbook
+> the invited role and sets a session. The invitee-facing acceptance page exists
+> at `/invite/[token]`; there is no admin invitation management UI or email
+> delivery. This playbook
 > describes the manual, human-operated steps a controlled evaluation would
 > require — it is a plan, not a working feature.
 

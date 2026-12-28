@@ -2,8 +2,10 @@
 
 **Document ID:** ORG-INV-001
 **Date:** 2026-12-28
-**Status:** backend implemented and tested; **no invitation UI, no email
-delivery, no organisation registration, branches or multi-patient selection.**
+**Status:** backend + **public invitation acceptance page** implemented and
+tested; **no admin invitation management UI, no email delivery, no
+organisation registration, branches or multi-patient selection.**
+**Invitee page:** `/invite/[token]` → `src/components/invite-accept.tsx`.
 
 ## What it is
 
@@ -65,6 +67,27 @@ the invited role and sets the same session cookie the login route sets.
 | `POST /api/staff/invitations/revoke` | `admin` | `{invitationId}` |
 | `POST /api/auth/accept-invite` | public (token is the credential) | `{token, password}` → creates user + sets HttpOnly SameSite=Lax session cookie; path under `/api/auth/` (auth-gate allowlist) and same-origin proxy check |
 
+## Invitee page (`/invite/[token]`)
+
+Public route `src/app/invite/[token]/page.tsx` renders the client component
+`src/components/invite-accept.tsx`: labelled Password and Confirm password
+fields (hint: at least 12 characters), client-side checks (length, match),
+POST to `/api/auth/accept-invite`; success announces "Invitation accepted. You
+are signed in." through the shared `StatusLine` and shows "Your account is
+ready" + Open Vaidya link; API errors go through `AlertLine`. The API sets the
+HttpOnly SameSite=Lax session cookie, so after acceptance the user is signed
+in. The page is `robots: noindex` and inherits the root nonce CSP; it owns
+`<main id="main">` for the skip link. Being the ninth UI writer it is added to
+the pinned writer list in `tests/status.test.ts`.
+
+E2E: `e2e-auth/auth.spec.ts` test 14 (auth-enforced build) — owner login →
+`POST /api/staff/invitations` → fresh browser opens `/invite/<token>` → axe
+scan (no serious/critical) → password → accepted status → `page.request`
+`/api/metrics` 200 → Prisma confirms the user in `org_e2e_auth` with role
+`clinician`; fixture rows cleaned up. Local run 2026-12-28: auth suite
+**14 passed** (1.5 m incl. server boot; timeout raised to 120 s because the
+browser test takes ~24–36 s). CI runs the suite in the `web-e2e` job.
+
 ## Tests
 
 `apps/web/tests/staff-invitation.test.ts` — **18 tests / 98 assertions** against
@@ -82,13 +105,14 @@ body 400, list 200. Full web suite at this change: 676 tests / 37 files /
 11,465 assertions, 0 fail; typecheck and lint clean.
 
 Not covered by automated tests: concurrent acceptance from two processes beyond
-the conditional-claim design; email delivery (none exists); an e2e HTTP test of
-acceptance with a cookie (the session itself is proven through
-`principalFromToken`).
+the conditional-claim design; email delivery (none exists); an admin
+invitation UI (none exists); HTTP-only checks of revoke/expiry (service-level
+tests cover them).
 
 ## Not built / open
 
-- No invitation UI (admin screen to invite/list/revoke, or a public accept form).
+- **Admin invitation management UI** (invite/list/revoke screens) — absent; the
+  invitee acceptance page exists at `/invite/[token]`.
 - No email delivery — an operator must share the token/link manually.
 - No organisation registration, branches, organisation settings, or multi-patient
   selection (single-patient-per-org still).

@@ -13,6 +13,7 @@
  * no patient data.
  */
 import { test, expect, type APIRequestContext } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
 import { PrismaClient } from "@prisma/client";
 import { createHash, randomBytes } from "node:crypto";
 import { join } from "node:path";
@@ -198,5 +199,59 @@ test.describe("authentication enforced over HTTP", () => {
       ok: false,
       error: "cross-origin mutation rejected",
     });
+  });
+
+  test("an owner invites a clinician; the invite page accepts the token and signs the new user in", async ({
+    page,
+    request,
+  }) => {
+    await login(request, "owner@e2e.invalid");
+    const email = `invitee.${Date.now()}@e2e.invalid`;
+    const created = await request.post("/api/staff/invitations", { data: { email, role: "clinician" } });
+    expect(created.status()).toBe(200);
+    const createdBody = (await created.json()) as { data: { token: string } };
+    const token = createdBody.data.token;
+    let createdUserId = "";
+    try {
+      await page.goto(`/invite/${token}`);
+      await expect(page.getByRole("heading", { name: /Join your clinic on Vaidya/i })).toBeVisible();
+
+      // axe on the public invite page, before the form is filled.
+      const axe = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+        .analyze();
+      const serious = axe.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+      if (serious.length > 0) {
+        console.log(
+          "axe violations (invite page):",
+          JSON.stringify(
+            serious.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.slice(0, 5).map((n) => n.target) })),
+            null,
+            2,
+          ),
+        );
+      }
+      expect(serious).toEqual([]);
+
+      await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+      await page.getByLabel("Confirm password").fill(PASSWORD);
+      await page.getByRole("button", { name: "Accept invitation" }).click();
+      await expect(page.getByText("Invitation accepted. You are signed in.")).toBeVisible();
+      await expect(page.getByText("Your account is ready. Open the workspace to start.")).toBeVisible();
+
+      // The accept-invite route set a session cookie: this browser context now
+      // gets 200 from the auth-enforced API.
+      expect((await page.request.get("/api/metrics")).status()).toBe(200);
+
+      const user = await prisma.user.findUnique({ where: { email } });
+      expect(user).not.toBeNull();
+      createdUserId = user!.id;
+      expect(user!.organizationId).toBe("org_e2e_auth");
+      expect(user!.role).toBe("clinician");
+    } finally {
+      if (createdUserId) await prisma.session.deleteMany({ where: { userId: createdUserId } });
+      await prisma.staffInvitation.deleteMany({ where: { organizationId: "org_e2e_auth", email } });
+      if (createdUserId) await prisma.user.deleteMany({ where: { id: createdUserId } });
+    }
   });
 });

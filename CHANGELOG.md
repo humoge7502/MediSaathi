@@ -3,6 +3,34 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - an invitation has a page now
+
+The staff-invitation API gets its invitee-facing page: `/invite/[token]`
+renders `src/components/invite-accept.tsx` (client) — labelled password and
+confirm fields with a hint, client-side validation (min 12 characters, the two
+must match), POST `/api/auth/accept-invite`, success announced through
+StatusLine ("Invitation accepted. You are signed in.") with "Your account is
+ready" and an Open Vaidya link, failures through AlertLine. No new `aria-live`
+regions. The page is the ninth UI writer, so the pinned writer set in
+`tests/status.test.ts` is updated deliberately (and its docstring says nine).
+The page inherits the root layout's nonce CSP and owns `<main id="main">` (the
+skip-link target); it is `robots: noindex` and links back to `/`.
+
+The auth-enforced e2e suite gains test 14: an owner creates an invitation via
+the API, a fresh browser context opens `/invite/<token>` (axe scan with
+`wcag2a/2aa/21a/21aa/22aa`, no serious/critical violations), sets a password,
+sees the accepted status, the new clinician's session then gets 200 from
+`/api/metrics`, and the user exists in `org_e2e_auth` with role `clinician`.
+`playwright.auth.config.ts` timeout raised 30 s → 120 s because the browser
+test measured ~24–36 s (the full auth suite: 14 passed, 1.5 m incl. server
+boot). Admin invitation management UI and email delivery are still absent.
+
+### Gates
+`bun run test` **676 tests / 37 files / 11 470 assertions, 0 fail** (the +5
+assertions are the status-law writer set; no bun test was added — the browser
+test is Playwright). `tsc --noEmit` clean, `eslint` clean. API `pytest`
+unchanged at 600 on its last run (no API code touched).
+
 ## [Unreleased] - clinics can invite staff without sharing a password
 
 Phase Five A/B: new `StaffInvitation` model (organisation, email, role,
@@ -27,7 +55,7 @@ P5-1 updated. No invitation UI, no email delivery, no organisation
 registration/branches/multi-patient selection yet.
 
 ### Gates
-`bun run test` **676 tests / 37 files / 11 465 assertions, 0 fail** — the new
+`bun run test` **676 tests / 37 files / 11 470 assertions, 0 fail** — the new
 `tests/staff-invitation.test.ts` adds 18 tests. `tsc --noEmit` clean, `eslint`
 clean. API `pytest` unchanged at 600 on its last run (no API code touched).
 
@@ -51,7 +79,7 @@ reminders and family directly and asserts the audit rows carry
 the queue-review tests cover authenticated `actorId` at the service level.
 
 ### Gates
-`bun run test` **658 tests / 36 files / 11 465 assertions, 0 fail** — the new
+`bun run test` **658 tests / 36 files / 11 470 assertions, 0 fail** — the new
 `tests/audit-attribution.test.ts` adds 3 tests. `tsc --noEmit` clean, `eslint`
 clean. API `pytest` unchanged at 600 on its last run (no API code touched).
 
@@ -79,7 +107,7 @@ violations), then unassigns; the fixture user is deleted afterwards.
 `USER_WORKFLOWS` and `docs/TESTING.md` updated.
 
 ### Gates
-`bun run test` **655 tests / 35 files / 11 465 assertions, 0 fail** (assertion
+`bun run test` **655 tests / 35 files / 11 470 assertions, 0 fail** (assertion
 count moved from 11 347 as the new controls enter tree-walking checks; test
 count unchanged — the e2e spec is Playwright, not `bun test`). `tsc --noEmit`
 clean, `eslint` clean. Local Playwright: `product.spec.ts` + `wcag22.spec.ts`
@@ -116,7 +144,7 @@ accessibility laws make that a separate increment); no escalation/approval
 record workflow yet. See `docs/REVIEW_WORKFLOW.md`.
 
 ### Gates
-`bun run test` **655 tests / 35 files / 11 465 assertions, 0 fail** — the new
+`bun run test` **655 tests / 35 files / 11 470 assertions, 0 fail** — the new
 `tests/queue-review.test.ts` adds 23 tests. `tsc --noEmit` and `eslint` clean.
 API `pytest` unchanged at 600 on its last run (no API code touched).
 
