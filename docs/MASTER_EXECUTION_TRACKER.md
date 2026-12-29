@@ -142,7 +142,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 
 | ID | Task | Status | Evidence |
 |---|---|---|---|
-| P7-1 | Full suite green | **TESTED** | API 600; web **763 tests / 49 files / 12 308 assertions**; tsc + eslint; next build; parity 164/164 v13; selftest 18/18; eval gate passed |
+| P7-1 | Full suite green | **TESTED** | API 600; web **763 tests / 49 files / 12 311 assertions**; tsc + eslint; next build; parity 164/164 v13; selftest 18/18; eval gate passed |
 | P7-2 | Process-global rate limiter test isolation | **TESTED** | `apps/api/tests/conftest.py` autouse fixture; full suite 577 in one run (`7527104`) |
 | P7-3 | Documented counts derived, not hand-typed | **TESTED** | `tools/check_claims.py --tier api|web` both OK after each count move |
 | P7-4 | CI green on PR #1 | **TESTED** | PR #1 head `37c7ee1`: run `52105902594` **success** after one rerun — the first attempt failed only `e2e/pwa-delivery.spec.ts` ("a reminder … is not announced again on reopen"), a time-window-dependent headed test documented as needing a dose 2–180 min ahead of the real clock; it passed on rerun with no code change (a flake, recorded). Earlier head `9ddc5c2` was green too (run `52104855337`). `mergeable: MERGEABLE`, `mergeStateStatus: CLEAN`. Resolved by merging origin/master (LF dataset hashing, licence detection), fixing demo-check for the H-09 gate, and regenerating the manifest (`59d936cad6bacd07`). |
@@ -164,7 +164,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 | ID | Task | Status | Evidence |
 |---|---|---|---|
 | P9-1 | Business docs (model, pricing, ICP, sales) | **IMPLEMENTED (docs, unvalidated)** | `business/` now carries the 9 mandated files as pointers to `docs/business/*` + `docs/fundraising/FIVE_YEAR_FINANCIAL_MODEL.md`; none validated by a customer; no customer/revenue exists |
-| P9-2 | Billing / subscription foundations in code | **IMPLEMENTED (foundation) — payment collection disabled** | 2026-12-28: additive Prisma models `BillingPlan`, `OrganizationSubscription`, `UsageEvent`, `BillingInvoice`, `SupportCase`; org-scoped service `src/lib/billing/service.ts` (entitlements fail-closed, usage idempotency, invoice/support reads); provider interface with one disabled implementation (`src/lib/billing/provider.ts`); admin-only read route `GET /api/billing/overview`; 22 tests (`tests/billing.test.ts`). **No prices, plans, subscription rows or payment collection are seeded/activated**; no plan-limit enforcement wired into product routes; no UI; payment integration requires HRD-15/16 and legal/tax/terms decisions. See `docs/BILLING_FOUNDATIONS.md` |
+| P9-2 | Billing / subscription foundations in code | **IMPLEMENTED (foundation + read-only overview UI) — payment collection disabled** | 2026-12-28: additive Prisma models `BillingPlan`, `OrganizationSubscription`, `UsageEvent`, `BillingInvoice`, `SupportCase`; org-scoped service `src/lib/billing/service.ts` (entitlements fail-closed, usage idempotency, invoice/support reads); provider interface with one disabled implementation (`src/lib/billing/provider.ts`); admin-only read route `GET /api/billing/overview`; 22 tests (`tests/billing.test.ts`). **No prices, plans, subscription rows or payment collection are seeded/activated**; no plan-limit enforcement wired into product routes; **UI (2026-12-29)**: read-only Team tab Billing overview (`src/components/app/billing-overview.tsx`) fetching `/api/billing/overview` — payment-collection status, subscription, plan (price/limits "not configured" when null), usage totals, invoices and support cases; skeleton loading and unavailable state; no create/edit/payment controls. Team e2e asserts the heading and payment-disabled text (1/1); WCAG/theme 26/26 local. Still no UI for creating plans/subscriptions, collecting payment or support-case management; payment integration requires HRD-15/16 and legal/tax/terms decisions. See `docs/BILLING_FOUNDATIONS.md` |
 | P9-3 | Pricing approval | **HUMAN_REVIEW_REQUIRED** | HRD-16 — no customer, no interview, no revenue recorded anywhere |
 
 ---
@@ -195,7 +195,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 
 | Question | Answer, 2026-12-28 |
 |---|---|
-| Do the software gates pass on this branch? | **Yes** — API 600, web 763 / 49 files / 12 308 assertions, parity 164/164, eval gate, claims gates, lint, typecheck, next build |
+| Do the software gates pass on this branch? | **Yes** — API 600, web 763 / 49 files / 12 311 assertions, parity 164/164, eval gate, claims gates, lint, typecheck, next build |
 | Is the branch mergeable into master? | **Yes** — PR #1 `MERGEABLE`/`CLEAN`, CI run `52104855337` **success** on head `9ddc5c2` (master was merged in, not force-pushed; the PR itself has **not** been merged) |
 | Can the product be sold? | **No** — 7 of 8 clinical datasets blocked by licence; HRD-01..09 unresolved |
 | Is a child still screened against adult maxima? | **No** (both tiers refuse since `6acaed9`/`b105d74`) — but the boundary is not clinically approved (HRD-10) |

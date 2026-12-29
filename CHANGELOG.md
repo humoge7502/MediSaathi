@@ -3,6 +3,33 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - read-only billing overview in Team (P9-2)
+
+Commercial foundation UI, 2026-12-29:
+
+- Added `apps/web/src/components/app/billing-overview.tsx` and mounted it in
+  the Team tab. It reads the admin-only `GET /api/billing/overview` and renders
+  payment-collection status, subscription, plan (price/limits shown as
+  "not configured" when null), usage totals, recent invoices and support
+  cases. Loading uses skeleton blocks; an API failure shows an unavailable
+  message. The panel is read-only: no plan/subscription creation, price or
+  limit invention, usage recording or payment button.
+- Extended the existing Team e2e to assert the Billing overview heading and
+  "Payment collection: disabled". Local Team 1/1, WCAG 2.2 + theme 26/26.
+  No new unit test file; the component is picked up by the placeholder/status
+  structural tests (three additional assertions). Full web suite **763 tests
+  / 49 files / 12 311 assertions**, 0 fail; API 600. Typecheck, lint and next
+  build pass.
+- Docs updated: `docs/BILLING_FOUNDATIONS.md`, `docs/ARCHITECTURE_CURRENT.md`,
+  tracker P9-2, release readiness, `docs/TECH_DEBT.md` RES-64 and CHANGELOG.
+  Payment collection remains disabled; no plans, prices, subscriptions or
+  terms are seeded or approved (HRD-15/16). Release decision unchanged:
+  NOT READY FOR EXTERNAL PILOT.
+
+### Gates
+`bun run test` **763 tests / 49 files / 12 311 assertions, 0 fail**. API
+unchanged at 600. `bun run typecheck` and `bun run lint` pass.
+
 ## [Unreleased] - organisation name setting (P5-7)
 
 Enterprise/settings, 2026-12-29:

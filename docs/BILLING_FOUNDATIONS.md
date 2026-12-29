@@ -2,8 +2,8 @@
 
 **Document ID:** BILL-FND-001
 **Date:** 2026-12-28
-**Status:** technical foundation implemented and tested; **payment collection is
-disabled and no commercial terms are approved.**
+**Status:** technical foundation and read-only billing overview UI implemented and
+tested; **payment collection is disabled and no commercial terms are approved.**
 
 ## What was built
 
@@ -56,6 +56,18 @@ latest subscription wins; usage sums, idempotency and validation; invoice/suppor
 scoping; support validation; provider refusal including an attempted env switch;
 overview content; the route returns only the caller's organisation.
 
+## Billing overview UI (2026-12-29)
+
+`apps/web/src/components/app/billing-overview.tsx` is mounted in the Team tab.
+It reads the admin-only `GET /api/billing/overview` and renders payment-collection
+status, subscription, plan (price and limits shown as "not configured" when
+null), usage totals, recent invoices and support cases. Loading uses skeleton
+blocks; an API failure shows an unavailable message. The panel is read-only: no
+plan/subscription creation, pricing/limit invention, usage recording or payment
+button. The Team e2e asserts the Billing overview heading and "Payment
+collection: disabled"; WCAG 2.2 and theme loops pass locally. Full web suite
+after this UI: 763 tests / 49 files / 12 311 assertions, 0 fail; API 600.
+
 ## What is NOT built / not decided
 
 - **No payment collection.** No Stripe/Razorpay/Chargebee integration, checkout,
@@ -67,7 +79,9 @@ overview content; the route returns only the caller's organisation.
   is available and tested; wiring it into verify/plan/queue limits is a product
   and commercial decision (what happens when a clinic exceeds a limit is a
   workflow decision, not an engineering guess).
-- **No UI** for billing, invoices, usage or support.
+- No UI for creating/updating plans or subscriptions, collecting payment or
+  support-case management; the read-only Team tab Billing overview exists (see
+  above).
 - **No usage metering calls** from product routes; the `recordUsage` API exists
   but nothing invokes it yet.
 - No billing audit log entries or approvals workflow specific to billing.

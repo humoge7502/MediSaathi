@@ -143,10 +143,11 @@ thing to be implemented twice; its boundary sets are asserted equal by a test.
   `src/lib/queue-review.ts`, `src/components/app/console.tsx`); escalation
   workflow and approval records not built; org-level turnaround is available via
   `/api/analytics/org` and the Insights organisation operations panel (P5-3).
-- Billing: **technical foundation only** (Prisma models, org-scoped service,
-  disabled provider interface, admin read route — `docs/BILLING_FOUNDATIONS.md`);
+- Billing: **technical foundation + read-only Team overview UI** (Prisma models,
+  org-scoped service, disabled provider interface, admin read route and
+  `apps/web/src/components/app/billing-overview.tsx` — `docs/BILLING_FOUNDATIONS.md`);
   no payment collection, no seeded plans/prices, no plan-limit enforcement in
-  product routes, no billing UI.
+  product routes, no UI to create plans/subscriptions or collect payment.
 - Shared rate limiting / multi-worker counters: both tiers now have an optional
   same-host SQLite store (`MEDISAATHI_RATE_STORE=sqlite` + HMAC secret; web
   uses Prisma `RateLimitHit`); schema-fail/API counters remain per-process and

@@ -19,6 +19,7 @@ import { ROLES } from "@/lib/roles";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton, SkeletonCard, SkeletonHeading, SkeletonRows } from "@/components/ui/skeleton";
 import { AlertLine, StatusLine } from "@/components/ui/status-line";
+import { BillingOverviewPanel } from "@/components/app/billing-overview";
 
 interface Invitation {
   id: string;
@@ -531,6 +532,8 @@ export function TeamPanel() {
           </ul>
         )}
       </section>
+
+      <BillingOverviewPanel />
 
       <section aria-label="Audit activity" className="vy-hairline-card p-5">
         <h2 className="vy-serif text-lg">Audit activity</h2>
