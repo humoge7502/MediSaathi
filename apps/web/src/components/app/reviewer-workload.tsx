@@ -72,13 +72,21 @@ export function ReviewerWorkloadPanel() {
 
   return (
     <section aria-labelledby="reviewer-workload-heading" className="vy-hairline-card space-y-4 p-5">
-      <div>
-        <h2 id="reviewer-workload-heading" className="vy-serif text-lg">
-          Reviewer workload
-        </h2>
-        <p className="mt-1 max-w-3xl text-xs text-muted-foreground">
-          Last {data.windowDays} days · admin-only operational counts by clinical reviewer; no patient identifiers.
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 id="reviewer-workload-heading" className="vy-serif text-lg">
+            Reviewer workload
+          </h2>
+          <p className="mt-1 max-w-3xl text-xs text-muted-foreground">
+            Last {data.windowDays} days · admin-only operational counts by clinical reviewer; no patient identifiers.
+          </p>
+        </div>
+        <a
+          href={`/api/analytics/reviewers/export?days=${data.windowDays}`}
+          className="rounded-full border px-4 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ring)]"
+        >
+          Download reviewer CSV
+        </a>
       </div>
 
       <div className="flex flex-wrap gap-4 text-sm">

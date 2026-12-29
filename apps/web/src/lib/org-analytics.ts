@@ -355,3 +355,33 @@ export async function getReviewerWorkload(
     reviewers,
   };
 }
+
+/**
+ * Serialise the admin-only reviewer workload report as a stable four-column CSV
+ * (section, metric, key, value). Reviewer email is the key for each reviewer
+ * metric; the same RFC-4180 quoting and spreadsheet-formula neutralisation as
+ * the organisation analytics CSV applies. No patient data is present.
+ */
+export function reviewerWorkloadCsv(workload: ReviewerWorkload): string {
+  const rows: CsvValue[][] = [
+    ["section", "metric", "key", "value"],
+    ["meta", "organizationId", "", workload.organizationId],
+    ["meta", "generatedAt", "", workload.generatedAt],
+    ["meta", "windowDays", "", workload.windowDays],
+    ["meta", "since", "", workload.since],
+    ["meta", "unassignedOpen", "", workload.unassignedOpen],
+  ];
+  for (const reviewer of workload.reviewers) {
+    rows.push(
+      ["reviewer", "role", reviewer.email, reviewer.role],
+      ["reviewer", "disabled", reviewer.email, reviewer.disabled ? "true" : "false"],
+      ["reviewer", "assignedOpen", reviewer.email, reviewer.assignedOpen],
+      ["reviewer", "resolvedInWindow", reviewer.email, reviewer.resolvedInWindow],
+      ["reviewer", "turnaroundSamples", reviewer.email, reviewer.turnaround.samples],
+      ["reviewer", "turnaroundMedianMs", reviewer.email, reviewer.turnaround.medianMs],
+      ["reviewer", "turnaroundMeanMs", reviewer.email, reviewer.turnaround.meanMs],
+      ["reviewer", "turnaroundP90Ms", reviewer.email, reviewer.turnaround.p90Ms],
+    );
+  }
+  return rows.map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
+}

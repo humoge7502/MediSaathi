@@ -3,6 +3,37 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - reviewer-workload CSV export (P5-3)
+
+Operational reporting, 2026-12-30:
+
+- Added `reviewerWorkloadCsv` in `src/lib/org-analytics.ts` and admin-only
+  `GET /api/analytics/reviewers/export?days=N`: a tidy
+  `section,metric,key,value` CSV with meta rows and per-reviewer
+  email-keyed role, disabled, assignedOpen, resolvedInWindow and
+  turnaround samples/median/mean/p90 rows. Same admin capability, org scope and
+  days clamp; RFC-4180 quoting and formula-prefix neutralisation via the shared
+  `csvCell`; no patient data.
+- The download writes an attributed `analytics.reviewer_workload_exported` audit
+  event with `{ windowDays, format: "csv" }` and org/actor; an audit write
+  failure never blocks the CSV. The Team Reviewer workload panel adds a
+  **Download reviewer CSV** link and the Team e2e asserts the link/route.
+- Extended `tests/org-analytics.test.ts` to **18 tests / 106 assertions**
+  (reviewer CSV rows/formula neutralisation and export headers/audit row).
+  Auth e2e adds the route to viewer/caregiver/clinician 403 and owner 200 checks
+  (18/18). Team e2e 1/1 (one run timed out during axe under host load; immediate
+  rerun passed in 4.1 s), WCAG 2.2 + theme 26/26. Full web suite **781 tests / 49
+  files / 12 437 assertions**, 0 fail; API unchanged at 600. Typecheck, lint
+  and next build pass.
+- Docs updated: ORG_ANALYTICS, ACCESS_CONTROL_MATRIX, SECURITY_TEST_REPORT,
+  tracker P5-3/P7-1, TECH_DEBT RES-73, RELEASE_READINESS, counts and CHANGELOG.
+  Release decision unchanged: NOT READY FOR EXTERNAL PILOT; human decisions
+  remain blocked.
+
+### Gates
+`bun run test` **781 tests / 49 files / 12 437 assertions, 0 fail**. API
+unchanged at 600. `bun run typecheck`, `bun run lint` and `bun run build` pass.
+
 ## [Unreleased] - audit export provenance and Team download link (P3/P5-3)
 
 Auditability, 2026-12-29:

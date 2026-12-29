@@ -1,7 +1,7 @@
 # ORG_ANALYTICS — organisation-level operational reporting (Phase Five F, P5-3)
 
 **Document ID:** OPS-ANALYTICS-001
-**Date:** 2026-12-29
+**Date:** 2026-12-30
 **Status:** backend service + read route + Insights UI + aggregate CSV export + admin-only reviewer workload implemented and tested; **no PDF export and no scheduled report.**
 
 ## What it reports (one organisation, last N days; default 30, clamped 1–365)
@@ -79,14 +79,33 @@ identifiers, review reasons or patient-level rows; it is admin-only because it
 contains staff emails/roles. These are operational workload counts and
 turnaround statistics, not a performance score.
 
+### Reviewer workload CSV export
+
+`GET /api/analytics/reviewers/export?days=N` is guarded by `admin` and returns a
+downloadable `text/csv; charset=utf-8` attachment named
+`reviewer-workload-<safe-org-id>.csv` with `cache-control: no-store` and
+`x-content-type-options: nosniff`. It uses the same organisation scope and days
+clamp as the workload JSON. The tidy CSV has columns
+`section,metric,key,value`: meta rows (`organizationId`, `generatedAt`,
+`windowDays`, `since`, `unassignedOpen`) followed by per-reviewer rows keyed by
+reviewer email (`role`, `disabled`, `assignedOpen`, `resolvedInWindow`,
+`turnaroundSamples`, `turnaroundMedianMs`, `turnaroundMeanMs`,
+`turnaroundP90Ms`). It uses the same RFC-4180 quoting and formula-prefix
+neutralisation as the organisation CSV; no patient data is present.
+
+The download writes an attributed audit event
+`analytics.reviewer_workload_exported` with `{ windowDays, format: "csv" }` and
+`{ organizationId, actorId }`; an audit write failure never blocks the CSV.
+
 ## Code
 
 - `apps/web/src/lib/org-analytics.ts` — `getOrgAnalytics`, `normalizeWindowDays`,
-  `turnaroundStats`, `orgAnalyticsCsv`, `getReviewerWorkload`, types.
+  `turnaroundStats`, `orgAnalyticsCsv`, `reviewerWorkloadCsv`, `getReviewerWorkload`, types.
 - `apps/web/src/app/api/analytics/org/route.ts` — guarded GET.
 - `apps/web/src/app/api/analytics/org/export/route.ts` — guarded aggregate CSV attachment.
 - `apps/web/src/app/api/analytics/reviewers/route.ts` — admin-only workload GET.
-- `apps/web/tests/org-analytics.test.ts` — 16 tests / 90 assertions: day
+- `apps/web/src/app/api/analytics/reviewers/export/route.ts` — admin-only workload CSV.
+- `apps/web/tests/org-analytics.test.ts` — 18 tests / 106 assertions: day
   normalisation, turnaround stats (empty/odd/even/invalid), clinic A counts &
   isolation from clinic B, pending-only `escalatedOpen` counting (a resolved
   row retaining its flag is excluded), `days=1` boundary filtering, empty-org
@@ -94,7 +113,8 @@ turnaround statistics, not a performance score.
   formula neutralisation/comma quoting, export route headers/days clamp,
   export self-audit with actor/org/windowDays, reviewer workload
   active/disabled/viewer-exclusion/org-isolation/window behaviour, per-reviewer
-  turnaround statistics and the admin workload route envelope.
+  turnaround statistics, reviewer-workload CSV rows/formula neutralisation/audit
+  and the admin workload route envelope.
 
 ## UI
 
@@ -117,11 +137,13 @@ median turnaround, deactivated marker). Loading uses skeleton rows; an API
 failure/403 shows an unavailable/restricted message. Team e2e creates a
 temporary clinician and asserts the heading, admin route envelope, workload
 table, Median turnaround column and reviewer row; auth e2e asserts
-viewer/caregiver/clinician 403 and owner 200.
+viewer/caregiver/clinician 403 and owner 200. The panel also renders a
+**Download reviewer CSV** link; Team e2e asserts the link and `text/csv` header
+row.
 
 ## Not built / open
 
-- No PDF export; CSV export is implemented above.
+- No PDF export; organisation and reviewer-workload CSV exports are implemented above.
 - No per-branch breakdown (no branches exist yet); per-reviewer operational
   workload counts exist above, but no performance scoring/rank.
 - No scheduled reports, rollups or retention policy for analytics.

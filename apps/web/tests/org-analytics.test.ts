@@ -19,7 +19,7 @@ setDefaultTimeout(20_000);
 
 const { db } = await import("@/lib/db");
 const analyticsMod = await import("@/lib/org-analytics");
-const { getOrgAnalytics, getReviewerWorkload, normalizeWindowDays, orgAnalyticsCsv, turnaroundStats } = analyticsMod;
+const { getOrgAnalytics, getReviewerWorkload, normalizeWindowDays, orgAnalyticsCsv, reviewerWorkloadCsv, turnaroundStats } = analyticsMod;
 
 const ORG_A = "org_analytics_a";
 const ORG_B = "org_analytics_b";
@@ -263,6 +263,38 @@ describe("CSV export", () => {
     expect(csv).toContain("prescriptions,byVerdict,'=SUM(A1),1\r\n");
     expect(csv).toContain('followUp,dosesScheduledInWindow,"taken,late",1\r\n');
   });
+
+  test("serialises reviewer workload rows and neutralises formula-like reviewer identifiers", () => {
+    const workload: import("@/lib/org-analytics").ReviewerWorkload = {
+      organizationId: "org_csv",
+      generatedAt: "2026-12-29T00:00:00.000Z",
+      windowDays: 30,
+      since: "2026-11-29T00:00:00.000Z",
+      unassignedOpen: 2,
+      reviewers: [
+        {
+          id: "u1",
+          email: "clinician@example.invalid",
+          role: "clinician",
+          disabled: false,
+          assignedOpen: 1,
+          resolvedInWindow: 2,
+          turnaround: { samples: 2, medianMs: 1000, meanMs: 1500, p90Ms: 2000 },
+        },
+      ],
+    };
+    const csv = reviewerWorkloadCsv(workload);
+    expect(csv.startsWith("section,metric,key,value\r\n")).toBe(true);
+    expect(csv).toContain("meta,unassignedOpen,,2\r\n");
+    expect(csv).toContain("reviewer,assignedOpen,clinician@example.invalid,1\r\n");
+    expect(csv).toContain("reviewer,turnaroundMedianMs,clinician@example.invalid,1000\r\n");
+    const hostile = reviewerWorkloadCsv({
+      ...workload,
+      reviewers: [{ ...workload.reviewers[0]!, email: "=reviewer@example.invalid", role: "+clinician" }],
+    });
+    expect(hostile).toContain("reviewer,assignedOpen,'=reviewer@example.invalid,1\r\n");
+    expect(hostile).toContain("reviewer,role,'=reviewer@example.invalid,'+clinician\r\n");
+  });
 });
 
 describe("organisation analytics", () => {
@@ -485,5 +517,26 @@ describe("route wiring", () => {
     expect(body.data!.workload.windowDays).toBe(30);
     expect(body.data!.workload.unassignedOpen).toBe(0);
     expect(body.data!.workload.reviewers).toEqual([]);
+  });
+
+  test("GET /api/analytics/reviewers/export returns a reviewer-workload CSV with audit", async () => {
+    const { GET } = await import("@/app/api/analytics/reviewers/export/route");
+    const res = await GET(new Request("http://localhost/api/analytics/reviewers/export?days=abc") as never);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("text/csv; charset=utf-8");
+    expect(res.headers.get("content-disposition")).toBe(
+      'attachment; filename="reviewer-workload-org_demo.csv"',
+    );
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    const body = await res.text();
+    expect(body.startsWith("section,metric,key,value\r\n")).toBe(true);
+    expect(body).toContain("meta,windowDays,,30\r\n");
+    const auditRows = await db.auditLog.findMany({
+      where: { action: "analytics.reviewer_workload_exported", organizationId: "org_demo" },
+    });
+    expect(auditRows.length).toBe(1);
+    expect(auditRows[0]!.actorId).toBeNull();
+    expect(JSON.parse(auditRows[0]!.metaJson)).toEqual({ windowDays: 30, format: "csv" });
   });
 });

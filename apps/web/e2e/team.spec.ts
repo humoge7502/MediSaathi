@@ -70,6 +70,11 @@ test("team panel: create an invitation, see the one-time link, axe passes, revok
   await expect(workloadTable).toBeVisible();
   await expect(workloadTable.getByRole("columnheader", { name: "Median turnaround" })).toBeVisible();
   await expect(workloadTable.getByText(reviewerEmail)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Download reviewer CSV" })).toBeVisible();
+  const reviewerCsvRes = await page.request.get("/api/analytics/reviewers/export?days=30");
+  expect(reviewerCsvRes.status()).toBe(200);
+  expect(reviewerCsvRes.headers()["content-type"]).toContain("text/csv");
+  expect(await reviewerCsvRes.text()).toContain("section,metric,key,value");
 
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Role", { exact: true }).selectOption("clinician");
