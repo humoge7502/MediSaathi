@@ -3,6 +3,37 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - escalated-open workload in org analytics (P5-3)
+
+Operational reporting, 2026-12-29:
+
+- Added `review.escalatedOpen` to `getOrgAnalytics` in
+  `src/lib/org-analytics.ts`. It counts pending (`state: "pending"`) queue
+  items with `escalatedAt` set, scoped through the patient's organisation.
+  Resolved rows retaining historical escalation fields are excluded, and
+  another organisation's flagged rows never enter the count. The API returns
+  only the aggregate count — no escalation reasons, reviewer identities or
+  patient identifiers — and the existing `GET /api/analytics/org` route and
+  `read` capability are unchanged.
+- The Insights Organisation operations **Open reviews** card subtext now shows
+  `${assignedOpen} assigned · ${escalatedOpen} escalated`. Loading and
+  unavailable states are unchanged.
+- Extended `tests/org-analytics.test.ts` to **9 tests / 50 assertions** with a
+  focused pending-only plus org-isolation test; fixtures include resolved rows
+  whose retained escalation flags must not count. Extended the existing product
+  e2e workspace assertion to require the assigned/escalated subtext. Local
+  product **17/17**, WCAG 2.2 + theme **26/26**. Full web suite **769 tests / 49
+  files / 12 366 assertions**, 0 fail; API unchanged at 600. Typecheck, lint and
+  next build pass.
+- Docs updated: `ORG_ANALYTICS`, `REVIEW_WORKFLOW`, `ARCHITECTURE_CURRENT`,
+  tracker P5-3/P7-1, `TECH_DEBT` RES-66, `RELEASE_READINESS`,
+  `SECURITY_TEST_REPORT`, counts and CHANGELOG. Release decision unchanged:
+  NOT READY FOR EXTERNAL PILOT; human decisions remain blocked.
+
+### Gates
+`bun run test` **769 tests / 49 files / 12 366 assertions, 0 fail**. API
+unchanged at 600. `bun run typecheck`, `bun run lint` and `bun run build` pass.
+
 ## [Unreleased] - pharmacist queue escalation flag (P5-2)
 
 Review workflow, 2026-12-29:

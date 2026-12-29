@@ -91,7 +91,7 @@ export function OrgAnalyticsPanel({ refreshKey }: { refreshKey: number }) {
         <OrgKPI
           label="Open reviews"
           value={String(review.open)}
-          sub={`${review.assignedOpen} assigned`}
+          sub={`${review.assignedOpen} assigned · ${review.escalatedOpen} escalated`}
         />
         <OrgKPI
           label="Resolved"

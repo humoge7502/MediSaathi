@@ -38,6 +38,7 @@ export interface OrgAnalytics {
   review: {
     open: number;
     assignedOpen: number;
+    escalatedOpen: number;
     resolvedInWindow: number;
     confirmedInWindow: number;
     rejectedInWindow: number;
@@ -87,6 +88,7 @@ export async function getOrgAnalytics(
   const [
     open,
     assignedOpen,
+    escalatedOpen,
     resolvedItems,
     prescriptionGroups,
     activePlans,
@@ -97,6 +99,9 @@ export async function getOrgAnalytics(
     db.confirmQueueItem.count({ where: { state: "pending", prescription: orgFilter } }),
     db.confirmQueueItem.count({
       where: { state: "pending", assignedToId: { not: null }, prescription: orgFilter },
+    }),
+    db.confirmQueueItem.count({
+      where: { state: "pending", escalatedAt: { not: null }, prescription: orgFilter },
     }),
     db.confirmQueueItem.findMany({
       where: { state: { in: ["confirmed", "rejected"] }, updatedAt: { gte: since }, prescription: orgFilter },
@@ -156,6 +161,7 @@ export async function getOrgAnalytics(
     review: {
       open,
       assignedOpen,
+      escalatedOpen,
       resolvedInWindow,
       confirmedInWindow,
       rejectedInWindow,

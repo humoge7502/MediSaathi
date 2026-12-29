@@ -96,16 +96,17 @@ beforeAll(async () => {
   await makeRx("rx_b_pass", pb.id, "pass", daysAgo(1));
   RX_APPROVAL.rxA = pa.id;
 
-  // Queue items for A: two pending (one assigned), one confirmed in window,
-  // one rejected in window, one confirmed outside the window.
+  // Queue items for A: two pending (one assigned, one escalated), one confirmed
+  // in window (retaining a resolved escalation flag to prove open-only
+  // counting), one rejected in window, one confirmed outside the window.
   await db.confirmQueueItem.create({
     data: { prescriptionId: "rx_a_pass", fieldIndex: 1, state: "pending", assignedToId: "u_analytics_a", createdAt: daysAgo(1), updatedAt: daysAgo(1) },
   });
   await db.confirmQueueItem.create({
-    data: { prescriptionId: "rx_a_interaction", fieldIndex: 1, state: "pending", createdAt: daysAgo(1), updatedAt: daysAgo(1) },
+    data: { prescriptionId: "rx_a_interaction", fieldIndex: 1, state: "pending", createdAt: daysAgo(1), updatedAt: daysAgo(1), escalatedAt: daysAgo(1), escalatedById: "u_analytics_a", escalationReason: "Needs senior review" },
   });
   await db.confirmQueueItem.create({
-    data: { prescriptionId: "rx_a_pass", fieldIndex: 2, state: "confirmed", createdAt: daysAgo(2), updatedAt: daysAgo(1) },
+    data: { prescriptionId: "rx_a_pass", fieldIndex: 2, state: "confirmed", createdAt: daysAgo(2), updatedAt: daysAgo(1), escalatedAt: daysAgo(1), escalatedById: "u_analytics_a", escalationReason: "Resolved flag must not count" },
   });
   await db.confirmQueueItem.create({
     data: { prescriptionId: "rx_a_interaction", fieldIndex: 2, state: "rejected", createdAt: daysAgo(3), updatedAt: daysAgo(1) },
@@ -124,9 +125,9 @@ beforeAll(async () => {
     data: { prescriptionId: "rx_a_old", fieldIndex: 1, fromState: "pending", toState: "confirmed", createdAt: daysAgo(39) },
   });
 
-  // Clinic B: pending queue item + prescription so isolation is testable.
+  // Clinic B: pending escalated queue item + prescription so isolation is testable.
   await db.confirmQueueItem.create({
-    data: { prescriptionId: "rx_b_pass", fieldIndex: 1, state: "pending", createdAt: daysAgo(1), updatedAt: daysAgo(1) },
+    data: { prescriptionId: "rx_b_pass", fieldIndex: 1, state: "pending", createdAt: daysAgo(1), updatedAt: daysAgo(1), escalatedAt: daysAgo(1), escalationReason: "B escalated" },
   });
 
   // Plans, medications and doses.
@@ -196,6 +197,7 @@ describe("organisation analytics", () => {
     expect(r.review).toEqual({
       open: 2,
       assignedOpen: 1,
+      escalatedOpen: 1,
       resolvedInWindow: 2,
       confirmedInWindow: 1,
       rejectedInWindow: 1,
@@ -228,12 +230,24 @@ describe("organisation analytics", () => {
     expect(r.organizationId).toBe(ORG_B);
     expect(r.review.open).toBe(1);
     expect(r.review.assignedOpen).toBe(0);
+    expect(r.review.escalatedOpen).toBe(1);
     expect(r.review.resolvedInWindow).toBe(0);
     expect(r.review.turnaround.samples).toBe(0);
     expect(r.prescriptions.totalInWindow).toBe(1);
     expect(r.followUp.activePlans).toBe(1);
     expect(r.followUp.alertsInWindow).toBe(1);
     expect(r.followUp.dosesScheduledInWindow).toEqual([{ status: "taken", count: 1 }]);
+  });
+
+  test("escalatedOpen counts only pending escalated rows in the caller's organisation", async () => {
+    const flaggedA = await db.confirmQueueItem.count({
+      where: { prescription: { patient: { organizationId: ORG_A } }, escalatedAt: { not: null } },
+    });
+    expect(flaggedA).toBe(2); // one pending + one resolved with a retained flag
+    const a = await getOrgAnalytics(ORG_A, { now: NOW });
+    expect(a.review.escalatedOpen).toBe(1);
+    const b = await getOrgAnalytics(ORG_B, { now: NOW });
+    expect(b.review.escalatedOpen).toBe(1);
   });
 
   test("window filtering: days=1 keeps only the 1-day boundary rows", async () => {
@@ -260,6 +274,7 @@ describe("organisation analytics", () => {
     expect(r.review).toEqual({
       open: 0,
       assignedOpen: 0,
+      escalatedOpen: 0,
       resolvedInWindow: 0,
       confirmedInWindow: 0,
       rejectedInWindow: 0,

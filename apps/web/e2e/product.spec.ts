@@ -78,6 +78,8 @@ test("workspace opens with all ten sections and can create/select a patient", as
   await expect(page.getByRole("heading", { name: "Organisation operations" })).toBeVisible();
   await expect(page.getByText("Last 30 days · aggregate counts for your organisation, no patient identifiers.")).toBeVisible();
   await expect(page.getByText("Open reviews", { exact: true })).toBeVisible();
+  const openReviews = page.locator(".vy-hairline-card").filter({ hasText: "Open reviews" }).first();
+  await expect(openReviews.getByText(/\d+ assigned · \d+ escalated/)).toBeVisible();
 });
 
 test("verify: warfarin + aspirin → severe interaction with DDInter source", async ({ page }) => {
