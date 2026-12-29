@@ -60,11 +60,12 @@ interface StaffMember {
 }
 
 async function fetchTeamData() {
-  const [r, auditData, aiData, staffData] = await Promise.all([
+  const [r, auditData, aiData, staffData, settingsData] = await Promise.all([
     api<{ invitations: Invitation[] }>("/api/staff/invitations"),
     api<{ events: AuditEvent[] }>("/api/audit?limit=20"),
     api<{ failures: AiFailure[] }>("/api/ai/failures?limit=20"),
     api<{ staff: StaffMember[]; canManage: boolean }>("/api/staff/users"),
+    api<{ organization: { id: string; name: string } }>("/api/org/settings"),
   ]);
   return {
     invitations: r.invitations,
@@ -72,6 +73,7 @@ async function fetchTeamData() {
     aiFailures: aiData.failures,
     staff: staffData.staff,
     canManage: staffData.canManage,
+    organizationName: settingsData.organization.name,
   };
 }
 
@@ -92,6 +94,8 @@ export function TeamPanel() {
   const [resetLink, setResetLink] = useState<string | null>(null);
   const [resetBusy, setResetBusy] = useState(false);
   const [staffBusy, setStaffBusy] = useState(false);
+  const [orgNameDraft, setOrgNameDraft] = useState("");
+  const [orgNameBusy, setOrgNameBusy] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -101,6 +105,7 @@ export function TeamPanel() {
       setAiFailures(data.aiFailures);
       setStaffMembers(data.staff);
       setCanManageStaff(data.canManage);
+      setOrgNameDraft(data.organizationName);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load team data");
     }
@@ -116,6 +121,7 @@ export function TeamPanel() {
         setAiFailures(data.aiFailures);
         setStaffMembers(data.staff);
         setCanManageStaff(data.canManage);
+        setOrgNameDraft(data.organizationName);
       })
       .catch((e) => {
         if (!cancelled) setError(e instanceof Error ? e.message : "Could not load team data");
@@ -202,6 +208,25 @@ export function TeamPanel() {
     }
   }
 
+  async function saveOrgName(e: React.FormEvent) {
+    e.preventDefault();
+    if (!orgNameDraft.trim()) return;
+    setOrgNameBusy(true);
+    setNotice(null);
+    setError(null);
+    try {
+      const r = await post<{ organization: { id: string; name: string } }>("/api/org/settings", {
+        name: orgNameDraft.trim(),
+      });
+      setOrgNameDraft(r.organization.name);
+      setNotice("Organisation name updated.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update the organisation name");
+    } finally {
+      setOrgNameBusy(false);
+    }
+  }
+
   async function toggleStaffDisabled(member: StaffMember) {
     const disable = member.disabledAt === null;
     setStaffBusy(true);
@@ -254,6 +279,44 @@ export function TeamPanel() {
           <AlertLine text={error} />
         </div>
       </div>
+
+      <form onSubmit={saveOrgName} className="vy-hairline-card space-y-3 p-5">
+        <div>
+          <h2 className="vy-serif text-lg">Organisation settings</h2>
+          <p className="mt-1 max-w-3xl text-xs text-muted-foreground">
+            The name shown for this organisation. Only an administrator can change it.
+          </p>
+        </div>
+        {!canManageStaff && (
+          <p className="text-xs text-muted-foreground">
+            Sign in as an administrator to change the organisation name.
+          </p>
+        )}
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="min-w-[14rem] flex-1">
+            <label htmlFor="org-name" className="text-xs font-medium">
+              Organisation name
+            </label>
+            <input
+              id="org-name"
+              type="text"
+              maxLength={120}
+              value={orgNameDraft}
+              onChange={(e) => setOrgNameDraft(e.target.value)}
+              disabled={!canManageStaff || orgNameBusy}
+              className="mt-1 w-full rounded-full border bg-background px-3 py-1.5 text-xs outline-none focus:ring-2 focus:ring-[color:var(--ring)] disabled:opacity-40"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={!canManageStaff || orgNameBusy || !orgNameDraft.trim()}
+            className="rounded-full px-4 py-1.5 text-xs font-semibold text-white transition-transform hover:scale-[1.02] disabled:opacity-40"
+            style={{ background: "var(--vy-pine)" }}
+          >
+            {orgNameBusy ? "Saving…" : "Save organisation name"}
+          </button>
+        </div>
+      </form>
 
       <form onSubmit={create} className="vy-hairline-card space-y-3 p-5">
         <div className="flex flex-wrap items-end gap-3">

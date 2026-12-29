@@ -175,7 +175,7 @@ test.describe("authentication enforced over HTTP", () => {
       expect(res.status(), path).toBe(403);
       expect(await res.json(), path).toEqual({ ok: false, error: "forbidden for this role" });
     }
-    for (const path of ["/api/billing/overview", "/api/audit", "/api/audit/export", "/api/ai/failures", "/api/staff/users"]) {
+    for (const path of ["/api/billing/overview", "/api/audit", "/api/audit/export", "/api/ai/failures", "/api/staff/users", "/api/org/settings"]) {
       expect((await request.get(path)).status(), path).toBe(403);
     }
   });
@@ -332,6 +332,24 @@ test.describe("authentication enforced over HTTP", () => {
       data: { sessionId: currentRow!.id },
     });
     expect(currentRevoke.status()).toBe(409);
+
+    const originalOrg = await prisma.organization.findUnique({
+      where: { id: "org_e2e_auth" },
+      select: { name: true },
+    });
+    const settingsRes = await request.get("/api/org/settings");
+    expect(settingsRes.status()).toBe(200);
+    const settingsBody = (await settingsRes.json()) as {
+      data: { organization: { id: string; name: string } };
+    };
+    expect(settingsBody.data.organization.id).toBe("org_e2e_auth");
+    expect(settingsBody.data.organization.name).toBe(originalOrg!.name);
+    const renamedOrg = await request.post("/api/org/settings", { data: { name: "Auth e2e clinic renamed" } });
+    expect(renamedOrg.status()).toBe(200);
+    const renamedBody = (await renamedOrg.json()) as { data: { organization: { name: string } } };
+    expect(renamedBody.data.organization.name).toBe("Auth e2e clinic renamed");
+    const restoredOrg = await request.post("/api/org/settings", { data: { name: originalOrg!.name } });
+    expect(restoredOrg.status()).toBe(200);
   });
 
   test("logout revokes the session server-side (old cookie refused)", async ({ request }) => {

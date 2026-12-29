@@ -132,9 +132,9 @@ thing to be implemented twice; its boundary sets are asserted equal by a test.
 - Organisations/branches: organisation and user models exist and user roles are
   capability-checked; **staff invitations and lifecycle management (role change
   and deactivation) implemented** — `docs/STAFF_INVITATIONS.md`,
-  `docs/STAFF_MANAGEMENT.md`. Organisation registration UI, branches,
-  organisation settings, per-patient staff assignment, consent records and
-  patient edit/delete are not built. **Multi-patient selection is implemented
+  `docs/STAFF_MANAGEMENT.md`. The organisation name setting is implemented
+  (P5-7). Organisation registration UI, branches, per-patient staff assignment,
+  consent records and patient edit/delete are not built. **Multi-patient selection is implemented
   (2026-12-28)**: `src/lib/patients.ts`, `GET/POST /api/patients`,
   `POST /api/patients/select`, active-patient HttpOnly cookie re-verified in
   `scopeFor()`, workspace Patients tab (clinical roles only).

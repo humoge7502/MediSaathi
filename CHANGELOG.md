@@ -3,6 +3,37 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - organisation name setting (P5-7)
+
+Enterprise/settings, 2026-12-29:
+
+- Added `src/lib/org-settings.ts` and admin-only `GET/POST /api/org/settings`.
+  The organisation always comes from the authenticated principal; there is no
+  organisation id in the request. Reads return `{id, name}`; POST `{name}`
+  requires an authenticated actor, trims and validates 1–120 characters with no
+  control characters, updates only the caller's organisation and audits
+  `org.name_updated` with old/new name and actor. The dev-open anonymous owner
+  can read but gets 401 on update; non-admins get 403; missing org 404.
+- Added an **Organisation name** form to the Team tab, disabled with a sign-in
+  hint when `/api/staff/users` reports `canManage:false`; existing
+  StatusLine/AlertLine announcements are reused, and the form participates in
+  the existing Team data load.
+- Tests: new `tests/org-settings.test.ts` — 4 tests / 35 assertions; auth e2e
+  18 extended in place (owner GET/rename/restore and viewer 403). Local browser
+  checks: Team 1/1, product 17/17, auth e2e 18/18, WCAG 2.2 + theme 26/26 (two
+  checks timed out in the bulk run under host load and passed individually on
+  rerun). Full web **763 tests / 49 files / 12 308 assertions**, 0 fail; API 600;
+  typecheck, lint, next build pass.
+- Docs updated: `docs/ORGANISATION_SETTINGS.md`, `ARCHITECTURE_CURRENT.md`,
+  tracker P5-1/P5-7, access-control matrix, security report, release readiness
+  and `TECH_DEBT` RES-63. No branches, registration UI, other org fields,
+  per-patient assignment or email delivery. Release decision unchanged:
+  NOT READY FOR EXTERNAL PILOT.
+
+### Gates
+`bun run test` **763 tests / 49 files / 12 308 assertions, 0 fail**. API
+unchanged at 600. `bun run typecheck` and `bun run lint` pass.
+
 ## [Unreleased] - active sessions and sign out other sessions
 
 Security/account, 2026-12-29:
