@@ -2,7 +2,7 @@
 
 **Document ID:** OPS-ANALYTICS-001
 **Date:** 2026-12-29
-**Status:** backend service + read route + Insights UI + aggregate CSV export implemented and tested; **no PDF export and no scheduled report.**
+**Status:** backend service + read route + Insights UI + aggregate CSV export + admin-only reviewer workload implemented and tested; **no PDF export and no scheduled report.**
 
 ## What it reports (one organisation, last N days; default 30, clamped 1–365)
 
@@ -56,18 +56,35 @@ CR, allowing leading whitespace) are prefixed with `'` so opening the report in
 a spreadsheet cannot evaluate a label as a formula. No patient identifiers,
 review reasons or staff identities are exported.
 
+## Reviewer workload (admin-only)
+
+`GET /api/analytics/reviewers?days=N` is guarded by `admin` (owner/admin) and
+returns aggregate operational counts for the caller's organisation:
+`unassignedOpen` and one row per `clinical_write` user (owner/admin/clinician/
+reviewer), sorted by email: `{ id, email, role, disabled, assignedOpen,
+resolvedInWindow }`. `assignedOpen` counts pending queue items assigned to that
+user; `resolvedInWindow` counts confirmed/rejected resolution transitions by
+that reviewer for in-window resolved items, using the same window matching as
+turnaround. Disabled reviewers remain listed with historical counts and a
+`disabled` flag. The response has no patient identifiers, review reasons or
+patient-level rows; it is admin-only because it contains staff emails/roles.
+These are operational workload counts, not a performance score.
+
 ## Code
 
 - `apps/web/src/lib/org-analytics.ts` — `getOrgAnalytics`, `normalizeWindowDays`,
-  `turnaroundStats`, `orgAnalyticsCsv`, types.
+  `turnaroundStats`, `orgAnalyticsCsv`, `getReviewerWorkload`, types.
 - `apps/web/src/app/api/analytics/org/route.ts` — guarded GET.
 - `apps/web/src/app/api/analytics/org/export/route.ts` — guarded aggregate CSV attachment.
-- `apps/web/tests/org-analytics.test.ts` — 12 tests / 69 assertions: day
+- `apps/web/src/app/api/analytics/reviewers/route.ts` — admin-only workload GET.
+- `apps/web/tests/org-analytics.test.ts` — 15 tests / 85 assertions: day
   normalisation, turnaround stats (empty/odd/even/invalid), clinic A counts &
   isolation from clinic B, pending-only `escalatedOpen` counting (a resolved
   row retaining its flag is excluded), `days=1` boundary filtering, empty-org
   zeros, route wiring (`days=abc` → 30, `days=9999` → 365), stable CRLF CSV rows,
-  formula neutralisation/comma quoting, and export route headers/days clamp.
+  formula neutralisation/comma quoting, export route headers/days clamp,
+  reviewer workload active/disabled/viewer-exclusion/org-isolation/window
+  behaviour and the admin workload route envelope.
 
 ## UI
 
@@ -83,13 +100,22 @@ is visible, the Open reviews card shows its assigned/escalated subtext, the
 Download CSV link is visible, and the export returns `text/csv` with the header
 row (product 17/17 and WCAG/theme 26/26 locally, 2026-12-29).
 
+The Team tab (admin surface) mounts `src/components/app/reviewer-workload.tsx`,
+which reads `/api/analytics/reviewers?days=30` and renders the unassigned-open
+count plus a table (reviewer email, role, assigned open, resolved in window,
+deactivated marker). Loading uses skeleton rows; an API failure/403 shows an
+unavailable/restricted message. Team e2e asserts the heading and admin route
+envelope; auth e2e asserts viewer/caregiver/clinician 403 and owner 200.
+
 ## Not built / open
 
 - No PDF export; CSV export is implemented above.
-- No per-branch / per-clinician breakdown (no branches exist yet).
+- No per-branch breakdown (no branches exist yet); per-reviewer operational
+  workload counts exist above, but no performance scoring/rank.
 - No scheduled reports, rollups or retention policy for analytics.
 - Turnaround is measured only over in-window resolutions of in-window-resolved
   items; items resolved before the window are excluded by construction.
-- No staff-performance or turnaround-by-reviewer reporting.
+- No staff-performance scoring/ranking, turnaround-by-reviewer statistics or
+  trend charts; only operational counts.
 - Aggregate counts follow the org's served data quality: unclaimed prescriptions
   (patientId null) are excluded like everywhere else in the tenant model.

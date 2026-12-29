@@ -19,6 +19,8 @@
  * Samples without a matching resolution transition are skipped (never invented).
  */
 import { db } from "@/lib/db";
+import { roleAllows } from "@/lib/auth-gate";
+import { isRole } from "@/lib/roles";
 
 export const DEFAULT_WINDOW_DAYS = 30;
 export const MAX_WINDOW_DAYS = 365;
@@ -54,6 +56,24 @@ export interface OrgAnalytics {
     alertsUnacknowledgedInWindow: number;
     dosesScheduledInWindow: { status: string; count: number }[];
   };
+}
+
+export interface ReviewerWorkloadRow {
+  id: string;
+  email: string;
+  role: string;
+  disabled: boolean;
+  assignedOpen: number;
+  resolvedInWindow: number;
+}
+
+export interface ReviewerWorkload {
+  organizationId: string;
+  generatedAt: string;
+  windowDays: number;
+  since: string;
+  unassignedOpen: number;
+  reviewers: ReviewerWorkloadRow[];
 }
 
 /** Clamp/normalise a `days` query value. Non-integer or non-positive → default. */
@@ -232,4 +252,87 @@ export function orgAnalyticsCsv(analytics: OrgAnalytics): string {
     rows.push(["followUp", "dosesScheduledInWindow", row.status, row.count]);
   }
   return rows.map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
+}
+
+/**
+ * Admin-only operational workload by clinical reviewer. Counts pending items
+ * assigned to each clinical_write user and confirmed/rejected transitions those
+ * users recorded in the window. The caller's admin route supplies the
+ * organisation; no patient identifiers, review reasons or patient-level rows
+ * are returned. Disabled reviewers remain listed with historical counts and a
+ * `disabled` flag so an administrator can see both.
+ */
+export async function getReviewerWorkload(
+  organizationId: string,
+  options: { days?: unknown; now?: Date } = {},
+): Promise<ReviewerWorkload> {
+  if (!organizationId) throw new Error("organizationId is required");
+  const windowDays = normalizeWindowDays(options.days);
+  const now = options.now ?? new Date();
+  const since = new Date(now.getTime() - windowDays * 24 * 60 * 60 * 1000);
+  const orgFilter = { patient: { organizationId } };
+
+  const [users, assignedGroups, unassignedOpen, resolvedItems] = await Promise.all([
+    db.user.findMany({
+      where: { organizationId },
+      select: { id: true, email: true, role: true, disabledAt: true },
+      orderBy: { email: "asc" },
+    }),
+    db.confirmQueueItem.groupBy({
+      by: ["assignedToId"],
+      where: { state: "pending", assignedToId: { not: null }, prescription: orgFilter },
+      _count: { _all: true },
+    }),
+    db.confirmQueueItem.count({
+      where: { state: "pending", assignedToId: null, prescription: orgFilter },
+    }),
+    db.confirmQueueItem.findMany({
+      where: { state: { in: ["confirmed", "rejected"] }, updatedAt: { gte: since }, prescription: orgFilter },
+      select: { prescriptionId: true, fieldIndex: true },
+    }),
+  ]);
+
+  const assignedByUser = new Map<string, number>();
+  for (const group of assignedGroups) {
+    if (group.assignedToId) assignedByUser.set(group.assignedToId, group._count._all);
+  }
+
+  const resolvedKeys = new Set(resolvedItems.map((item) => `${item.prescriptionId}:${item.fieldIndex}`));
+  const resolvedByUser = new Map<string, number>();
+  if (resolvedKeys.size > 0) {
+    const transitions = await db.queueTransition.findMany({
+      where: {
+        prescriptionId: { in: [...new Set(resolvedItems.map((item) => item.prescriptionId))] },
+        toState: { in: ["confirmed", "rejected"] },
+        createdAt: { gte: since },
+        actorId: { not: null },
+      },
+      select: { prescriptionId: true, fieldIndex: true, actorId: true },
+    });
+    for (const transition of transitions) {
+      if (!transition.actorId) continue;
+      if (!resolvedKeys.has(`${transition.prescriptionId}:${transition.fieldIndex}`)) continue;
+      resolvedByUser.set(transition.actorId, (resolvedByUser.get(transition.actorId) ?? 0) + 1);
+    }
+  }
+
+  const reviewers = users
+    .filter((user) => roleAllows(isRole(user.role) ? user.role : "viewer", "clinical_write"))
+    .map((user) => ({
+      id: user.id,
+      email: user.email,
+      role: user.role,
+      disabled: user.disabledAt !== null,
+      assignedOpen: assignedByUser.get(user.id) ?? 0,
+      resolvedInWindow: resolvedByUser.get(user.id) ?? 0,
+    }));
+
+  return {
+    organizationId,
+    generatedAt: now.toISOString(),
+    windowDays,
+    since: since.toISOString(),
+    unassignedOpen,
+    reviewers,
+  };
 }

@@ -3,6 +3,42 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - admin-only reviewer workload in Team (P5-3)
+
+Operational reporting, 2026-12-29:
+
+- Added `getReviewerWorkload` in `src/lib/org-analytics.ts` and guarded
+  `GET /api/analytics/reviewers?days=N` (`admin` capability, owner/admin only,
+  organisation from principal, days default/clamp). It returns `unassignedOpen`
+  plus one row per `clinical_write` user: `{ id, email, role, disabled,
+  assignedOpen, resolvedInWindow }`, sorted by email. `assignedOpen` counts
+  pending items assigned to that user; `resolvedInWindow` counts
+  confirmed/rejected transitions by that reviewer matched to in-window resolved
+  items (same window law as turnaround). Disabled reviewers remain listed with
+  a flag; non-clinical users are excluded. No patient identifiers, review
+  reasons or patient-level rows are returned; staff emails/roles are visible
+  only to admins.
+- Added read-only `src/components/app/reviewer-workload.tsx` mounted in the
+  Team tab: unassigned-open and reviewer counts, a table of reviewer email,
+  role, assigned open, resolved in window and deactivated marker; skeleton
+  loading and unavailable/restricted failure state.
+- Extended `tests/org-analytics.test.ts` to **15 tests / 85 assertions**
+  (active/disabled/viewer-exclusion/org-isolation/window workload coverage and
+  the admin route envelope). Team e2e asserts the heading and admin route
+  envelope; auth e2e asserts viewer/caregiver/clinician 403 and owner 200
+  (18/18). WCAG 2.2 + theme **26/26**. Full web suite **775 tests / 49 files /
+  12 401 assertions**, 0 fail; API unchanged at 600. Typecheck, lint and next
+  build pass.
+- Docs updated: ORG_ANALYTICS, REVIEW_WORKFLOW, ARCHITECTURE_CURRENT,
+  ACCESS_CONTROL_MATRIX, SECURITY_TEST_REPORT, tracker P5-2/P5-3/P7-1,
+  TECH_DEBT RES-69, RELEASE_READINESS, README/TESTING/repository-audit/audit
+  counts and CHANGELOG. Release decision unchanged: NOT READY FOR EXTERNAL
+  PILOT; human decisions remain blocked.
+
+### Gates
+`bun run test` **775 tests / 49 files / 12 401 assertions, 0 fail**. API
+unchanged at 600. `bun run typecheck`, `bun run lint` and `bun run build` pass.
+
 ## [Unreleased] - organisation analytics CSV export (P5-3)
 
 Operational reporting, 2026-12-29:

@@ -175,7 +175,7 @@ test.describe("authentication enforced over HTTP", () => {
       expect(res.status(), path).toBe(403);
       expect(await res.json(), path).toEqual({ ok: false, error: "forbidden for this role" });
     }
-    for (const path of ["/api/billing/overview", "/api/audit", "/api/audit/export", "/api/ai/failures", "/api/staff/users", "/api/org/settings"]) {
+    for (const path of ["/api/billing/overview", "/api/analytics/reviewers", "/api/audit", "/api/audit/export", "/api/ai/failures", "/api/staff/users", "/api/org/settings"]) {
       expect((await request.get(path)).status(), path).toBe(403);
     }
   });
@@ -189,6 +189,7 @@ test.describe("authentication enforced over HTTP", () => {
     expect((await request.post("/api/verify", { data: {} })).status()).toBe(403);
     expect((await request.post("/api/seed", { data: {} })).status()).toBe(403);
     expect((await request.get("/api/billing/overview")).status()).toBe(403);
+    expect((await request.get("/api/analytics/reviewers")).status()).toBe(403);
   });
 
   test("clinician can reach clinical writes but not admin writes", async ({ request }) => {
@@ -197,6 +198,7 @@ test.describe("authentication enforced over HTTP", () => {
     expect((await request.post("/api/queue", { data: {} })).status()).toBe(400);
     expect((await request.post("/api/seed", { data: {} })).status()).toBe(403);
     expect((await request.get("/api/billing/overview")).status()).toBe(403);
+    expect((await request.get("/api/analytics/reviewers")).status()).toBe(403);
   });
 
   test("owner can read the admin-only billing overview (payment collection disabled)", async ({ request }) => {
@@ -207,6 +209,16 @@ test.describe("authentication enforced over HTTP", () => {
     expect(body.ok).toBe(true);
     expect(body.data.organizationId).toBe("org_e2e_auth");
     expect(body.data.paymentCollection.enabled).toBe(false);
+    const reviewersRes = await request.get("/api/analytics/reviewers?days=abc");
+    expect(reviewersRes.status()).toBe(200);
+    const reviewersBody = (await reviewersRes.json()) as {
+      ok: boolean;
+      data: { workload: { organizationId: string; windowDays: number; reviewers: unknown[] } };
+    };
+    expect(reviewersBody.ok).toBe(true);
+    expect(reviewersBody.data.workload.organizationId).toBe("org_e2e_auth");
+    expect(reviewersBody.data.workload.windowDays).toBe(30);
+    expect(Array.isArray(reviewersBody.data.workload.reviewers)).toBe(true);
     expect((await request.get("/api/audit")).status()).toBe(200);
     const exportRes = await request.get("/api/audit/export");
     expect(exportRes.status()).toBe(200);

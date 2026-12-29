@@ -175,10 +175,11 @@ theme 26/26.
   review-status beyond the queue state.
 - **Approval records** distinct from the queue transition: absent.
 - **Turnaround / workflow-completion analytics**: org-level aggregate queue
-  turnaround and pending-escalated count exist in `getOrgAnalytics` /
-  `GET /api/analytics/org` and are shown in the Insights organisation operations
-  panel (`docs/ORG_ANALYTICS.md`, 2026-12-29); per-reviewer, approval-record or
-  workflow-completion reporting is absent.
+  turnaround, pending-escalated count and admin-only reviewer workload counts
+  exist in `getOrgAnalytics` / `getReviewerWorkload` and their routes, and are
+  shown in the Insights and Team panels (`docs/ORG_ANALYTICS.md`, 2026-12-29);
+  per-reviewer performance scoring/trends and approval-record or
+  workflow-completion reporting remain absent.
 - **Reviewer directory scope**: `/api/queue/reviewers` returns id/email/role for
   clinical_write staff of the caller's organisation; this is staff data, not
   patient data, but showing emails in the select is a product/privacy choice to

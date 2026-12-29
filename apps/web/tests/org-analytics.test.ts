@@ -19,7 +19,7 @@ setDefaultTimeout(20_000);
 
 const { db } = await import("@/lib/db");
 const analyticsMod = await import("@/lib/org-analytics");
-const { getOrgAnalytics, normalizeWindowDays, orgAnalyticsCsv, turnaroundStats } = analyticsMod;
+const { getOrgAnalytics, getReviewerWorkload, normalizeWindowDays, orgAnalyticsCsv, turnaroundStats } = analyticsMod;
 
 const ORG_A = "org_analytics_a";
 const ORG_B = "org_analytics_b";
@@ -86,6 +86,15 @@ beforeAll(async () => {
   await db.user.create({
     data: { id: "u_analytics_a", organizationId: ORG_A, email: "analytics.a@example.invalid", passwordHash: HASH, role: "clinician" },
   });
+  await db.user.create({
+    data: { id: "u_analytics_disabled", organizationId: ORG_A, email: "analytics.disabled@example.invalid", passwordHash: HASH, role: "clinician", disabledAt: daysAgo(1) },
+  });
+  await db.user.create({
+    data: { id: "u_analytics_viewer", organizationId: ORG_A, email: "analytics.viewer@example.invalid", passwordHash: HASH, role: "viewer" },
+  });
+  await db.user.create({
+    data: { id: "u_analytics_b", organizationId: ORG_B, email: "analytics.b@example.invalid", passwordHash: HASH, role: "clinician" },
+  });
 
   const pa = await db.patient.create({ data: { id: "pa_analytics", organizationId: ORG_A, name: "Analytics patient A", contexts: "" } });
   const pb = await db.patient.create({ data: { id: "pb_analytics", organizationId: ORG_B, name: "Analytics patient B", contexts: "" } });
@@ -116,13 +125,13 @@ beforeAll(async () => {
   });
   // Resolution transitions (in window): 1 day and 2 days of turnaround.
   await db.queueTransition.create({
-    data: { prescriptionId: "rx_a_pass", fieldIndex: 2, fromState: "pending", toState: "confirmed", createdAt: daysAgo(1) },
+    data: { prescriptionId: "rx_a_pass", fieldIndex: 2, fromState: "pending", toState: "confirmed", actorId: "u_analytics_a", createdAt: daysAgo(1) },
   });
   await db.queueTransition.create({
-    data: { prescriptionId: "rx_a_interaction", fieldIndex: 2, fromState: "pending", toState: "rejected", createdAt: daysAgo(1) },
+    data: { prescriptionId: "rx_a_interaction", fieldIndex: 2, fromState: "pending", toState: "rejected", actorId: "u_analytics_a", createdAt: daysAgo(1) },
   });
   await db.queueTransition.create({
-    data: { prescriptionId: "rx_a_old", fieldIndex: 1, fromState: "pending", toState: "confirmed", createdAt: daysAgo(39) },
+    data: { prescriptionId: "rx_a_old", fieldIndex: 1, fromState: "pending", toState: "confirmed", actorId: "u_analytics_a", createdAt: daysAgo(39) },
   });
 
   // Clinic B: pending escalated queue item + prescription so isolation is testable.
@@ -359,6 +368,34 @@ describe("organisation analytics", () => {
   });
 });
 
+describe("reviewer workload", () => {
+  test("returns clinical reviewers with assigned-open and resolved-in-window counts, org-scoped", async () => {
+    const a = await getReviewerWorkload(ORG_A, { now: NOW });
+    expect(a.organizationId).toBe(ORG_A);
+    expect(a.windowDays).toBe(30);
+    expect(a.unassignedOpen).toBe(1);
+    expect(a.reviewers).toEqual([
+      { id: "u_analytics_a", email: "analytics.a@example.invalid", role: "clinician", disabled: false, assignedOpen: 1, resolvedInWindow: 2 },
+      { id: "u_analytics_disabled", email: "analytics.disabled@example.invalid", role: "clinician", disabled: true, assignedOpen: 0, resolvedInWindow: 0 },
+    ]);
+
+    const b = await getReviewerWorkload(ORG_B, { now: NOW });
+    expect(b.unassignedOpen).toBe(1);
+    expect(b.reviewers).toEqual([
+      { id: "u_analytics_b", email: "analytics.b@example.invalid", role: "clinician", disabled: false, assignedOpen: 0, resolvedInWindow: 0 },
+    ]);
+  });
+
+  test("respects the window and returns an empty list for an empty organisation", async () => {
+    const oneDay = await getReviewerWorkload(ORG_A, { now: NOW, days: 1 });
+    expect(oneDay.windowDays).toBe(1);
+    expect(oneDay.reviewers[0]?.resolvedInWindow).toBe(2);
+    const empty = await getReviewerWorkload(ORG_EMPTY, { now: NOW });
+    expect(empty.unassignedOpen).toBe(0);
+    expect(empty.reviewers).toEqual([]);
+  });
+});
+
 describe("route wiring", () => {
   test("GET /api/analytics/org answers 200 with the envelope; bad days falls back to 30", async () => {
     const { GET } = await import("@/app/api/analytics/org/route");
@@ -393,5 +430,20 @@ describe("route wiring", () => {
     expect(body).toContain("meta,windowDays,,30\r\n");
     const clamped = await GET(new Request("http://localhost/api/analytics/org/export?days=9999") as never);
     expect(await clamped.text()).toContain("meta,windowDays,,365\r\n");
+  });
+
+  test("GET /api/analytics/reviewers returns the admin workload envelope", async () => {
+    const { GET } = await import("@/app/api/analytics/reviewers/route");
+    const res = await GET(new Request("http://localhost/api/analytics/reviewers?days=abc") as never);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      ok: boolean;
+      data?: { workload: { organizationId: string; windowDays: number; unassignedOpen: number; reviewers: unknown[] } };
+    };
+    expect(body.ok).toBe(true);
+    expect(body.data!.workload.organizationId).toBe("org_demo");
+    expect(body.data!.workload.windowDays).toBe(30);
+    expect(body.data!.workload.unassignedOpen).toBe(0);
+    expect(body.data!.workload.reviewers).toEqual([]);
   });
 });

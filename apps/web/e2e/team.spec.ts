@@ -32,6 +32,17 @@ test("team panel: create an invitation, see the one-time link, axe passes, revok
   await expect(page.getByRole("heading", { name: "AI failure log" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Billing overview" })).toBeVisible();
   await expect(page.getByText(/Payment collection: disabled/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Reviewer workload" })).toBeVisible();
+  await expect(page.getByText(/admin-only operational counts by clinical reviewer/)).toBeVisible();
+  const workloadRes = await page.request.get("/api/analytics/reviewers?days=30");
+  expect(workloadRes.status()).toBe(200);
+  const workloadJson = (await workloadRes.json()) as {
+    ok: boolean;
+    data?: { workload: { organizationId: string; reviewers: unknown[] } };
+  };
+  expect(workloadJson.ok).toBe(true);
+  expect(workloadJson.data!.workload.organizationId).toBe("org_demo");
+  expect(Array.isArray(workloadJson.data!.workload.reviewers)).toBe(true);
 
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Role").selectOption("clinician");

@@ -20,6 +20,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton, SkeletonCard, SkeletonHeading, SkeletonRows } from "@/components/ui/skeleton";
 import { AlertLine, StatusLine } from "@/components/ui/status-line";
 import { BillingOverviewPanel } from "@/components/app/billing-overview";
+import { ReviewerWorkloadPanel } from "@/components/app/reviewer-workload";
 
 interface Invitation {
   id: string;
@@ -532,6 +533,8 @@ export function TeamPanel() {
           </ul>
         )}
       </section>
+
+      <ReviewerWorkloadPanel />
 
       <BillingOverviewPanel />
 

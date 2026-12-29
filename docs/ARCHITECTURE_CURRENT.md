@@ -145,7 +145,8 @@ thing to be implemented twice; its boundary sets are asserted equal by a test.
   flag-only (no routing/case workflow) and approval records are not built;
   org-level turnaround/pending-escalated counts and an aggregate CSV export are
   available via `/api/analytics/org`, `/api/analytics/org/export` and the
-  Insights organisation operations panel (P5-3).
+  Insights organisation operations panel (P5-3); an admin-only reviewer
+  workload panel is in the Team tab.
 - Billing: **technical foundation + read-only Team overview UI** (Prisma models,
   org-scoped service, disabled provider interface, admin read route and
   `apps/web/src/components/app/billing-overview.tsx` — `docs/BILLING_FOUNDATIONS.md`);
