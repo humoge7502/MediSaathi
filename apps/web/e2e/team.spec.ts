@@ -51,6 +51,7 @@ test("team panel: create an invitation, see the one-time link, axe passes, revok
   await page.getByRole("button", { name: "Team", exact: true }).click();
   await expect(page.getByText("Invite colleagues to this organisation.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Audit activity" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Download audit export" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "AI failure log" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Billing overview" })).toBeVisible();
   await expect(page.getByText(/Payment collection: disabled/)).toBeVisible();

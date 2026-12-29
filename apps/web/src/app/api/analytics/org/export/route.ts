@@ -1,5 +1,5 @@
 import { guardWith, isRefusal } from "@/lib/auth-gate";
-import { fail } from "@/lib/api-helpers";
+import { audit, fail } from "@/lib/api-helpers";
 import { getOrgAnalytics, orgAnalyticsCsv } from "@/lib/org-analytics";
 
 export const runtime = "nodejs";
@@ -18,8 +18,14 @@ export async function GET(req: Request) {
   const days = rawDays === null ? undefined : Number(rawDays);
   try {
     const analytics = await getOrgAnalytics(gate.organizationId, { days });
+    const csv = orgAnalyticsCsv(analytics);
+    await audit(
+      "analytics.org_exported",
+      { windowDays: analytics.windowDays, format: "csv" },
+      { organizationId: gate.organizationId, actorId: gate.userId },
+    );
     const safeOrg = gate.organizationId.replace(/[^A-Za-z0-9_-]/g, "_");
-    return new Response(orgAnalyticsCsv(analytics), {
+    return new Response(csv, {
       status: 200,
       headers: {
         "content-type": "text/csv; charset=utf-8",

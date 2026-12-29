@@ -3,6 +3,35 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - audit export provenance and Team download link (P3/P5-3)
+
+Auditability, 2026-12-29:
+
+- `GET /api/audit/export` now writes an attributed `audit.exported` audit row
+  after building the attachment: `{ limit, actionFilter, count, truncated }`
+  with `organizationId` / `actorId`; the response is unchanged (same
+  attachment/no-store).
+- `GET /api/analytics/org/export` now writes `analytics.org_exported` with
+  `{ windowDays, format: "csv" }` and org/actor attribution; an audit write
+  failure never blocks the CSV (shared audit helper). Neither audit row carries
+  patient data.
+- Team tab Audit activity adds a **Download audit export** link to the existing
+  admin-only JSON export. Team e2e asserts the link and axe; auth e2e already
+  proves the admin-only route boundary.
+- Extended existing audit-query and org-analytics route tests with self-audit
+  assertions (audit-query 6 tests / 47 assertions; org-analytics 16 tests / 90
+  assertions; test count unchanged). Full web suite **779 tests / 49 files /
+  12 421 assertions**, 0 fail; API unchanged at 600. Typecheck, lint and next
+  build pass.
+- Docs updated: SECURITY_TEST_REPORT, ACCESS_CONTROL_MATRIX, ORG_ANALYTICS,
+  tracker P3-8/P5-3/P7-1, TECH_DEBT RES-72, RELEASE_READINESS, counts and
+  CHANGELOG. Release decision unchanged: NOT READY FOR EXTERNAL PILOT; human
+  decisions remain blocked.
+
+### Gates
+`bun run test` **779 tests / 49 files / 12 421 assertions, 0 fail**. API
+unchanged at 600. `bun run typecheck`, `bun run lint` and `bun run build` pass.
+
 ## [Unreleased] - per-reviewer turnaround in workload report (P5-3)
 
 Operational reporting, 2026-12-29:

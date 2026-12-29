@@ -1,5 +1,5 @@
 import { guardWith, isRefusal } from "@/lib/auth-gate";
-import { fail } from "@/lib/api-helpers";
+import { audit, fail } from "@/lib/api-helpers";
 import {
   AuditQueryError,
   exportAuditEvents,
@@ -29,6 +29,16 @@ export async function GET(req: Request) {
       limit: query.limit,
       action: query.action,
     });
+    await audit(
+      "audit.exported",
+      {
+        limit: query.limit,
+        actionFilter: query.action,
+        count: data.count,
+        truncated: data.truncated,
+      },
+      { organizationId: principal.organizationId, actorId: principal.userId },
+    );
     const safeOrg = principal.organizationId.replace(/[^A-Za-z0-9_-]/g, "_");
     return new Response(JSON.stringify({ ok: true, data }, null, 2), {
       status: 200,

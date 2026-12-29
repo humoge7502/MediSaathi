@@ -184,11 +184,22 @@ describe("route wiring", () => {
     expect(exportRes.headers.get("content-type") ?? "").toContain("application/json");
     const exportBody = (await exportRes.json()) as {
       ok: boolean;
-      data: { organizationId: string; events: { action: string }[] };
+      data: { organizationId: string; count: number; truncated: boolean; events: { action: string }[] };
     };
     expect(exportBody.ok).toBe(true);
     expect(exportBody.data.organizationId).toBe(ORG_DEMO);
     expect(exportBody.data.events.some((e) => e.action === "test.route_audit")).toBe(true);
+    const exportedAudit = await db.auditLog.findFirst({
+      where: { action: "audit.exported", organizationId: ORG_DEMO },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(exportedAudit).not.toBeNull();
+    expect(exportedAudit!.actorId).toBeNull();
+    expect(JSON.parse(exportedAudit!.metaJson)).toMatchObject({
+      count: exportBody.data.count,
+      truncated: exportBody.data.truncated,
+      actionFilter: null,
+    });
 
     const aiRes = await aiRoute.GET(new Request("http://localhost/api/ai/failures?limit=10"));
     expect(aiRes.status).toBe(200);

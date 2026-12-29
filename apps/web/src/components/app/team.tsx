@@ -544,6 +544,14 @@ export function TeamPanel() {
           Recent organisation audit events (admin-only, last 20). Metadata values are not shown here to keep this
           overview compact; the admin JSON export at <code>/api/audit/export</code> carries the full record.
         </p>
+        <div className="mt-2">
+          <a
+            href="/api/audit/export"
+            className="inline-block rounded-full border px-4 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ring)]"
+          >
+            Download audit export
+          </a>
+        </div>
         {auditEvents && auditEvents.length === 0 ? (
           <p className="mt-3 text-xs text-muted-foreground">No audit events yet.</p>
         ) : (

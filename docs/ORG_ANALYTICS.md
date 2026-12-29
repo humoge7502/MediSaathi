@@ -56,6 +56,11 @@ CR, allowing leading whitespace) are prefixed with `'` so opening the report in
 a spreadsheet cannot evaluate a label as a formula. No patient identifiers,
 review reasons or staff identities are exported.
 
+The download writes an attributed audit event `analytics.org_exported` with
+`{ windowDays, format: "csv" }` and `{ organizationId, actorId }`. An audit
+write failure is swallowed by the shared helper and never blocks the CSV
+response.
+
 ## Reviewer workload (admin-only)
 
 `GET /api/analytics/reviewers?days=N` is guarded by `admin` (owner/admin) and
@@ -81,15 +86,15 @@ turnaround statistics, not a performance score.
 - `apps/web/src/app/api/analytics/org/route.ts` — guarded GET.
 - `apps/web/src/app/api/analytics/org/export/route.ts` — guarded aggregate CSV attachment.
 - `apps/web/src/app/api/analytics/reviewers/route.ts` — admin-only workload GET.
-- `apps/web/tests/org-analytics.test.ts` — 16 tests / 87 assertions: day
+- `apps/web/tests/org-analytics.test.ts` — 16 tests / 90 assertions: day
   normalisation, turnaround stats (empty/odd/even/invalid), clinic A counts &
   isolation from clinic B, pending-only `escalatedOpen` counting (a resolved
   row retaining its flag is excluded), `days=1` boundary filtering, empty-org
   zeros, route wiring (`days=abc` → 30, `days=9999` → 365), stable CRLF CSV rows,
   formula neutralisation/comma quoting, export route headers/days clamp,
-  reviewer workload active/disabled/viewer-exclusion/org-isolation/window
-  behaviour, per-reviewer turnaround statistics and the admin workload route
-  envelope.
+  export self-audit with actor/org/windowDays, reviewer workload
+  active/disabled/viewer-exclusion/org-isolation/window behaviour, per-reviewer
+  turnaround statistics and the admin workload route envelope.
 
 ## UI
 

@@ -462,6 +462,14 @@ describe("route wiring", () => {
     expect(body).toContain("meta,windowDays,,30\r\n");
     const clamped = await GET(new Request("http://localhost/api/analytics/org/export?days=9999") as never);
     expect(await clamped.text()).toContain("meta,windowDays,,365\r\n");
+    const auditRows = await db.auditLog.findMany({
+      where: { action: "analytics.org_exported", organizationId: "org_demo" },
+    });
+    expect(auditRows.length).toBe(2);
+    expect(auditRows.every((row) => row.actorId === null)).toBe(true);
+    expect(
+      auditRows.map((row) => (JSON.parse(row.metaJson) as { windowDays: number }).windowDays).sort((a, b) => a - b),
+    ).toEqual([30, 365]);
   });
 
   test("GET /api/analytics/reviewers returns the admin workload envelope", async () => {
