@@ -37,6 +37,7 @@ only the literal `"1"` opens the surface, for the cold-clone demo and e2e.
 | `/api/queue` | GET, POST | ✅ | patient data |
 | `/api/queue/history` | GET | ✅ | patient data |
 | `/api/queue/assign` | POST | ✅ | patient data (assignee user id) — `clinical_write` |
+| `/api/queue/escalate` | POST | ✅ | patient review escalation flag — `clinical_write` |
 | `/api/queue/comment` | GET, POST | ✅ | patient review comments — `read` / `clinical_write` |
 | `/api/queue/reviewers` | GET | ✅ | org staff directory (id, email, role) — `clinical_write` |
 | `/api/billing/overview` | GET | ✅ | billing state — `admin` |
@@ -164,3 +165,4 @@ The remaining exposure is a compromised admin session, or a deployment with
 | 2026-12-29 | **Staff lifecycle:** additive `User.disabledAt`; staff directory and role/status routes require admin, mutations an authenticated actor; owner-only for owner accounts; self and last-active-owner guards; deactivation revokes sessions/reset tokens and blocks login/session lookup; disabled users excluded from queue reviewers. Team tab Staff members UI. |
 | 2026-12-29 | **Active sessions:** own live-session list and revoke-other/all-other routes require the authenticated owner's current raw cookie; current session kept (409 if targeted singly), foreign/missing 404, no token hash/raw token in responses, attributed audit. Account tab Active sessions section with skeleton loading. |
 | 2026-12-29 | **Organisation settings:** admin-only `GET/POST /api/org/settings`; GET returns the caller's org name; POST `{ name }` requires an authenticated actor, trims/validates 1-120 chars/no control characters, updates only the caller's org and audits `org.name_updated` with old/new name; Team tab Organisation name form. |
+| 2026-12-29 | **Queue escalation flag (P5-2):** additive `ConfirmQueueItem.escalatedAt`, `escalatedById` (`QueueEscalator`) and `escalationReason`; `POST /api/queue/escalate` (`clinical_write`) flags/clears a pending item with a trimmed 1-1000 char reason, same org/patient scope and anti-oracle 404, resolved 409, audit `queue.escalated`/`queue.escalation_cleared` without reason text; `/api/queue` returns the fields; Review console input/buttons. Flag only: no state/verdict/assignment change and no plan-unblock. |

@@ -1,9 +1,10 @@
 /**
- * Pharmacist review workflow extensions (Phase Five D): assignment and
- * comments on the confirm queue — org-scoped, role-gated, attributed.
+ * Pharmacist review workflow extensions (Phase Five D): assignment, comments
+ * and escalation flags on the confirm queue — org-scoped, role-gated, attributed.
  *
  * The queue's safety law is unchanged by this feature (tested elsewhere):
- * assignment and comments never resolve a field and never unblock a plan.
+ * assignment, comments and escalation flags never resolve a field and never
+ * unblock a plan.
  * These tests pin the new boundaries:
  *  - an assignee must be a clinical reviewer OF THE CALLER'S ORGANISATION;
  *  - missing / foreign / unclaimed queue rows all answer with one 404 text;
@@ -35,6 +36,7 @@ let rxNoRow: string;
 let rxUnclaimed: string;
 let rxForeign: string;
 let rxResolvedAssign: string;
+let rxEscalation: string;
 
 let reviewerA: { id: string };
 let ownerA: { id: string };
@@ -129,18 +131,21 @@ beforeAll(async () => {
   const p4 = await makeRx(patientA.id, true, "RESOLVED-ASSIGN");
   const p5 = await makeRx(patientB.id, true, "FOREIGN");
   const p6 = await makeRx(null, false, "UNCLAIMED");
+  const p7 = await makeRx(patientA.id, true, "ESCALATION");
   rxPending = p1.id;
   rxResolved = p2.id;
   rxNoRow = p3.id;
   rxResolvedAssign = p4.id;
   rxForeign = p5.id;
   rxUnclaimed = p6.id;
+  rxEscalation = p7.id;
 
   await db.confirmQueueItem.create({ data: { prescriptionId: rxPending, fieldIndex: 1, rawText: "Dolo", state: "pending" } });
   await db.confirmQueueItem.create({ data: { prescriptionId: rxResolved, fieldIndex: 1, rawText: "Dolo", state: "confirmed" } });
   await db.confirmQueueItem.create({ data: { prescriptionId: rxResolvedAssign, fieldIndex: 1, rawText: "Dolo", state: "pending" } });
   await db.confirmQueueItem.create({ data: { prescriptionId: rxForeign, fieldIndex: 1, rawText: "Dolo", state: "pending" } });
   await db.confirmQueueItem.create({ data: { prescriptionId: rxUnclaimed, fieldIndex: 1, rawText: "Dolo", state: "pending" } });
+  await db.confirmQueueItem.create({ data: { prescriptionId: rxEscalation, fieldIndex: 1, rawText: "Dolo", state: "pending" } });
 }, 120_000);
 
 afterAll(async () => {
@@ -349,6 +354,120 @@ describe("assignable reviewers", () => {
   });
 });
 
+describe("queue escalation flag", () => {
+  test("flags a pending item with a reason and audit attribution without changing state or assignment", async () => {
+    const res = await svc.setQueueEscalation(R, {
+      prescriptionId: rxEscalation,
+      fieldIndex: 1,
+      escalated: true,
+      reason: "  Needs senior pharmacist review.  ",
+    });
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.escalation.escalated).toBe(true);
+      expect(res.escalation.escalatedById).toBe(reviewerA.id);
+      expect(res.escalation.reason).toBe("Needs senior pharmacist review.");
+      expect(res.escalation.escalatedAt).toBeTruthy();
+    }
+    const row = await db.confirmQueueItem.findUnique({
+      where: { prescriptionId_fieldIndex: { prescriptionId: rxEscalation, fieldIndex: 1 } },
+    });
+    expect(row!.state).toBe("pending");
+    expect(row!.assignedToId).toBeNull();
+    expect(row!.escalatedById).toBe(reviewerA.id);
+    expect(row!.escalationReason).toBe("Needs senior pharmacist review.");
+    expect(row!.escalatedAt).not.toBeNull();
+
+    const auditRow = await db.auditLog.findFirst({
+      where: { action: "queue.escalated", organizationId: ORG_A },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(auditRow).not.toBeNull();
+    expect(auditRow!.actorId).toBe(reviewerA.id);
+    expect(JSON.parse(auditRow!.metaJson)).toEqual({ prescriptionId: rxEscalation, fieldIndex: 1 });
+
+    const status = await queueStatus(rxEscalation);
+    expect(status.pending).toBe(1);
+    expect(status.blocked).toBe(true);
+  });
+
+  test("clearing resets the flag and records an attributed audit event", async () => {
+    const res = await svc.setQueueEscalation(O, {
+      prescriptionId: rxEscalation,
+      fieldIndex: 1,
+      escalated: false,
+    });
+    expect(res).toEqual({
+      ok: true,
+      escalation: { escalated: false, escalatedAt: null, escalatedById: null, reason: "" },
+    });
+    const row = await db.confirmQueueItem.findUnique({
+      where: { prescriptionId_fieldIndex: { prescriptionId: rxEscalation, fieldIndex: 1 } },
+    });
+    expect(row!.escalatedAt).toBeNull();
+    expect(row!.escalatedById).toBeNull();
+    expect(row!.escalationReason).toBe("");
+    expect(row!.state).toBe("pending");
+
+    const auditRow = await db.auditLog.findFirst({
+      where: { action: "queue.escalation_cleared", organizationId: ORG_A },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(auditRow).not.toBeNull();
+    expect(auditRow!.actorId).toBe(ownerA.id);
+    expect(JSON.parse(auditRow!.metaJson)).toEqual({ prescriptionId: rxEscalation, fieldIndex: 1 });
+  });
+
+  test("invalid escalation inputs are refused as 400 and write nothing", async () => {
+    const cases = [
+      { escalated: "yes", reason: "not a boolean" },
+      { escalated: true },
+      { escalated: true, reason: "   " },
+      { escalated: true, reason: "x".repeat(1001) },
+      { escalated: true, reason: "bad\u0000reason" },
+    ];
+    for (const input of cases) {
+      const res = await svc.setQueueEscalation(R, {
+        prescriptionId: rxEscalation,
+        fieldIndex: 1,
+        ...input,
+      });
+      expect(res.ok).toBe(false);
+      if (!res.ok) expect(res.status).toBe(400);
+    }
+    const row = await db.confirmQueueItem.findUnique({
+      where: { prescriptionId_fieldIndex: { prescriptionId: rxEscalation, fieldIndex: 1 } },
+    });
+    expect(row!.escalatedAt).toBeNull();
+    expect(row!.escalationReason).toBe("");
+  });
+
+  test("resolved items answer 409 and foreign/unclaimed/missing rows share the queue 404", async () => {
+    const resolved = await svc.setQueueEscalation(R, {
+      prescriptionId: rxResolved,
+      fieldIndex: 1,
+      escalated: true,
+      reason: "too late",
+    });
+    expect(resolved.ok).toBe(false);
+    if (!resolved.ok) expect(resolved.status).toBe(409);
+
+    for (const prescriptionId of [rxForeign, rxUnclaimed, rxNoRow, "no-such-prescription"]) {
+      const res = await svc.setQueueEscalation(R, {
+        prescriptionId,
+        fieldIndex: 1,
+        escalated: true,
+        reason: "must not land",
+      });
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.status).toBe(404);
+        expect(res.error).toBe(svc.QUEUE_ITEM_NOT_FOUND);
+      }
+    }
+  });
+});
+
 describe("thin route wiring (guard runs; validation answers)", () => {
   test("POST /api/queue/assign with an empty body is a 400 after the gate", async () => {
     const { POST } = await import("@/app/api/queue/assign/route");
@@ -366,6 +485,14 @@ describe("thin route wiring (guard runs; validation answers)", () => {
     expect(post.status).toBe(400);
     const get = await GET(new Request("http://localhost/api/queue/comment") as never);
     expect(get.status).toBe(400);
+  });
+
+  test("POST /api/queue/escalate with an empty body is a 400 after the gate", async () => {
+    const { POST } = await import("@/app/api/queue/escalate/route");
+    const res = await POST(
+      new Request("http://localhost/api/queue/escalate", { method: "POST", body: "{}", headers: { "content-type": "application/json" } }) as never,
+    );
+    expect(res.status).toBe(400);
   });
 
   test("GET /api/queue/reviewers answers 200 with an envelope (thin wrapper)", async () => {

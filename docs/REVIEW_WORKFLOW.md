@@ -1,10 +1,10 @@
-# REVIEW_WORKFLOW — confirm-queue assignment, comments and attribution
+# REVIEW_WORKFLOW — confirm-queue assignment, comments, escalation flags and attribution
 
 **Document ID:** CLIN-WF-001
-**Date:** 2026-12-28
-**Status:** backend **and review-console UI** implemented and tested; **no
-escalation workflow and no separate approval-record workflow yet.** The safety
-law of the confirm queue is unchanged.
+**Date:** 2026-12-29
+**Status:** backend **and review-console UI** implemented and tested for
+assignment, comments and the escalation flag; **no separate approval-record
+workflow yet.** The safety law of the confirm queue is unchanged.
 
 ## What the confirm queue is
 
@@ -25,6 +25,10 @@ before this change and is not altered here.
 - `QueueTransition.actorId String?` — the authenticated principal's user id when a
   transition is made by a session; NULL on the anonymous demo/dev-open path (never
   guessed).
+- `ConfirmQueueItem.escalatedAt DateTime?`, `escalatedById String?` → optional
+  relation to `User` (`QueueEscalator`, `onDelete: SetNull`, indexed),
+  `escalationReason String @default("")` — the reviewer escalation flag. NULL/
+  empty means not flagged.
 
 ### Service `apps/web/src/lib/queue-review.ts`
 
@@ -32,7 +36,7 @@ All functions take the authenticated `Principal` and resolve the prescription
 through the same served-patient scope the queue routes use (`scopeFor` +
 `prescriptionInScope`). Missing, foreign and unclaimed rows all answer
 `404 "No queue row for that field"` — no existence oracle. Input shape errors are
-400. A resolved queue item cannot be assigned (409).
+400. A resolved queue item cannot be assigned or escalated (409).
 
 - `assignQueueItem(principal, {prescriptionId, fieldIndex, assigneeId})`
   - `assigneeId: null` unassigns.
@@ -52,6 +56,17 @@ through the same served-patient scope the queue routes use (`scopeFor` +
   500); out-of-scope/missing prescription → empty list.
 - `listAssignableReviewers(principal)` — users of the caller's organisation with
   `clinical_write`, returning id/email/role (never password hash/session data).
+- `setQueueEscalation(principal, {prescriptionId, fieldIndex, escalated, reason?})`
+  - `escalated: true` requires a trimmed reason of 1–1000 chars with no control
+    characters; `escalated: false` clears the flag (reason ignored).
+  - Sets/clears `escalatedAt`, `escalatedById` (principal user id, NULL on the
+    dev-open demo path, never guessed) and `escalationReason`. It never changes
+    queue state, assignment or verdict and never unblocks a plan; a resolved item
+    is 409.
+  - Writes `queue.escalated` / `queue.escalation_cleared` audit rows with
+    `{organizationId, actorId}`; audit metadata names only
+    `{prescriptionId, fieldIndex}` (the free-text reason is not copied into the
+    audit log).
 - `QUEUE_ITEM_NOT_FOUND` constant shared with the route-level 404 text.
 
 ### Routes (all guarded)
@@ -59,12 +74,24 @@ through the same served-patient scope the queue routes use (`scopeFor` +
 | Route | Capability | Notes |
 |---|---|---|
 | `POST /api/queue/assign` | `clinical_write` | body `{prescriptionId, fieldIndex, assigneeId: string \| null}` |
+| `POST /api/queue/escalate` | `clinical_write` | body `{prescriptionId, fieldIndex, escalated: boolean, reason?: string}`; review flag only |
 | `GET /api/queue/comment` | `read` | `?prescriptionId=…&fieldIndex=…` (fieldIndex optional) |
 | `POST /api/queue/comment` | `clinical_write` | body `{prescriptionId, fieldIndex, body}` |
 | `GET /api/queue/reviewers` | `clinical_write` | org staff directory for assignment |
 
 `GET /api/queue` (open work list and per-prescription queue) now includes
-`assignedToId` for each item.
+`assignedToId` plus `escalatedAt`, `escalatedById` and `escalationReason` for
+each open item.
+
+### Escalation flag (2026-12-29)
+
+The flag is deliberately not a state transition: it marks a pending item for
+senior attention with a reviewer-authored reason. Only pending rows can be
+flagged or cleared; missing/foreign/unclaimed rows share the queue's one 404 and
+resolved rows answer 409. Attribution is the principal's user id (NULL on the
+dev-open demo path); the audit event does not store the free-text reason. The
+flag does not unblock plans and can be cleared explicitly; once resolved the
+item leaves the open list and further escalation attempts are refused.
 
 ### Attribution on resolve (SEC-009 groundwork)
 
@@ -78,20 +105,25 @@ and wrote `auditLog` rows with no organisation or actor. Now:
 - the free-text `actor` fallback still applies only on the anonymous
   demo/dev-open path (where there is no user to name);
 - `queue.resolve`, `queue.replayed`, `queue.unreadable_record` audit rows (and the
-  new assign/unassign/comment rows) carry `{organizationId, actorId}`.
+  assign/unassign/comment/escalation rows) carry `{organizationId, actorId}`.
 
 ## Tests
 
-`apps/web/tests/queue-review.test.ts` — **23 tests** against a temp Prisma SQLite
-DB: assignment to same-org clinician; cross-org / viewer / caregiver / unknown
-assignee refused with 422; foreign / missing / unclaimed rows share the 404;
-resolved item 409; invalid input 400; unassign; queue status still blocked and
-shows assignee; attributed audit rows; comments appended with author + role,
-listed oldest-first and filterable; comment does not resolve; foreign comment
-404 / foreign list empty; invalid comment bodies refused; transition `actorId`
-recorded; reviewer list excludes other orgs and non-clinical roles; thin route
-wiring (400 validation / 200 envelope). Full web suite at this change: 655 tests
-/ 35 files / 11 347 assertions, 0 fail; typecheck and lint clean.
+`apps/web/tests/queue-review.test.ts` — **28 tests / 141 assertions** against a
+temp Prisma SQLite DB: assignment to same-org clinician; cross-org / viewer /
+caregiver / unknown assignee refused with 422; foreign / missing / unclaimed rows
+share the 404; resolved item 409; invalid input 400; unassign; queue status still
+blocked and shows assignee; attributed audit rows; comments appended with author
+and role, listed oldest-first and filterable; comment does not resolve; foreign
+comment 404 / foreign list empty; invalid comment bodies refused; transition
+`actorId` recorded; reviewer list excludes other orgs and non-clinical roles;
+thin route wiring (400 validation / 200 envelope); escalation flag with trimmed
+reason, validation 400, pending state/assignment unchanged, attributed
+`queue.escalated` / `queue.escalation_cleared` audit without free-text reason,
+resolved 409 and foreign/missing/unclaimed shared 404. Full web suite at the
+original assignment/comments change: 655 tests / 35 files / 11 347 assertions,
+0 fail. At this escalation pass: **768 tests / 49 files / 12 362 assertions**,
+0 fail; API 600; typecheck/lint/build clean.
 
 ### UI (`src/components/app/console.tsx`)
 
@@ -107,27 +139,40 @@ Each open queue item now renders:
   shows "No comments yet." when empty, and reveals a labelled comment input
   (max 2000) + **Add comment** button. A successful post announces "Comment
   recorded." and re-reads the list. Errors are shown through `AlertLine`.
+- an **escalation** input (`aria-label="Escalation reason for field N"`, max
+  1000) and **Flag for escalation** button (disabled unless the item is active and
+  the trimmed draft is non-empty), plus **Clear escalation** when `escalatedAt` is
+  set. The flag renders `Flagged for escalation: <reason>` on the item.
+  Successful flag/clear announces "Queue item flagged for escalation." /
+  "Escalation cleared." through the existing `StatusLine`; failures go through
+  `AlertLine`. The item remains pending and blocked throughout.
 
 The console was already one of the eight "writer" panels, so the status-message
 law (`tests/status.test.ts`) continues to hold: no new `aria-live` regions were
 added, every catch block sets state, and the single-active-draft convention is
-kept (`activeKey` = `prescriptionId:fieldIndex` for the comment box). The
+kept (`activeKey` = `prescriptionId:fieldIndex` for the comment box; the
+escalation draft follows the same single-active-draft convention). The
 reviewer directory load 403s for a read-only role; the message is shown and the
 select stays empty.
 
 E2E `e2e/review-workflow.spec.ts` (main dev-open Playwright suite): creates one
 temporary clinician in org_demo via Prisma, verifies an invented brand to queue
 it, opens Review, waits for that clinician in the select, assigns, checks
-`/api/queue` reports `assignedToId`, opens Comments, adds one, sees it listed,
-runs axe (`wcag2a/2aa/21a/21aa/22aa`, no serious/critical violations) with the
-new controls open, then unassigns. It deletes the fixture user afterwards.
-Local run 2026-12-28: **1 passed** (16.7 s).
+`/api/queue` reports `assignedToId`, flags the item with a senior-review reason,
+checks `/api/queue` reports `escalatedAt`/`escalationReason` and that assignment
+is unchanged, opens Comments, adds one, sees it listed, runs axe
+(`wcag2a/2aa/21a/21aa/22aa`, no serious/critical violations) with the escalation
+flag and comment panel visible, clears escalation, then unassigns. It deletes the
+fixture user afterwards. Local run 2026-12-29: **1 passed** (19.8 s); WCAG 2.2 +
+theme 26/26.
 
 ## Not built / open
 
-- **Escalation workflow** (e.g. escalate a stuck queue item to a senior
-  reviewer): absent. No separate review-case list or review-status beyond the
-  queue state.
+- **Escalation routing/assignment to a senior reviewer** and escalation
+  notifications: not built. The implemented flag records a reviewer-authored
+  reason on a pending queue item; it does not create a separate case, route to a
+  different person or change queue state. No separate review-case list or
+  review-status beyond the queue state.
 - **Approval records** distinct from the queue transition: absent.
 - **Turnaround / workflow-completion analytics**: org-level aggregate queue
   turnaround exists in `getOrgAnalytics` / `GET /api/analytics/org` and is shown

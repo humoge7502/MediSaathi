@@ -31,6 +31,7 @@ export const QUEUE_ITEM_NOT_FOUND = "No queue row for that field";
 
 const MAX_FIELD_INDEX = 1000;
 const MAX_COMMENT_LENGTH = 2000;
+const MAX_ESCALATION_REASON = 1000;
 const FORBIDDEN_CONTROL_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
 
 export type QueueReviewResult<T> =
@@ -45,6 +46,13 @@ export interface QueueCommentView {
   authorRole: string;
   body: string;
   createdAt: string;
+}
+
+export interface QueueEscalationView {
+  escalated: boolean;
+  escalatedAt: string | null;
+  escalatedById: string | null;
+  reason: string;
 }
 
 function isValidIndex(fieldIndex: unknown): fieldIndex is number {
@@ -127,6 +135,68 @@ export async function assignQueueItem(
     { organizationId: principal.organizationId, actorId: principal.userId },
   );
   return { ok: true, assignedToId: assigneeId };
+}
+
+/**
+ * Flag a pending queue item for escalation with a reviewer-authored reason, or
+ * clear the flag. This never changes state, assignment, verdict or plan access.
+ * Missing/foreign/unclaimed rows share the queue's anti-oracle 404; resolved
+ * items are refused; invalid input is 400.
+ */
+export async function setQueueEscalation(
+  principal: Principal,
+  input: { prescriptionId: unknown; fieldIndex: unknown; escalated: unknown; reason?: unknown },
+): Promise<QueueReviewResult<{ escalation: QueueEscalationView }>> {
+  const found = await queueRowInScope(principal, input.prescriptionId, input.fieldIndex);
+  if (!found.ok) return found;
+  const { row, prescriptionId, fieldIndex } = found;
+  if (typeof input.escalated !== "boolean") {
+    return { ok: false, status: 400, error: "escalated must be true or false" };
+  }
+  if (row.state !== "pending") {
+    return { ok: false, status: 409, error: "queue item is already resolved" };
+  }
+
+  let reason = "";
+  if (input.escalated) {
+    if (typeof input.reason !== "string") {
+      return { ok: false, status: 400, error: "escalation reason is required" };
+    }
+    reason = input.reason.trim();
+    if (!reason) return { ok: false, status: 400, error: "escalation reason is required" };
+    if (reason.length > MAX_ESCALATION_REASON) {
+      return {
+        ok: false,
+        status: 400,
+        error: `escalation reason is too long (max ${MAX_ESCALATION_REASON} characters)`,
+      };
+    }
+    if (FORBIDDEN_CONTROL_CHARS.test(reason)) {
+      return { ok: false, status: 400, error: "escalation reason contains control characters" };
+    }
+  }
+
+  const updated = await db.confirmQueueItem.update({
+    where: { id: row.id },
+    data: input.escalated
+      ? { escalatedAt: new Date(), escalatedById: principal.userId, escalationReason: reason }
+      : { escalatedAt: null, escalatedById: null, escalationReason: "" },
+    select: { escalatedAt: true, escalatedById: true, escalationReason: true },
+  });
+  await audit(
+    input.escalated ? "queue.escalated" : "queue.escalation_cleared",
+    { prescriptionId, fieldIndex },
+    { organizationId: principal.organizationId, actorId: principal.userId },
+  );
+  return {
+    ok: true,
+    escalation: {
+      escalated: updated.escalatedAt !== null,
+      escalatedAt: updated.escalatedAt ? updated.escalatedAt.toISOString() : null,
+      escalatedById: updated.escalatedById,
+      reason: updated.escalationReason,
+    },
+  };
 }
 
 function commentBodyProblem(raw: unknown): string | null {

@@ -138,11 +138,13 @@ thing to be implemented twice; its boundary sets are asserted equal by a test.
   (2026-12-28)**: `src/lib/patients.ts`, `GET/POST /api/patients`,
   `POST /api/patients/select`, active-patient HttpOnly cookie re-verified in
   `scopeFor()`, workspace Patients tab (clinical roles only).
-- Pharmacist review queue: **assignment + comments + attribution backend, and the
-  review-console UI for assignment/comments** (`docs/REVIEW_WORKFLOW.md`,
-  `src/lib/queue-review.ts`, `src/components/app/console.tsx`); escalation
-  workflow and approval records not built; org-level turnaround is available via
-  `/api/analytics/org` and the Insights organisation operations panel (P5-3).
+- Pharmacist review queue: **assignment, comments, escalation flag and
+  attribution backend, plus review-console UI for
+  assignment/comments/escalation** (`docs/REVIEW_WORKFLOW.md`,
+  `src/lib/queue-review.ts`, `src/components/app/console.tsx`); escalation is
+  flag-only (no routing/case workflow) and approval records are not built;
+  org-level turnaround is available via `/api/analytics/org` and the Insights
+  organisation operations panel (P5-3).
 - Billing: **technical foundation + read-only Team overview UI** (Prisma models,
   org-scoped service, disabled provider interface, admin read route and
   `apps/web/src/components/app/billing-overview.tsx` — `docs/BILLING_FOUNDATIONS.md`);

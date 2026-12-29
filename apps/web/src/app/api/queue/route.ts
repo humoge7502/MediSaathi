@@ -80,6 +80,9 @@ export async function GET(req: Request) {
       why: row.why,
       state: row.state,
       assignedToId: row.assignedToId,
+      escalatedAt: row.escalatedAt,
+      escalatedById: row.escalatedById,
+      escalationReason: row.escalationReason,
       createdAt: row.createdAt,
       prescription: {
         verdict: row.prescription.verdict,

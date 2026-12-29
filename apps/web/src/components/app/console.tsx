@@ -36,6 +36,9 @@ interface OpenItem {
   why: string;
   state: string;
   assignedToId: string | null;
+  escalatedAt: string | null;
+  escalatedById: string | null;
+  escalationReason: string;
   createdAt: string;
   prescription: { verdict: string; confidence: number; rawText: string; createdAt: string };
 }
@@ -122,6 +125,7 @@ export function ReviewConsole() {
   const [openComments, setOpenComments] = useState<Record<string, boolean>>({});
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const [commentText, setCommentText] = useState("");
+  const [escalationReason, setEscalationReason] = useState("");
 
   const keyOf = (item: { prescriptionId: string; fieldIndex: number }) =>
     `${item.prescriptionId}:${item.fieldIndex}`;
@@ -257,6 +261,28 @@ export function ReviewConsole() {
     }
   }
 
+  async function escalate(item: OpenItem, escalated: boolean) {
+    if (escalated && activeKey !== keyOf(item)) return;
+    setBusy(true);
+    setNotice(null);
+    setError(null);
+    try {
+      await post("/api/queue/escalate", {
+        prescriptionId: item.prescriptionId,
+        fieldIndex: item.fieldIndex,
+        escalated,
+        reason: escalated ? escalationReason : "",
+      });
+      setNotice(escalated ? "Queue item flagged for escalation." : "Escalation cleared.");
+      if (escalated) setEscalationReason("");
+      await refreshOpen();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not update the escalation flag");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (error && !open) {
     return <div className="vy-hairline-card p-6 text-sm vy-sev-severe">{error}</div>;
   }
@@ -327,6 +353,11 @@ export function ReviewConsole() {
                     </p>
                     <p className="mt-1 font-mono text-sm">{item.rawText || "(empty read)"}</p>
                     <p className="mt-1 text-xs vy-sev-moderate">{item.why}</p>
+                    {item.escalatedAt && (
+                      <p className="mt-1 text-xs vy-sev-moderate">
+                        <strong>Flagged for escalation:</strong> {item.escalationReason}
+                      </p>
+                    )}
                   </div>
                   <div className="text-right vy-numeral text-xs text-muted-foreground">
                     <div>fused {item.fused.toFixed(3)}</div>
@@ -403,6 +434,39 @@ export function ReviewConsole() {
                   >
                     Comments
                   </button>
+                </div>
+
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <input
+                    aria-label={`Escalation reason for field ${item.fieldIndex}`}
+                    value={activeKey === keyOf(item) ? escalationReason : ""}
+                    maxLength={1000}
+                    onFocus={() => setActiveKey(keyOf(item))}
+                    onChange={(e) => {
+                      setActiveKey(keyOf(item));
+                      setEscalationReason(e.target.value);
+                    }}
+                    placeholder="escalation reason"
+                    className="min-w-0 flex-1 rounded-full border bg-background px-3 py-1.5 text-xs outline-none focus:ring-2 focus:ring-[color:var(--ring)]"
+                  />
+                  <button
+                    type="button"
+                    disabled={busy || activeKey !== keyOf(item) || !escalationReason.trim()}
+                    onClick={() => { void escalate(item, true); }}
+                    className="rounded-full border px-4 py-1.5 text-xs font-semibold transition-colors hover:bg-secondary disabled:opacity-40"
+                  >
+                    Flag for escalation
+                  </button>
+                  {item.escalatedAt && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => { void escalate(item, false); }}
+                      className="rounded-full border px-4 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-secondary disabled:opacity-40"
+                    >
+                      Clear escalation
+                    </button>
+                  )}
                 </div>
 
                 {openComments[keyOf(item)] && (

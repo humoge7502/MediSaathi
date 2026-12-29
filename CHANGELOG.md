@@ -3,6 +3,40 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - pharmacist queue escalation flag (P5-2)
+
+Review workflow, 2026-12-29:
+
+- Added additive `ConfirmQueueItem.escalatedAt`, `escalatedById` (relation
+  `QueueEscalator`, `onDelete: SetNull`, indexed) and `escalationReason`.
+  `setQueueEscalation` in `src/lib/queue-review.ts` plus guarded
+  `POST /api/queue/escalate` (`clinical_write`) flags or clears a pending queue
+  item with a trimmed 1–1000-character reason. The same org/patient scope and
+  anti-oracle 404 as assignment apply; resolved items are 409 and invalid input
+  is 400. The flag never changes queue state, assignment, verdict or plan
+  blocking. Audit actions `queue.escalated` / `queue.escalation_cleared` carry
+  org/actor and only `{prescriptionId, fieldIndex}` (no free-text reason).
+- `GET /api/queue` now returns `escalatedAt`, `escalatedById` and
+  `escalationReason`. The Review console renders each item's flag and adds a
+  labelled escalation-reason input, **Flag for escalation** and **Clear
+  escalation** buttons with existing StatusLine/AlertLine announcements. It
+  does not route to a senior reviewer, create a separate case or send
+  notifications.
+- Extended `tests/queue-review.test.ts` with 5 escalation tests (file now
+  **28 tests / 141 assertions**; targeted pass). Extended
+  `e2e/review-workflow.spec.ts` to assign → flag escalation → verify API →
+  comment → axe → clear → unassign; local review-workflow **1/1**, WCAG 2.2 +
+  theme **26/26**. Full web suite **768 tests / 49 files / 12 362 assertions**,
+  0 fail; API unchanged at 600. Typecheck, lint and next build pass.
+- Docs updated: `REVIEW_WORKFLOW`, `ARCHITECTURE_CURRENT`, tracker P5-2/P5-8,
+  `ACCESS_CONTROL_MATRIX`, `SECURITY_TEST_REPORT`, `RELEASE_READINESS`,
+  `TECH_DEBT` RES-65, counts and CHANGELOG. Release decision unchanged:
+  NOT READY FOR EXTERNAL PILOT; human decisions remain blocked.
+
+### Gates
+`bun run test` **768 tests / 49 files / 12 362 assertions, 0 fail**. API
+unchanged at 600. `bun run typecheck`, `bun run lint` and `bun run build` pass.
+
 ## [Unreleased] - read-only billing overview in Team (P9-2)
 
 Commercial foundation UI, 2026-12-29:

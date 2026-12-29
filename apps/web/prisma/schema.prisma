@@ -135,12 +135,20 @@ model ConfirmQueueItem {
   // user of the same organisation with the clinical_write capability.
   assignedToId      String?
   assignedTo        User?    @relation("QueueAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  // Phase Five D escalation flag: a reviewer-authored reason for escalating a
+  // pending item. It is distinct from assignment and state resolution and must
+  // never alter a verdict or unblock a plan.
+  escalatedAt       DateTime?
+  escalatedById     String?
+  escalatedBy       User?    @relation("QueueEscalator", fields: [escalatedById], references: [id], onDelete: SetNull)
+  escalationReason  String   @default("")
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
   @@unique([prescriptionId, fieldIndex])
   @@index([prescriptionId, state])
   @@index([assignedToId])
+  @@index([escalatedById])
 }
 
 // Append-only audit of every queue transition (first transition wins).
@@ -338,6 +346,7 @@ model User {
   sessions       Session[]
   passwordResetTokens PasswordResetToken[]
   assignedQueueItems ConfirmQueueItem[] @relation("QueueAssignee")
+  escalatedQueueItems ConfirmQueueItem[] @relation("QueueEscalator")
   queueComments  QueueComment[]
 
   @@index([organizationId])
