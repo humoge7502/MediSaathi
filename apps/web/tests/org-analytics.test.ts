@@ -375,15 +375,47 @@ describe("reviewer workload", () => {
     expect(a.windowDays).toBe(30);
     expect(a.unassignedOpen).toBe(1);
     expect(a.reviewers).toEqual([
-      { id: "u_analytics_a", email: "analytics.a@example.invalid", role: "clinician", disabled: false, assignedOpen: 1, resolvedInWindow: 2 },
-      { id: "u_analytics_disabled", email: "analytics.disabled@example.invalid", role: "clinician", disabled: true, assignedOpen: 0, resolvedInWindow: 0 },
+      {
+        id: "u_analytics_a",
+        email: "analytics.a@example.invalid",
+        role: "clinician",
+        disabled: false,
+        assignedOpen: 1,
+        resolvedInWindow: 2,
+        turnaround: { samples: 2, medianMs: 1.5 * DAY, meanMs: 1.5 * DAY, p90Ms: 2 * DAY },
+      },
+      {
+        id: "u_analytics_disabled",
+        email: "analytics.disabled@example.invalid",
+        role: "clinician",
+        disabled: true,
+        assignedOpen: 0,
+        resolvedInWindow: 0,
+        turnaround: { samples: 0, medianMs: null, meanMs: null, p90Ms: null },
+      },
     ]);
 
     const b = await getReviewerWorkload(ORG_B, { now: NOW });
     expect(b.unassignedOpen).toBe(1);
     expect(b.reviewers).toEqual([
-      { id: "u_analytics_b", email: "analytics.b@example.invalid", role: "clinician", disabled: false, assignedOpen: 0, resolvedInWindow: 0 },
+      {
+        id: "u_analytics_b",
+        email: "analytics.b@example.invalid",
+        role: "clinician",
+        disabled: false,
+        assignedOpen: 0,
+        resolvedInWindow: 0,
+        turnaround: { samples: 0, medianMs: null, meanMs: null, p90Ms: null },
+      },
     ]);
+  });
+
+  test("computes per-reviewer turnaround only from in-window resolved transitions", async () => {
+    const a = await getReviewerWorkload(ORG_A, { now: NOW });
+    const active = a.reviewers.find((reviewer) => reviewer.id === "u_analytics_a");
+    expect(active?.turnaround).toEqual({ samples: 2, medianMs: 1.5 * DAY, meanMs: 1.5 * DAY, p90Ms: 2 * DAY });
+    const oneDay = await getReviewerWorkload(ORG_A, { now: NOW, days: 1 });
+    expect(oneDay.reviewers[0]?.turnaround.samples).toBe(2);
   });
 
   test("respects the window and returns an empty list for an empty organisation", async () => {

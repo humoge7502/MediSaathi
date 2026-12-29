@@ -65,6 +65,7 @@ export interface ReviewerWorkloadRow {
   disabled: boolean;
   assignedOpen: number;
   resolvedInWindow: number;
+  turnaround: TurnaroundStats;
 }
 
 export interface ReviewerWorkload {
@@ -288,7 +289,7 @@ export async function getReviewerWorkload(
     }),
     db.confirmQueueItem.findMany({
       where: { state: { in: ["confirmed", "rejected"] }, updatedAt: { gte: since }, prescription: orgFilter },
-      select: { prescriptionId: true, fieldIndex: true },
+      select: { prescriptionId: true, fieldIndex: true, createdAt: true },
     }),
   ]);
 
@@ -297,8 +298,15 @@ export async function getReviewerWorkload(
     if (group.assignedToId) assignedByUser.set(group.assignedToId, group._count._all);
   }
 
-  const resolvedKeys = new Set(resolvedItems.map((item) => `${item.prescriptionId}:${item.fieldIndex}`));
+  const resolvedKeys = new Set<string>();
+  const resolvedCreatedAt = new Map<string, Date>();
+  for (const item of resolvedItems) {
+    const key = `${item.prescriptionId}:${item.fieldIndex}`;
+    resolvedKeys.add(key);
+    resolvedCreatedAt.set(key, item.createdAt);
+  }
   const resolvedByUser = new Map<string, number>();
+  const durationsByUser = new Map<string, number[]>();
   if (resolvedKeys.size > 0) {
     const transitions = await db.queueTransition.findMany({
       where: {
@@ -307,12 +315,22 @@ export async function getReviewerWorkload(
         createdAt: { gte: since },
         actorId: { not: null },
       },
-      select: { prescriptionId: true, fieldIndex: true, actorId: true },
+      select: { prescriptionId: true, fieldIndex: true, actorId: true, createdAt: true },
     });
     for (const transition of transitions) {
       if (!transition.actorId) continue;
-      if (!resolvedKeys.has(`${transition.prescriptionId}:${transition.fieldIndex}`)) continue;
+      const key = `${transition.prescriptionId}:${transition.fieldIndex}`;
+      if (!resolvedKeys.has(key)) continue;
       resolvedByUser.set(transition.actorId, (resolvedByUser.get(transition.actorId) ?? 0) + 1);
+      const startedAt = resolvedCreatedAt.get(key);
+      if (startedAt) {
+        const ms = transition.createdAt.getTime() - startedAt.getTime();
+        if (ms >= 0) {
+          const samples = durationsByUser.get(transition.actorId) ?? [];
+          samples.push(ms);
+          durationsByUser.set(transition.actorId, samples);
+        }
+      }
     }
   }
 
@@ -325,6 +343,7 @@ export async function getReviewerWorkload(
       disabled: user.disabledAt !== null,
       assignedOpen: assignedByUser.get(user.id) ?? 0,
       resolvedInWindow: resolvedByUser.get(user.id) ?? 0,
+      turnaround: turnaroundStats(durationsByUser.get(user.id) ?? []),
     }));
 
   return {

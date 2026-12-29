@@ -109,6 +109,9 @@ export function ReviewerWorkloadPanel() {
                 <th scope="col" className="py-2 font-medium">
                   Resolved in window
                 </th>
+                <th scope="col" className="py-2 pl-3 font-medium">
+                  Median turnaround
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -120,7 +123,8 @@ export function ReviewerWorkloadPanel() {
                   </td>
                   <td className="py-2 pr-3">{reviewer.role}</td>
                   <td className="vy-numeral py-2 pr-3">{reviewer.assignedOpen}</td>
-                  <td className="vy-numeral py-2">{reviewer.resolvedInWindow}</td>
+                  <td className="vy-numeral py-2 pr-3">{reviewer.resolvedInWindow}</td>
+                  <td className="vy-numeral py-2">{formatDuration(reviewer.turnaround.medianMs)}</td>
                 </tr>
               ))}
             </tbody>
@@ -129,4 +133,15 @@ export function ReviewerWorkloadPanel() {
       )}
     </section>
   );
+}
+
+/** Turnaround is a duration, not a timestamp; null means no resolved sample. */
+function formatDuration(ms: number | null): string {
+  if (ms === null) return "—";
+  if (ms < 60_000) return "<1m";
+  const minutes = Math.round(ms / 60_000);
+  if (minutes < 60) return `${minutes}m`;
+  const hours = minutes / 60;
+  if (hours < 48) return `${hours.toFixed(1)}h`;
+  return `${(hours / 24).toFixed(1)}d`;
 }

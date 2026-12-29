@@ -14,10 +14,32 @@ import { join } from "node:path";
 
 const DB_URL = `file:${join(__dirname, "..", "db", "custom.db")}`;
 const prisma = new PrismaClient({ datasources: { db: { url: DB_URL } } });
-const email = `e2e.team.${Date.now()}@example.invalid`;
+const stamp = Date.now();
+const email = `e2e.team.${stamp}@example.invalid`;
+const reviewerEmail = `e2e.workload.${stamp}@example.invalid`;
+let reviewerId = "";
+
+test.beforeAll(async () => {
+  await prisma.organization.upsert({
+    where: { id: "org_demo" },
+    update: {},
+    create: { id: "org_demo", name: "Demo clinic" },
+  });
+  const user = await prisma.user.create({
+    data: {
+      organizationId: "org_demo",
+      email: reviewerEmail,
+      passwordHash: "scrypt$32768$8$1$AA==$AA==",
+      role: "clinician",
+    },
+    select: { id: true },
+  });
+  reviewerId = user.id;
+});
 
 test.afterAll(async () => {
   await prisma.staffInvitation.deleteMany({ where: { email } });
+  if (reviewerId) await prisma.user.deleteMany({ where: { id: reviewerId } });
   await prisma.$disconnect();
 });
 
@@ -43,9 +65,13 @@ test("team panel: create an invitation, see the one-time link, axe passes, revok
   expect(workloadJson.ok).toBe(true);
   expect(workloadJson.data!.workload.organizationId).toBe("org_demo");
   expect(Array.isArray(workloadJson.data!.workload.reviewers)).toBe(true);
+  const workloadTable = page.getByRole("table", { name: "Reviewer workload counts" });
+  await expect(workloadTable).toBeVisible();
+  await expect(workloadTable.getByRole("columnheader", { name: "Median turnaround" })).toBeVisible();
+  await expect(workloadTable.getByText(reviewerEmail)).toBeVisible();
 
   await page.getByLabel("Email", { exact: true }).fill(email);
-  await page.getByLabel("Role").selectOption("clinician");
+  await page.getByLabel("Role", { exact: true }).selectOption("clinician");
   await page.getByRole("button", { name: "Create invitation" }).click();
   await expect(
     page.getByText("Invitation created. The one-time link is shown below — it cannot be shown again."),

@@ -3,6 +3,36 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - per-reviewer turnaround in workload report (P5-3)
+
+Operational reporting, 2026-12-29:
+
+- Extended `getReviewerWorkload` in `src/lib/org-analytics.ts` to compute
+  per-reviewer turnaround using the same in-window resolved-item/transition
+  matching as the organisation report: each row now includes `turnaround {
+  samples, medianMs, meanMs, p90Ms }`, with missing/negative samples excluded
+  and no cross-organisation data. The API still returns no patient rows or
+  staff emails; the admin-only read boundary and `days` clamp are unchanged.
+- Added a **Median turnaround** column to the Team Reviewer workload table
+  (`src/components/app/reviewer-workload.tsx`), formatted as a duration (— when
+  no resolved samples). The Team e2e now creates a temporary clinician, asserts
+  the workload table, Median turnaround column and reviewer row, uses an exact
+  Role selector to avoid colliding with the new row, and removes the user
+  afterwards.
+- Extended `tests/org-analytics.test.ts` to **16 tests / 87 assertions** with
+  per-reviewer turnaround coverage. Browser: Team e2e 1/1 (8.0 s), WCAG 2.2 +
+  theme 26/26 (the dark multi-panel axe scan timed out under host load and
+  passed on an individual 37.4 s rerun; the first run passed the other 25
+  checks). Full web suite **779 tests / 49 files / 12 415 assertions**, 0 fail;
+  API unchanged at 600. Typecheck, lint and next build pass.
+- Docs updated: ORG_ANALYTICS, tracker P5-3/P7-1, SECURITY_TEST_REPORT,
+  TECH_DEBT RES-71, RELEASE_READINESS, counts and CHANGELOG. Release decision
+  unchanged: NOT READY FOR EXTERNAL PILOT; human decisions remain blocked.
+
+### Gates
+`bun run test` **779 tests / 49 files / 12 415 assertions, 0 fail**. API
+unchanged at 600. `bun run typecheck`, `bun run lint` and `bun run build` pass.
+
 ## [Unreleased] - resolved review records in Review console (P5-2)
 
 Review workflow, 2026-12-29:

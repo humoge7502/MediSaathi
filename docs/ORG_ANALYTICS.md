@@ -62,13 +62,17 @@ review reasons or staff identities are exported.
 returns aggregate operational counts for the caller's organisation:
 `unassignedOpen` and one row per `clinical_write` user (owner/admin/clinician/
 reviewer), sorted by email: `{ id, email, role, disabled, assignedOpen,
-resolvedInWindow }`. `assignedOpen` counts pending queue items assigned to that
-user; `resolvedInWindow` counts confirmed/rejected resolution transitions by
-that reviewer for in-window resolved items, using the same window matching as
-turnaround. Disabled reviewers remain listed with historical counts and a
-`disabled` flag. The response has no patient identifiers, review reasons or
-patient-level rows; it is admin-only because it contains staff emails/roles.
-These are operational workload counts, not a performance score.
+resolvedInWindow, turnaround: { samples, medianMs, meanMs, p90Ms } }`.
+`assignedOpen` counts pending queue items assigned to that user;
+`resolvedInWindow` counts confirmed/rejected resolution transitions by that
+reviewer for in-window resolved items; `turnaround` uses those matched
+resolutions with the same `QueueTransition.createdAt −
+ConfirmQueueItem.createdAt` and `turnaroundStats` laws as the org-level report
+(missing/negative samples excluded). Disabled reviewers remain listed with
+historical counts and a `disabled` flag. The response has no patient
+identifiers, review reasons or patient-level rows; it is admin-only because it
+contains staff emails/roles. These are operational workload counts and
+turnaround statistics, not a performance score.
 
 ## Code
 
@@ -77,14 +81,15 @@ These are operational workload counts, not a performance score.
 - `apps/web/src/app/api/analytics/org/route.ts` — guarded GET.
 - `apps/web/src/app/api/analytics/org/export/route.ts` — guarded aggregate CSV attachment.
 - `apps/web/src/app/api/analytics/reviewers/route.ts` — admin-only workload GET.
-- `apps/web/tests/org-analytics.test.ts` — 15 tests / 85 assertions: day
+- `apps/web/tests/org-analytics.test.ts` — 16 tests / 87 assertions: day
   normalisation, turnaround stats (empty/odd/even/invalid), clinic A counts &
   isolation from clinic B, pending-only `escalatedOpen` counting (a resolved
   row retaining its flag is excluded), `days=1` boundary filtering, empty-org
   zeros, route wiring (`days=abc` → 30, `days=9999` → 365), stable CRLF CSV rows,
   formula neutralisation/comma quoting, export route headers/days clamp,
   reviewer workload active/disabled/viewer-exclusion/org-isolation/window
-  behaviour and the admin workload route envelope.
+  behaviour, per-reviewer turnaround statistics and the admin workload route
+  envelope.
 
 ## UI
 
@@ -103,9 +108,11 @@ row (product 17/17 and WCAG/theme 26/26 locally, 2026-12-29).
 The Team tab (admin surface) mounts `src/components/app/reviewer-workload.tsx`,
 which reads `/api/analytics/reviewers?days=30` and renders the unassigned-open
 count plus a table (reviewer email, role, assigned open, resolved in window,
-deactivated marker). Loading uses skeleton rows; an API failure/403 shows an
-unavailable/restricted message. Team e2e asserts the heading and admin route
-envelope; auth e2e asserts viewer/caregiver/clinician 403 and owner 200.
+median turnaround, deactivated marker). Loading uses skeleton rows; an API
+failure/403 shows an unavailable/restricted message. Team e2e creates a
+temporary clinician and asserts the heading, admin route envelope, workload
+table, Median turnaround column and reviewer row; auth e2e asserts
+viewer/caregiver/clinician 403 and owner 200.
 
 ## Not built / open
 
@@ -115,7 +122,7 @@ envelope; auth e2e asserts viewer/caregiver/clinician 403 and owner 200.
 - No scheduled reports, rollups or retention policy for analytics.
 - Turnaround is measured only over in-window resolutions of in-window-resolved
   items; items resolved before the window are excluded by construction.
-- No staff-performance scoring/ranking, turnaround-by-reviewer statistics or
-  trend charts; only operational counts.
+- No staff-performance scoring/ranking or trend charts; only operational counts
+  and turnaround statistics.
 - Aggregate counts follow the org's served data quality: unclaimed prescriptions
   (patientId null) are excluded like everywhere else in the tenant model.
