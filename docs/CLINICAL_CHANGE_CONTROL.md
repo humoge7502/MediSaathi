@@ -27,7 +27,7 @@
 | Data identity / self-consistency | `make data-check` | one identity per drug; no brand keyed to another; generated tables match; manifest matches bytes; **dataset approval structural gate** |
 | Cross-engine parity | `python eval/parity/parity.py` and `bun run parity` | both planes agree on 164 shared cases (currently law v13) |
 | API tests | `pytest apps/api -q` | safety plane, gate law, population gate, red-team, properties |
-| Web tests / typecheck / lint | `bun test tests/`, `bun run typecheck`, `bun run lint` | mirror plane, routes, security tests |
+| Web tests / typecheck / lint | `bun run test`, `bun run typecheck`, `bun run lint` | mirror plane, routes, security tests |
 | Eval regression gate | `python eval/regression_gate.py` | floors + exact stale-set |
 | Documented numbers | `tools/check_claims.py` | docs don't quote stale counts |
 | CI | `.github/workflows/ci.yml` | secrets scan, dependency review, container, e2e, audit |

@@ -79,7 +79,7 @@ def _run(cmd: list[str], cwd: Path) -> str:
 
 def measure_web() -> dict[str, int]:
     """`bun test`, parsed from its own summary block."""
-    out = _run(["bun", "test", "tests/", "--timeout=20000"], REPO / "apps" / "web")
+    out = _run(["bun", "test", "tests/", "--timeout=20000", "--isolate=global"], REPO / "apps" / "web")
 
     def grab(pattern: str) -> int:
         m = re.search(pattern, out, re.M)

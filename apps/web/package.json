@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "selftest": "bun scripts/selftest.ts",
     "parity": "bun ../../eval/parity/parity.ts",
-    "test": "bun test tests/ --timeout=20000",
+    "test": "bun test tests/ --timeout=20000 --isolate=global",
     "e2e": "bun run build && bun run db:push && playwright test",
     "e2e:auth": "playwright test --config playwright.auth.config.ts",
     "db:push": "node scripts/db-push.mjs",

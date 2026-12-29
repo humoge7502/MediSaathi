@@ -3,6 +3,33 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - isolate web test files (CI reliability)
+
+Test-harness reliability, 2026-12-29:
+
+- Root cause: with Bun's default shared test process, `tests/evals-gate.test.ts`
+  imported an API route that constructed the cached Prisma client before any
+  database test set `DATABASE_URL`. CI (where no ambient `DATABASE_URL` exists)
+  then failed later SQLite suites with `Environment variable not found:
+  DATABASE_URL`; local shells with an ambient environment masked the ordering
+  bug. Reproduced locally with `DATABASE_URL` unset, then verified fixed.
+- Added `--isolate=global` to the `apps/web` `test` script and to the web
+  measurement command in `tools/check_claims.py`. Each test file now gets a
+  fresh global object and module registry, so its top-level temp `DATABASE_URL`
+  is in force before its own Prisma import. This supersedes the shared-database
+  assumption recorded in `TECH_DEBT` RES-26; RES-67 documents this fix.
+  `docs/TESTING.md` now describes per-file SQLite isolation and clean-run
+  timing.
+- Full suite with `DATABASE_URL` unset: **769 tests / 49 files / 12 364
+  assertions**, 0 fail. The shared-process measurement was 12 366 assertions;
+  the test count is unchanged. API unchanged at 600; typecheck/lint pass. App
+  code is unchanged from the build-verified preceding commit. Release decision
+  unchanged: NOT READY FOR EXTERNAL PILOT.
+
+### Gates
+`bun run test` **769 tests / 49 files / 12 364 assertions, 0 fail**. API
+unchanged at 600. `bun run typecheck` and `bun run lint` pass.
+
 ## [Unreleased] - escalated-open workload in org analytics (P5-3)
 
 Operational reporting, 2026-12-29:

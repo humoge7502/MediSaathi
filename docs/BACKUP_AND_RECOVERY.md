@@ -61,7 +61,7 @@ Restore into a running deployment: stop the service, restore to the DB path with
 `--force` (the utility removes the old file and its `-wal`/`-shm` sidecars),
 then run `bun run db:push` (web) / let the API ensure its schema on boot, and
 verify with a read query and the smoke tests (`pytest apps/api -q`,
-`bun test tests/`).
+`bun run test`).
 
 **The utility has 7 tests (`apps/api/tests/test_backup_sqlite.py`)**: consistent
 snapshot of an open WAL DB, refuse-overwrite, verify pass, tamper detection
