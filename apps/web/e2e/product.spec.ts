@@ -154,6 +154,10 @@ test("review console: an uncertain read queues, blocks the plan, and a human res
   await row.getByLabel(/Corrected brand/i).fill("Pan 40");
   await row.getByRole("button", { name: "Confirm read" }).click();
   await expect(page.getByText(/Field confirmed/i)).toBeVisible();
+  const resolvedRegion = page.getByRole("region", { name: "Resolved reviews" });
+  await expect(resolvedRegion).toBeVisible();
+  await expect(resolvedRegion.getByText(/Fakezol 500/).first()).toBeVisible();
+  await expect(resolvedRegion.getByText(/Confirmed/).first()).toBeVisible();
 });
 
 test("copilot: emergency triage redirects before any generation", async ({ page }) => {

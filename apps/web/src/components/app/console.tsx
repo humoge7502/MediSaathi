@@ -101,6 +101,25 @@ interface HistoryResponse {
   count: number;
 }
 
+interface ResolvedReviewRecord {
+  id: string;
+  prescriptionId: string;
+  fieldIndex: number;
+  rawText: string;
+  resolvedBrand: string | null;
+  state: "confirmed" | "rejected";
+  resolvedAt: string;
+  actor: string;
+  actorId: string | null;
+  actorRole: string | null;
+  note: string;
+}
+
+interface ResolvedReviewsResponse {
+  records: ResolvedReviewRecord[];
+  count: number;
+}
+
 const STATE_STYLE: Record<string, string> = {
   pending: "vy-sev-moderate",
   confirmed: "vy-sev-pass",
@@ -126,6 +145,8 @@ export function ReviewConsole() {
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const [commentText, setCommentText] = useState("");
   const [escalationReason, setEscalationReason] = useState("");
+  const [resolved, setResolved] = useState<ResolvedReviewRecord[] | null>(null);
+  const [resolvedFailed, setResolvedFailed] = useState(false);
 
   const keyOf = (item: { prescriptionId: string; fieldIndex: number }) =>
     `${item.prescriptionId}:${item.fieldIndex}`;
@@ -142,12 +163,25 @@ export function ReviewConsole() {
     }
   }, []);
 
+  const refreshResolved = useCallback(async () => {
+    try {
+      const r = await api<ResolvedReviewsResponse>("/api/queue/resolved");
+      setResolved(r.records);
+      setResolvedFailed(false);
+    } catch {
+      setResolvedFailed(true);
+    }
+  }, []);
+
   // Initial load uses the promise form (not an awaited call in the effect body)
   // so the lint rule against cascading renders stays satisfied.
   useEffect(() => {
     api<OpenResponse>("/api/queue")
       .then((r) => { setOpen(r.open); setError(null); })
       .catch((e) => setError(e instanceof Error ? e.message : "Could not load the queue"));
+    api<ResolvedReviewsResponse>("/api/queue/resolved")
+      .then((r) => { setResolved(r.records); setResolvedFailed(false); })
+      .catch(() => setResolvedFailed(true));
   }, []);
 
   // The reviewer directory needs clinical_write; a read-only role gets a 403
@@ -192,6 +226,7 @@ export function ReviewConsole() {
       );
       setBrand("");
       setNote("");
+      await refreshResolved();
       const remaining = await refreshOpen();
       if (activeId && !remaining.some((o) => o.prescriptionId === activeId)) {
         await loadDetail(activeId);
@@ -559,6 +594,63 @@ export function ReviewConsole() {
           })}
         </div>
       )}
+
+      <section aria-labelledby="resolved-reviews-heading" className="vy-hairline-card p-5">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 id="resolved-reviews-heading" className="vy-serif text-lg">
+              Resolved reviews
+            </h2>
+            <p className="mt-1 max-w-3xl text-xs text-muted-foreground">
+              Append-only terminal decisions for the served patient, newest first. The first transition wins; a
+              resolved read is never re-mutated.
+            </p>
+          </div>
+          {resolved && (
+            <p className="vy-numeral text-xs text-muted-foreground">
+              {resolved.length} record{resolved.length === 1 ? "" : "s"}
+            </p>
+          )}
+        </div>
+        {resolvedFailed ? (
+          <p className="mt-3 text-sm text-muted-foreground">Resolved review records are unavailable right now.</p>
+        ) : resolved === null ? (
+          <div className="mt-3" aria-busy="true">
+            <SkeletonRows count={2} />
+          </div>
+        ) : resolved.length === 0 ? (
+          <p className="mt-3 text-sm text-muted-foreground">No resolved reviews yet.</p>
+        ) : (
+          <ul className="mt-3 space-y-2">
+            {resolved.map((record) => (
+              <li key={record.id} className="border-b pb-2 text-xs last:border-0 last:pb-0">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold">
+                    {record.state === "confirmed" ? "Confirmed" : "Rejected"} · field {record.fieldIndex}
+                  </span>
+                  <span className="vy-numeral text-muted-foreground">
+                    {new Date(record.resolvedAt).toLocaleString("en-IN", {
+                      day: "numeric",
+                      month: "short",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                  </span>
+                </div>
+                <p className="mt-1 font-mono">
+                  {record.rawText || "(empty read)"}
+                  {record.resolvedBrand ? ` → ${record.resolvedBrand}` : ""}
+                </p>
+                <p className="mt-1 text-muted-foreground">
+                  {record.actorRole ?? "reviewer"}
+                  {record.actorId ? ` (${record.actorId.slice(0, 8)}…)` : ` (${record.actor})`}
+                  {record.note ? ` — ${record.note}` : ""}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <p className="text-center text-xs text-muted-foreground">
         Single-transition law: a resolved field can never be resolved again. Replays return

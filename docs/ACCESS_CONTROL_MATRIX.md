@@ -40,6 +40,7 @@ only the literal `"1"` opens the surface, for the cold-clone demo and e2e.
 | `/api/queue/escalate` | POST | ✅ | patient review escalation flag — `clinical_write` |
 | `/api/queue/comment` | GET, POST | ✅ | patient review comments — `read` / `clinical_write` |
 | `/api/queue/reviewers` | GET | ✅ | org staff directory (id, email, role) — `clinical_write` |
+| `/api/queue/resolved` | GET | ✅ | served-patient resolved-review records (terminal decision + transition attribution/role; no staff email) — `read` |
 | `/api/billing/overview` | GET | ✅ | billing state — `admin` |
 | `/api/audit` | GET | ✅ | admin-only, org-scoped audit events; `limit` clamp 1..200, exact `action` filter |
 | `/api/audit/export` | GET | ✅ | admin-only, org-scoped JSON attachment; max 5,000 rows; `truncated` flag; `no-store` |
@@ -170,3 +171,4 @@ The remaining exposure is a compromised admin session, or a deployment with
 | 2026-12-29 | **Queue escalation flag (P5-2):** additive `ConfirmQueueItem.escalatedAt`, `escalatedById` (`QueueEscalator`) and `escalationReason`; `POST /api/queue/escalate` (`clinical_write`) flags/clears a pending item with a trimmed 1-1000 char reason, same org/patient scope and anti-oracle 404, resolved 409, audit `queue.escalated`/`queue.escalation_cleared` without reason text; `/api/queue` returns the fields; Review console input/buttons. Flag only: no state/verdict/assignment change and no plan-unblock. |
 | 2026-12-29 | **Organisation analytics CSV export (P5-3):** `GET /api/analytics/org/export?days=N` (`read`, same org scope and day clamp) returns a `text/csv` attachment with `no-store` and `nosniff`; aggregate rows only, RFC-4180 quoting and formula-prefix neutralisation; Insights `Download CSV` link. |
 | 2026-12-29 | **Reviewer workload (P5-3):** admin-only `GET /api/analytics/reviewers?days=N` returns org-scoped aggregate `unassignedOpen` and per-clinical-reviewer `assignedOpen`/`resolvedInWindow` counts with a disabled flag; staff emails/roles are visible only to owner/admin; no patient identifiers or review reasons; Team pane. Auth e2e proves viewer/caregiver/clinician 403 and owner 200. |
+| 2026-12-29 | **Resolved review records:** read-only `GET /api/queue/resolved` (`read`, served-patient scope) returns terminal queue decisions joined to matching confirmed/rejected transitions with actor/actorId/same-org actorRole/note and resolved brand; terminal rows without a transition are omitted; no staff email; Review console Resolved reviews section refreshes after resolution. |

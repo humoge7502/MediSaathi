@@ -1,10 +1,11 @@
-# REVIEW_WORKFLOW — confirm-queue assignment, comments, escalation flags and attribution
+# REVIEW_WORKFLOW — confirm-queue assignment, comments, escalation flags, resolved records and attribution
 
 **Document ID:** CLIN-WF-001
 **Date:** 2026-12-29
 **Status:** backend **and review-console UI** implemented and tested for
-assignment, comments and the escalation flag; **no separate approval-record
-workflow yet.** The safety law of the confirm queue is unchanged.
+assignment, comments, the escalation flag and the read-only resolved-review
+record view; **no separate signed/attested approval-record workflow yet.** The
+safety law of the confirm queue is unchanged.
 
 ## What the confirm queue is
 
@@ -67,6 +68,14 @@ through the same served-patient scope the queue routes use (`scopeFor` +
     `{organizationId, actorId}`; audit metadata names only
     `{prescriptionId, fieldIndex}` (the free-text reason is not copied into the
     audit log).
+- `listResolvedQueueRecords(principal, {limit?})` — read-only terminal decisions
+  for the served patient, newest first (default 25, max 50). Joins each terminal
+  `ConfirmQueueItem` (`confirmed`/`rejected`) to its matching resolution
+  `QueueTransition`; a terminal row without a transition is skipped, never
+  invented. Returns `{ id, prescriptionId, fieldIndex, rawText, resolvedBrand,
+  state, resolvedAt, actor, actorId, actorRole, note }`; `actorRole` is looked up
+  only among users of the caller's organisation (NULL otherwise), and no staff
+  email is returned. Missing/out-of-scope patient → empty list.
 - `QUEUE_ITEM_NOT_FOUND` constant shared with the route-level 404 text.
 
 ### Routes (all guarded)
@@ -78,6 +87,7 @@ through the same served-patient scope the queue routes use (`scopeFor` +
 | `GET /api/queue/comment` | `read` | `?prescriptionId=…&fieldIndex=…` (fieldIndex optional) |
 | `POST /api/queue/comment` | `clinical_write` | body `{prescriptionId, fieldIndex, body}` |
 | `GET /api/queue/reviewers` | `clinical_write` | org staff directory for assignment |
+| `GET /api/queue/resolved` | `read` | served-patient resolved-review records (newest first; default 25, max 50) |
 
 `GET /api/queue` (open work list and per-prescription queue) now includes
 `assignedToId` plus `escalatedAt`, `escalatedById` and `escalationReason` for
@@ -92,6 +102,18 @@ resolved rows answer 409. Attribution is the principal's user id (NULL on the
 dev-open demo path); the audit event does not store the free-text reason. The
 flag does not unblock plans and can be cleared explicitly; once resolved the
 item leaves the open list and further escalation attempts are refused.
+
+### Resolved review records (2026-12-29)
+
+`GET /api/queue/resolved` is the read model for terminal decisions. It is scoped
+to the served patient like `/api/queue` and requires `read`. Each record is built
+from a terminal `ConfirmQueueItem` plus its first matching `QueueTransition` to
+`confirmed`/`rejected`; rows with no transition are omitted. `resolvedAt`,
+actor/actorId and note come from the transition, the resolved brand from the
+queue row, and `actorRole` only from a same-organisation user. This is approval
+evidence from the append-only transition, not a separate signed attestation.
+The Review console shows a Resolved reviews section and refreshes it after a
+successful resolution.
 
 ### Attribution on resolve (SEC-009 groundwork)
 
@@ -109,7 +131,7 @@ and wrote `auditLog` rows with no organisation or actor. Now:
 
 ## Tests
 
-`apps/web/tests/queue-review.test.ts` — **28 tests / 141 assertions** against a
+`apps/web/tests/queue-review.test.ts` — **31 tests / 152 assertions** against a
 temp Prisma SQLite DB: assignment to same-org clinician; cross-org / viewer /
 caregiver / unknown assignee refused with 422; foreign / missing / unclaimed rows
 share the 404; resolved item 409; invalid input 400; unassign; queue status still
@@ -120,10 +142,14 @@ comment 404 / foreign list empty; invalid comment bodies refused; transition
 thin route wiring (400 validation / 200 envelope); escalation flag with trimmed
 reason, validation 400, pending state/assignment unchanged, attributed
 `queue.escalated` / `queue.escalation_cleared` audit without free-text reason,
-resolved 409 and foreign/missing/unclaimed shared 404. Full web suite at the
-original assignment/comments change: 655 tests / 35 files / 11 347 assertions,
-0 fail. At this escalation pass: **768 tests / 49 files / 12 362 assertions**,
-0 fail; API 600; typecheck/lint/build clean.
+resolved 409 and foreign/missing/unclaimed shared 404; resolved-review records
+(terminal decision with transition attribution and same-organisation role,
+foreign scope empty, terminal row without a transition omitted) and the
+`GET /api/queue/resolved` envelope. Full web suite at the original
+assignment/comments change: 655 tests / 35 files / 11 347 assertions, 0 fail.
+At this escalation pass: **768 tests / 49 files / 12 362 assertions**, 0 fail;
+API 600; typecheck/lint/build clean. At the resolved-records pass: **778 tests /
+49 files / 12 413 assertions**, 0 fail; API 600; typecheck/lint/build clean.
 
 ### UI (`src/components/app/console.tsx`)
 
@@ -146,6 +172,11 @@ Each open queue item now renders:
   Successful flag/clear announces "Queue item flagged for escalation." /
   "Escalation cleared." through the existing `StatusLine`; failures go through
   `AlertLine`. The item remains pending and blocked throughout.
+- a **Resolved reviews** section below the queue (skeleton while loading,
+  unavailable message on failure, "No resolved reviews yet." when empty): each
+  record shows decision/field, raw read → resolved brand, reviewer role/user id
+  (or the stored actor label), timestamp and note. It refreshes after a
+  successful resolution and is read-only; no new `aria-live` region is added.
 
 The console was already one of the eight "writer" panels, so the status-message
 law (`tests/status.test.ts`) continues to hold: no new `aria-live` regions were
@@ -163,8 +194,7 @@ checks `/api/queue` reports `escalatedAt`/`escalationReason` and that assignment
 is unchanged, opens Comments, adds one, sees it listed, runs axe
 (`wcag2a/2aa/21a/21aa/22aa`, no serious/critical violations) with the escalation
 flag and comment panel visible, clears escalation, then unassigns. It deletes the
-fixture user afterwards. Local run 2026-12-29: **1 passed** (19.8 s); WCAG 2.2 +
-theme 26/26.
+fixture user afterwards. The product e2e review journey resolves an invented read and now also asserts the Resolved reviews region contains the confirmed Fakezol 500 record. Combined browser run 2026-12-29: **44 passed** (review-workflow 1, product 17, WCAG 2.2 + theme 26); the earlier isolated review-workflow run was 1 passed (19.8 s).
 
 ## Not built / open
 
@@ -173,7 +203,10 @@ theme 26/26.
   reason on a pending queue item; it does not create a separate case, route to a
   different person or change queue state. No separate review-case list or
   review-status beyond the queue state.
-- **Approval records** distinct from the queue transition: absent.
+- **Separate signed/attested approval record** distinct from the append-only
+  `QueueTransition`: absent. The read-only Resolved reviews view is derived from
+  terminal queue rows plus matching transitions; a terminal row without a
+  transition is never shown as an approval record.
 - **Turnaround / workflow-completion analytics**: org-level aggregate queue
   turnaround, pending-escalated count and admin-only reviewer workload counts
   exist in `getOrgAnalytics` / `getReviewerWorkload` and their routes, and are

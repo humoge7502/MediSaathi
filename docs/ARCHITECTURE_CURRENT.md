@@ -138,9 +138,9 @@ thing to be implemented twice; its boundary sets are asserted equal by a test.
   (2026-12-28)**: `src/lib/patients.ts`, `GET/POST /api/patients`,
   `POST /api/patients/select`, active-patient HttpOnly cookie re-verified in
   `scopeFor()`, workspace Patients tab (clinical roles only).
-- Pharmacist review queue: **assignment, comments, escalation flag and
-  attribution backend, plus review-console UI for
-  assignment/comments/escalation** (`docs/REVIEW_WORKFLOW.md`,
+- Pharmacist review queue: **assignment, comments, escalation flag,
+  resolved-review records and attribution backend, plus review-console UI for
+  assignment/comments/escalation/resolved records** (`docs/REVIEW_WORKFLOW.md`,
   `src/lib/queue-review.ts`, `src/components/app/console.tsx`); escalation is
   flag-only (no routing/case workflow) and approval records are not built;
   org-level turnaround/pending-escalated counts and an aggregate CSV export are

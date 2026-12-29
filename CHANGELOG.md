@@ -3,6 +3,38 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - resolved review records in Review console (P5-2)
+
+Review workflow, 2026-12-29:
+
+- Added `listResolvedQueueRecords` in `src/lib/queue-review.ts` and read-only
+  `GET /api/queue/resolved` (`read`, served-patient scope). It joins terminal
+  `ConfirmQueueItem` rows (`confirmed`/`rejected`) to their matching resolution
+  `QueueTransition` and returns `{ id, prescriptionId, fieldIndex, rawText,
+  resolvedBrand, state, resolvedAt, actor, actorId, actorRole, note }`. Terminal
+  rows with no transition are omitted; `actorRole` is matched only within the
+  caller's organisation and no staff email is returned.
+- The Review console now renders a read-only **Resolved reviews** region below
+  the queue with skeleton/unavailable/empty states, showing decision/field, raw
+  read → resolved brand, reviewer role/user id, timestamp and note; it refreshes
+  after resolution. The product e2e review journey asserts the region contains
+  the resolved Fakezol 500 record. This is transition-derived approval evidence,
+  not a separate signed attestation; no schema change and no queue-state law
+  change.
+- Extended `tests/queue-review.test.ts` to **31 tests / 152 assertions**
+  (resolved-record service tests plus the route envelope). Browser checks:
+  **44 passed** (review-workflow 1/1, product 17/17, WCAG 2.2 + theme 26/26).
+  Full web suite **778 tests / 49 files / 12 413 assertions**, 0 fail; API
+  unchanged at 600. Typecheck, lint and next build pass.
+- Docs updated: REVIEW_WORKFLOW, ARCHITECTURE_CURRENT, ACCESS_CONTROL_MATRIX,
+  SECURITY_TEST_REPORT, tracker P5-2/P7-1, TECH_DEBT RES-70, RELEASE_READINESS,
+  README/TESTING/repository-audit/audit counts and CHANGELOG. Release decision
+  unchanged: NOT READY FOR EXTERNAL PILOT; human decisions remain blocked.
+
+### Gates
+`bun run test` **778 tests / 49 files / 12 413 assertions, 0 fail**. API
+unchanged at 600. `bun run typecheck`, `bun run lint` and `bun run build` pass.
+
 ## [Unreleased] - admin-only reviewer workload in Team (P5-3)
 
 Operational reporting, 2026-12-29:

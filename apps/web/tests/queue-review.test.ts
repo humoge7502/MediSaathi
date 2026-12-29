@@ -37,6 +37,7 @@ let rxUnclaimed: string;
 let rxForeign: string;
 let rxResolvedAssign: string;
 let rxEscalation: string;
+let rxResolvedRecord: string;
 
 let reviewerA: { id: string };
 let ownerA: { id: string };
@@ -132,6 +133,7 @@ beforeAll(async () => {
   const p5 = await makeRx(patientB.id, true, "FOREIGN");
   const p6 = await makeRx(null, false, "UNCLAIMED");
   const p7 = await makeRx(patientA.id, true, "ESCALATION");
+  const p8 = await makeRx(patientA.id, true, "RESOLVED-RECORD");
   rxPending = p1.id;
   rxResolved = p2.id;
   rxNoRow = p3.id;
@@ -139,6 +141,7 @@ beforeAll(async () => {
   rxForeign = p5.id;
   rxUnclaimed = p6.id;
   rxEscalation = p7.id;
+  rxResolvedRecord = p8.id;
 
   await db.confirmQueueItem.create({ data: { prescriptionId: rxPending, fieldIndex: 1, rawText: "Dolo", state: "pending" } });
   await db.confirmQueueItem.create({ data: { prescriptionId: rxResolved, fieldIndex: 1, rawText: "Dolo", state: "confirmed" } });
@@ -146,6 +149,7 @@ beforeAll(async () => {
   await db.confirmQueueItem.create({ data: { prescriptionId: rxForeign, fieldIndex: 1, rawText: "Dolo", state: "pending" } });
   await db.confirmQueueItem.create({ data: { prescriptionId: rxUnclaimed, fieldIndex: 1, rawText: "Dolo", state: "pending" } });
   await db.confirmQueueItem.create({ data: { prescriptionId: rxEscalation, fieldIndex: 1, rawText: "Dolo", state: "pending" } });
+  await db.confirmQueueItem.create({ data: { prescriptionId: rxResolvedRecord, fieldIndex: 1, rawText: "Dolo", state: "pending" } });
 }, 120_000);
 
 afterAll(async () => {
@@ -256,6 +260,38 @@ describe("queue assignment", () => {
   test("a clinical reviewer (not only an owner) may assign", async () => {
     const res = await svc.assignQueueItem(R, { prescriptionId: rxResolvedAssign, fieldIndex: 1, assigneeId: reviewerA.id });
     expect(res).toEqual({ ok: true, assignedToId: reviewerA.id });
+  });
+});
+
+describe("resolved review records", () => {
+  test("lists a terminal decision with transition attribution and reviewer role for the served patient", async () => {
+    const resolved = await resolveQueueField(rxResolvedRecord, 1, true, {
+      actor: "record test",
+      actorId: reviewerA.id,
+      note: "approved with rationale",
+    });
+    expect(resolved).toEqual({ replayed: false });
+
+    const result = await svc.listResolvedQueueRecords(R);
+    expect(result.count).toBe(1);
+    expect(result.records).toHaveLength(1);
+    expect(result.records[0]).toMatchObject({
+      prescriptionId: rxResolvedRecord,
+      fieldIndex: 1,
+      state: "confirmed",
+      actor: "record test",
+      actorId: reviewerA.id,
+      actorRole: "clinician",
+      note: "approved with rationale",
+    });
+    expect(result.records[0].resolvedAt).toBeTruthy();
+
+    expect((await svc.listResolvedQueueRecords(FOREIGN)).count).toBe(0);
+  });
+
+  test("never invents a record for a terminal row without a transition", async () => {
+    const result = await svc.listResolvedQueueRecords(R);
+    expect(result.records.some((record) => record.prescriptionId === rxResolved)).toBe(false);
   });
 });
 
@@ -502,5 +538,15 @@ describe("thin route wiring (guard runs; validation answers)", () => {
     expect(res.status).toBe(200);
     expect(body.ok).toBe(true);
     expect(Array.isArray(body.data!.reviewers)).toBe(true);
+  });
+
+  test("GET /api/queue/resolved answers with an envelope after the gate", async () => {
+    const { GET } = await import("@/app/api/queue/resolved/route");
+    const res = await GET();
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { ok: boolean; data?: { records: unknown[]; count: number } };
+    expect(body.ok).toBe(true);
+    expect(Array.isArray(body.data!.records)).toBe(true);
+    expect(body.data!.count).toBe(0);
   });
 });

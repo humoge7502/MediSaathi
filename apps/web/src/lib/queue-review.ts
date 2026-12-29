@@ -32,6 +32,8 @@ export const QUEUE_ITEM_NOT_FOUND = "No queue row for that field";
 const MAX_FIELD_INDEX = 1000;
 const MAX_COMMENT_LENGTH = 2000;
 const MAX_ESCALATION_REASON = 1000;
+const MAX_RESOLVED_RECORD_LIMIT = 50;
+const RESOLVED_RECORD_DEFAULT_LIMIT = 25;
 const FORBIDDEN_CONTROL_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
 
 export type QueueReviewResult<T> =
@@ -53,6 +55,20 @@ export interface QueueEscalationView {
   escalatedAt: string | null;
   escalatedById: string | null;
   reason: string;
+}
+
+export interface ResolvedQueueRecordView {
+  id: string;
+  prescriptionId: string;
+  fieldIndex: number;
+  rawText: string;
+  resolvedBrand: string | null;
+  state: "confirmed" | "rejected";
+  resolvedAt: string;
+  actor: string;
+  actorId: string | null;
+  actorRole: string | null;
+  note: string;
 }
 
 function isValidIndex(fieldIndex: unknown): fieldIndex is number {
@@ -305,4 +321,106 @@ export async function listAssignableReviewers(principal: Principal): Promise<Ass
   return users
     .filter((u) => roleAllows(isRole(u.role) ? u.role : "viewer", "clinical_write"))
     .map((u) => ({ id: u.id, email: u.email, role: u.role }));
+}
+
+/**
+ * Read-only resolved-review records for the served patient, newest first. A
+ * record exists only when the terminal queue row has a matching resolution
+ * transition; a terminal row without a transition is never turned into an
+ * invented approval. The transition supplies resolvedAt, actor/actorId and
+ * note; actorRole is resolved only for users of the caller's organisation, so
+ * a cross-organisation actor is not named beyond the stored label. No staff
+ * email is returned.
+ */
+export async function listResolvedQueueRecords(
+  principal: Principal,
+  options: { limit?: unknown } = {},
+): Promise<{ records: ResolvedQueueRecordView[]; count: number }> {
+  const scope = await scopeFor(principal);
+  if (!scope) return { records: [], count: 0 };
+
+  const rawLimit = options.limit;
+  const limit =
+    typeof rawLimit === "number" && Number.isSafeInteger(rawLimit) && rawLimit >= 1
+      ? Math.min(MAX_RESOLVED_RECORD_LIMIT, rawLimit)
+      : RESOLVED_RECORD_DEFAULT_LIMIT;
+
+  const items = await db.confirmQueueItem.findMany({
+    where: {
+      state: { in: ["confirmed", "rejected"] },
+      prescription: { patientId: scope.id },
+    },
+    orderBy: { updatedAt: "desc" },
+    take: limit,
+    select: {
+      id: true,
+      prescriptionId: true,
+      fieldIndex: true,
+      rawText: true,
+      resolvedBrand: true,
+      state: true,
+    },
+  });
+  if (items.length === 0) return { records: [], count: 0 };
+
+  const prescriptionIds = [...new Set(items.map((item) => item.prescriptionId))];
+  const transitions = await db.queueTransition.findMany({
+    where: {
+      prescriptionId: { in: prescriptionIds },
+      toState: { in: ["confirmed", "rejected"] },
+    },
+    orderBy: { createdAt: "asc" },
+    select: {
+      prescriptionId: true,
+      fieldIndex: true,
+      toState: true,
+      actor: true,
+      actorId: true,
+      note: true,
+      createdAt: true,
+    },
+  });
+  const transitionByKey = new Map<string, (typeof transitions)[number]>();
+  for (const transition of transitions) {
+    const key = `${transition.prescriptionId}:${transition.fieldIndex}`;
+    if (!transitionByKey.has(key)) transitionByKey.set(key, transition);
+  }
+
+  const actorIds = [
+    ...new Set(
+      transitions
+        .map((transition) => transition.actorId)
+        .filter((actorId): actorId is string => actorId !== null),
+    ),
+  ];
+  const users = actorIds.length
+    ? await db.user.findMany({
+        where: { id: { in: actorIds }, organizationId: principal.organizationId },
+        select: { id: true, role: true },
+      })
+    : [];
+  const roleById = new Map(users.map((user) => [user.id, user.role]));
+
+  const records: ResolvedQueueRecordView[] = [];
+  for (const item of items) {
+    const transition = transitionByKey.get(`${item.prescriptionId}:${item.fieldIndex}`);
+    if (!transition || transition.toState !== item.state) continue;
+    records.push({
+      id: item.id,
+      prescriptionId: item.prescriptionId,
+      fieldIndex: item.fieldIndex,
+      rawText: item.rawText,
+      resolvedBrand: item.resolvedBrand,
+      state: item.state === "rejected" ? "rejected" : "confirmed",
+      resolvedAt: transition.createdAt.toISOString(),
+      actor: transition.actor,
+      actorId: transition.actorId,
+      actorRole: transition.actorId ? (roleById.get(transition.actorId) ?? null) : null,
+      note: transition.note,
+    });
+  }
+  records.sort(
+    (a, b) => b.resolvedAt.localeCompare(a.resolvedAt) || a.id.localeCompare(b.id),
+  );
+  return { records, count: records.length };
 }
