@@ -64,6 +64,7 @@ only the literal `"1"` opens the surface, for the cold-clone demo and e2e.
 | `/api/reminders` | GET, POST | ✅ | patient data |
 | `/api/analytics` | GET | ✅ | patient data |
 | `/api/analytics/org` | GET | ✅ | organisation-level aggregate counts (no patient identifiers) — `read`; org from principal; `days` default 30, clamp 1..365 |
+| `/api/analytics/org/export` | GET | ✅ | organisation-level aggregate CSV attachment (no patient identifiers) — `read`; org from principal; `days` default 30, clamp 1..365; `no-store` |
 | `/api/copilot` | GET, POST | ✅ | patient data in context |
 | `/api/metrics` | GET | ✅ | counts; now behind auth |
 | `/api/seed` | POST | ✅ | demo reset, additionally flag-gated |
@@ -166,3 +167,4 @@ The remaining exposure is a compromised admin session, or a deployment with
 | 2026-12-29 | **Active sessions:** own live-session list and revoke-other/all-other routes require the authenticated owner's current raw cookie; current session kept (409 if targeted singly), foreign/missing 404, no token hash/raw token in responses, attributed audit. Account tab Active sessions section with skeleton loading. |
 | 2026-12-29 | **Organisation settings:** admin-only `GET/POST /api/org/settings`; GET returns the caller's org name; POST `{ name }` requires an authenticated actor, trims/validates 1-120 chars/no control characters, updates only the caller's org and audits `org.name_updated` with old/new name; Team tab Organisation name form. |
 | 2026-12-29 | **Queue escalation flag (P5-2):** additive `ConfirmQueueItem.escalatedAt`, `escalatedById` (`QueueEscalator`) and `escalationReason`; `POST /api/queue/escalate` (`clinical_write`) flags/clears a pending item with a trimmed 1-1000 char reason, same org/patient scope and anti-oracle 404, resolved 409, audit `queue.escalated`/`queue.escalation_cleared` without reason text; `/api/queue` returns the fields; Review console input/buttons. Flag only: no state/verdict/assignment change and no plan-unblock. |
+| 2026-12-29 | **Organisation analytics CSV export (P5-3):** `GET /api/analytics/org/export?days=N` (`read`, same org scope and day clamp) returns a `text/csv` attachment with `no-store` and `nosniff`; aggregate rows only, RFC-4180 quoting and formula-prefix neutralisation; Insights `Download CSV` link. |

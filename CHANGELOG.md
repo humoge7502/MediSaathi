@@ -3,6 +3,39 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - organisation analytics CSV export (P5-3)
+
+Operational reporting, 2026-12-29:
+
+- Added `orgAnalyticsCsv` in `src/lib/org-analytics.ts` and guarded
+  `GET /api/analytics/org/export?days=N` (same `read` capability, principal
+  organisation scope and days default/clamp as the JSON report). It returns a
+  `text/csv; charset=utf-8` attachment named
+  `org-analytics-<safe-org-id>.csv` with `cache-control: no-store` and
+  `x-content-type-options: nosniff`.
+- The CSV uses four columns (`section,metric,key,value`), CRLF rows and sections
+  `meta`, `review`, `prescriptions` and `followUp`. Text cells are RFC-4180
+  quoted; spreadsheet-formula prefixes (`=`, `+`, `-`, `@`, tab or CR, allowing
+  leading whitespace) are prefixed with `'`. No patient identifiers, review
+  reasons or staff identities are exported. The Insights Organisation
+  operations panel now has a **Download CSV** link.
+- Extended `tests/org-analytics.test.ts` to **12 tests / 69 assertions** (stable
+  CSV rows, formula neutralisation/comma quoting, export route headers and
+  days clamp). Product e2e asserts the Download CSV link and export response.
+  Local product **17/17**, WCAG 2.2 + theme **26/26** (the dark multi-panel axe
+  scan timed out under host load and passed on an individual rerun). Full web
+  suite **772 tests / 49 files / 12 383 assertions**, 0 fail; API unchanged at
+  600. Typecheck, lint and next build pass.
+- Docs updated: ORG_ANALYTICS, ARCHITECTURE_CURRENT, ACCESS_CONTROL_MATRIX,
+  SECURITY_TEST_REPORT, tracker P5-3/P7-1, TECH_DEBT RES-68,
+  RELEASE_READINESS, README/TESTING/repository-audit/audit counts and CHANGELOG.
+  Release decision unchanged: NOT READY FOR EXTERNAL PILOT; human decisions
+  remain blocked.
+
+### Gates
+`bun run test` **772 tests / 49 files / 12 383 assertions, 0 fail**. API
+unchanged at 600. `bun run typecheck`, `bun run lint` and `bun run build` pass.
+
 ## [Unreleased] - isolate web test files (CI reliability)
 
 Test-harness reliability, 2026-12-29:

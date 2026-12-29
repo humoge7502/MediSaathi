@@ -183,3 +183,53 @@ export async function getOrgAnalytics(
     },
   };
 }
+
+type CsvValue = string | number | null;
+
+/** RFC-4180 cell quoting plus spreadsheet-formula neutralisation for text. */
+function csvCell(value: CsvValue): string {
+  if (value === null) return "";
+  if (typeof value === "number") return String(value);
+  const guarded = /^\s*[=+\-@]|^[\t\r]/.test(value) ? `'${value}` : value;
+  return /[",\r\n]/.test(guarded) ? `"${guarded.replace(/"/g, '""')}"` : guarded;
+}
+
+/**
+ * Serialise the aggregate organisation report as a stable four-column CSV
+ * (section, metric, key, value). The source object contains only aggregate
+ * counts and timestamps — no patient, staff or free-text review data. Text
+ * cells are quoted per RFC 4180 and formula-like prefixes are neutralised so
+ * opening the report in a spreadsheet cannot turn a label into a formula.
+ */
+export function orgAnalyticsCsv(analytics: OrgAnalytics): string {
+  const rows: CsvValue[][] = [
+    ["section", "metric", "key", "value"],
+    ["meta", "organizationId", "", analytics.organizationId],
+    ["meta", "generatedAt", "", analytics.generatedAt],
+    ["meta", "windowDays", "", analytics.windowDays],
+    ["meta", "since", "", analytics.since],
+    ["review", "open", "", analytics.review.open],
+    ["review", "assignedOpen", "", analytics.review.assignedOpen],
+    ["review", "escalatedOpen", "", analytics.review.escalatedOpen],
+    ["review", "resolvedInWindow", "", analytics.review.resolvedInWindow],
+    ["review", "confirmedInWindow", "", analytics.review.confirmedInWindow],
+    ["review", "rejectedInWindow", "", analytics.review.rejectedInWindow],
+    ["review", "turnaroundSamples", "", analytics.review.turnaround.samples],
+    ["review", "turnaroundMedianMs", "", analytics.review.turnaround.medianMs],
+    ["review", "turnaroundMeanMs", "", analytics.review.turnaround.meanMs],
+    ["review", "turnaroundP90Ms", "", analytics.review.turnaround.p90Ms],
+    ["prescriptions", "totalInWindow", "", analytics.prescriptions.totalInWindow],
+  ];
+  for (const row of analytics.prescriptions.byVerdict) {
+    rows.push(["prescriptions", "byVerdict", row.verdict, row.count]);
+  }
+  rows.push(
+    ["followUp", "activePlans", "", analytics.followUp.activePlans],
+    ["followUp", "alertsInWindow", "", analytics.followUp.alertsInWindow],
+    ["followUp", "alertsUnacknowledgedInWindow", "", analytics.followUp.alertsUnacknowledgedInWindow],
+  );
+  for (const row of analytics.followUp.dosesScheduledInWindow) {
+    rows.push(["followUp", "dosesScheduledInWindow", row.status, row.count]);
+  }
+  return rows.map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
+}

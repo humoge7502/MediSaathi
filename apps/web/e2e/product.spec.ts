@@ -80,6 +80,11 @@ test("workspace opens with all ten sections and can create/select a patient", as
   await expect(page.getByText("Open reviews", { exact: true })).toBeVisible();
   const openReviews = page.locator(".vy-hairline-card").filter({ hasText: "Open reviews" }).first();
   await expect(openReviews.getByText(/\d+ assigned · \d+ escalated/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Download CSV" })).toBeVisible();
+  const csvRes = await page.request.get("/api/analytics/org/export?days=30");
+  expect(csvRes.status()).toBe(200);
+  expect(csvRes.headers()["content-type"]).toContain("text/csv");
+  expect(await csvRes.text()).toContain("section,metric,key,value");
 });
 
 test("verify: warfarin + aspirin → severe interaction with DDInter source", async ({ page }) => {

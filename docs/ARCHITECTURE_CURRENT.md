@@ -143,8 +143,9 @@ thing to be implemented twice; its boundary sets are asserted equal by a test.
   assignment/comments/escalation** (`docs/REVIEW_WORKFLOW.md`,
   `src/lib/queue-review.ts`, `src/components/app/console.tsx`); escalation is
   flag-only (no routing/case workflow) and approval records are not built;
-  org-level turnaround and pending-escalated counts are available via
-  `/api/analytics/org` and the Insights organisation operations panel (P5-3).
+  org-level turnaround/pending-escalated counts and an aggregate CSV export are
+  available via `/api/analytics/org`, `/api/analytics/org/export` and the
+  Insights organisation operations panel (P5-3).
 - Billing: **technical foundation + read-only Team overview UI** (Prisma models,
   org-scoped service, disabled provider interface, admin read route and
   `apps/web/src/components/app/billing-overview.tsx` — `docs/BILLING_FOUNDATIONS.md`);

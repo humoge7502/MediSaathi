@@ -19,7 +19,7 @@ setDefaultTimeout(20_000);
 
 const { db } = await import("@/lib/db");
 const analyticsMod = await import("@/lib/org-analytics");
-const { getOrgAnalytics, normalizeWindowDays, turnaroundStats } = analyticsMod;
+const { getOrgAnalytics, normalizeWindowDays, orgAnalyticsCsv, turnaroundStats } = analyticsMod;
 
 const ORG_A = "org_analytics_a";
 const ORG_B = "org_analytics_b";
@@ -187,6 +187,75 @@ describe("pure helpers", () => {
   });
 });
 
+describe("CSV export", () => {
+  const sample: import("@/lib/org-analytics").OrgAnalytics = {
+    organizationId: "org_csv",
+    generatedAt: "2026-12-29T00:00:00.000Z",
+    windowDays: 30,
+    since: "2026-11-29T00:00:00.000Z",
+    review: {
+      open: 2,
+      assignedOpen: 1,
+      escalatedOpen: 1,
+      resolvedInWindow: 2,
+      confirmedInWindow: 1,
+      rejectedInWindow: 1,
+      turnaround: { samples: 2, medianMs: 1000, meanMs: 1500, p90Ms: 2000 },
+    },
+    prescriptions: {
+      totalInWindow: 2,
+      byVerdict: [
+        { verdict: "interaction", count: 1 },
+        { verdict: "pass", count: 1 },
+      ],
+    },
+    followUp: {
+      activePlans: 1,
+      alertsInWindow: 2,
+      alertsUnacknowledgedInWindow: 1,
+      dosesScheduledInWindow: [
+        { status: "pending", count: 1 },
+        { status: "taken", count: 1 },
+      ],
+    },
+  };
+
+  test("serialises the aggregate report as stable CRLF rows", () => {
+    const csv = orgAnalyticsCsv(sample);
+    expect(csv.startsWith("section,metric,key,value\r\n")).toBe(true);
+    expect(csv.endsWith("\r\n")).toBe(true);
+    expect(csv).toContain("review,escalatedOpen,,1\r\n");
+    expect(csv).toContain("review,turnaroundMedianMs,,1000\r\n");
+    expect(csv).toContain("prescriptions,byVerdict,interaction,1\r\n");
+    expect(csv).toContain("followUp,dosesScheduledInWindow,taken,1\r\n");
+    expect(csv).not.toContain("patient");
+  });
+
+  test("neutralises spreadsheet formulas and quotes comma-containing text", () => {
+    const hostile: import("@/lib/org-analytics").OrgAnalytics = {
+      ...sample,
+      organizationId: "=org",
+      review: {
+        ...sample.review,
+        turnaround: { samples: 0, medianMs: null, meanMs: null, p90Ms: null },
+      },
+      prescriptions: {
+        totalInWindow: 1,
+        byVerdict: [{ verdict: "=SUM(A1)", count: 1 }],
+      },
+      followUp: {
+        ...sample.followUp,
+        dosesScheduledInWindow: [{ status: "taken,late", count: 1 }],
+      },
+    };
+    const csv = orgAnalyticsCsv(hostile);
+    expect(csv).toContain("meta,organizationId,,'=org\r\n");
+    expect(csv).toContain("review,turnaroundMedianMs,,\r\n");
+    expect(csv).toContain("prescriptions,byVerdict,'=SUM(A1),1\r\n");
+    expect(csv).toContain('followUp,dosesScheduledInWindow,"taken,late",1\r\n');
+  });
+});
+
 describe("organisation analytics", () => {
   test("clinic A's report counts only its own rows, in the 30-day window", async () => {
     const r = await getOrgAnalytics(ORG_A, { now: NOW });
@@ -309,5 +378,20 @@ describe("route wiring", () => {
     const body = (await res.json()) as { ok: boolean; data?: { analytics: { windowDays: number } } };
     expect(res.status).toBe(200);
     expect(body.data!.analytics.windowDays).toBe(365);
+  });
+
+  test("GET /api/analytics/org/export returns an aggregate CSV attachment", async () => {
+    const { GET } = await import("@/app/api/analytics/org/export/route");
+    const res = await GET(new Request("http://localhost/api/analytics/org/export?days=abc") as never);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("text/csv; charset=utf-8");
+    expect(res.headers.get("content-disposition")).toBe('attachment; filename="org-analytics-org_demo.csv"');
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    const body = await res.text();
+    expect(body.startsWith("section,metric,key,value\r\n")).toBe(true);
+    expect(body).toContain("meta,windowDays,,30\r\n");
+    const clamped = await GET(new Request("http://localhost/api/analytics/org/export?days=9999") as never);
+    expect(await clamped.text()).toContain("meta,windowDays,,365\r\n");
   });
 });

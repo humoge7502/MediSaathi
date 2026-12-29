@@ -78,13 +78,21 @@ export function OrgAnalyticsPanel({ refreshKey }: { refreshKey: number }) {
 
   return (
     <section aria-labelledby="org-operations-heading" className="space-y-4">
-      <div>
-        <h2 id="org-operations-heading" className="vy-eyebrow">
-          Organisation operations
-        </h2>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Last {data.windowDays} days · aggregate counts for your organisation, no patient identifiers.
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 id="org-operations-heading" className="vy-eyebrow">
+            Organisation operations
+          </h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Last {data.windowDays} days · aggregate counts for your organisation, no patient identifiers.
+          </p>
+        </div>
+        <a
+          href={`/api/analytics/org/export?days=${data.windowDays}`}
+          className="rounded-full border px-4 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ring)]"
+        >
+          Download CSV
+        </a>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

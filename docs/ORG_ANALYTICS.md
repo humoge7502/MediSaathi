@@ -2,7 +2,7 @@
 
 **Document ID:** OPS-ANALYTICS-001
 **Date:** 2026-12-29
-**Status:** backend service + read route + Insights UI implemented and tested; **no export, no scheduled report.**
+**Status:** backend service + read route + Insights UI + aggregate CSV export implemented and tested; **no PDF export and no scheduled report.**
 
 ## What it reports (one organisation, last N days; default 30, clamped 1–365)
 
@@ -40,16 +40,34 @@
   returned). The org comes from the authenticated principal; the route returns
   a safe 503 on failure.
 
+## CSV export
+
+`GET /api/analytics/org/export?days=N` returns the same aggregate report as a
+downloadable `text/csv; charset=utf-8` attachment named
+`org-analytics-<safe-org-id>.csv`, with `cache-control: no-store` and
+`x-content-type-options: nosniff`. It uses the same `read` capability, principal
+organisation scope and `days` default/clamp as the JSON route and returns a safe
+503 on failure.
+
+The CSV has four columns (`section,metric,key,value`), CRLF rows and sections
+`meta`, `review`, `prescriptions` and `followUp`. Text cells are RFC-4180 quoted;
+values beginning with a spreadsheet-formula prefix (`=`, `+`, `-`, `@`, tab or
+CR, allowing leading whitespace) are prefixed with `'` so opening the report in
+a spreadsheet cannot evaluate a label as a formula. No patient identifiers,
+review reasons or staff identities are exported.
+
 ## Code
 
 - `apps/web/src/lib/org-analytics.ts` — `getOrgAnalytics`, `normalizeWindowDays`,
-  `turnaroundStats`, types.
+  `turnaroundStats`, `orgAnalyticsCsv`, types.
 - `apps/web/src/app/api/analytics/org/route.ts` — guarded GET.
-- `apps/web/tests/org-analytics.test.ts` — 9 tests / 50 assertions: day
+- `apps/web/src/app/api/analytics/org/export/route.ts` — guarded aggregate CSV attachment.
+- `apps/web/tests/org-analytics.test.ts` — 12 tests / 69 assertions: day
   normalisation, turnaround stats (empty/odd/even/invalid), clinic A counts &
   isolation from clinic B, pending-only `escalatedOpen` counting (a resolved
   row retaining its flag is excluded), `days=1` boundary filtering, empty-org
-  zeros, route wiring (`days=abc` → 30, `days=9999` → 365).
+  zeros, route wiring (`days=abc` → 30, `days=9999` → 365), stable CRLF CSV rows,
+  formula neutralisation/comma quoting, and export route headers/days clamp.
 
 ## UI
 
@@ -61,12 +79,13 @@ prescriptions), follow-up workload and
 prescription-verdict counts. Loading shows skeleton cards; an API failure shows
 an explicit unavailable message rather than zeros. No patient identifiers are
 returned or rendered. The existing product e2e workspace test asserts the panel
-is visible and that the Open reviews card shows its assigned/escalated subtext
-(product 17/17 and WCAG/theme 26/26 locally, 2026-12-29).
+is visible, the Open reviews card shows its assigned/escalated subtext, the
+Download CSV link is visible, and the export returns `text/csv` with the header
+row (product 17/17 and WCAG/theme 26/26 locally, 2026-12-29).
 
 ## Not built / open
 
-- No downloadable report; no CSV/PDF export.
+- No PDF export; CSV export is implemented above.
 - No per-branch / per-clinician breakdown (no branches exist yet).
 - No scheduled reports, rollups or retention policy for analytics.
 - Turnaround is measured only over in-window resolutions of in-window-resolved
