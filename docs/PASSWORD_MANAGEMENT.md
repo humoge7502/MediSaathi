@@ -77,7 +77,9 @@ dark theme axe tour.
 
 - No email delivery: an admin must deliver the token/url out-of-band.
 - No self-service "forgot password" request (an admin must issue it).
-- No MFA/SSO and no per-device session list.
+- No MFA/SSO. Active sessions can be listed and other sessions revoked from the
+  Account tab (`docs/SESSION_MANAGEMENT.md`); there are no device/browser labels
+  or IP display and no new-session notification.
 
 ## Evidence
 

@@ -8,13 +8,22 @@
  * clears the cookie. This panel announces success through StatusLine and
  * failures through AlertLine like every other writer.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { post } from "@/lib/client";
+import { api, post } from "@/lib/client";
 import { AlertLine, StatusLine } from "@/components/ui/status-line";
+import { SkeletonRows } from "@/components/ui/skeleton";
 
 const MIN_PASSWORD = 12;
+
+interface OwnSession {
+  id: string;
+  current: boolean;
+  createdAt: string;
+  lastSeenAt: string;
+  expiresAt: string;
+}
 
 export function AccountPanel() {
   const router = useRouter();
@@ -26,6 +35,31 @@ export function AccountPanel() {
   const [done, setDone] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [sessions, setSessions] = useState<OwnSession[] | null>(null);
+  const [sessionsMessage, setSessionsMessage] = useState<string | null>(null);
+  const [sessionBusy, setSessionBusy] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    api<{ sessions: OwnSession[] }>("/api/account/sessions")
+      .then((data) => {
+        if (cancelled) return;
+        setSessions(data.sessions);
+        setSessionsMessage(null);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setSessions([]);
+        setSessionsMessage(
+          err instanceof Error && err.message === "Authentication required for this action"
+            ? "Sign in to view or revoke active sessions."
+            : "Active sessions are unavailable right now.",
+        );
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function change(e: React.FormEvent) {
     e.preventDefault();
@@ -47,6 +81,8 @@ export function AccountPanel() {
       setCurrentPassword("");
       setNewPassword("");
       setConfirm("");
+      setSessions([]);
+      setSessionsMessage("All sessions were signed out.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not change the password");
     } finally {
@@ -66,6 +102,42 @@ export function AccountPanel() {
       setError(err instanceof Error ? err.message : "Could not sign out");
     } finally {
       setSigningOut(false);
+    }
+  }
+
+  async function revokeSession(id: string) {
+    setSessionBusy(true);
+    setNotice(null);
+    setError(null);
+    try {
+      await post("/api/account/sessions/revoke", { sessionId: id });
+      setNotice("Session revoked.");
+      setSessionsMessage(null);
+      setSessions((prev) => (prev ?? []).filter((s) => s.id !== id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not revoke the session");
+    } finally {
+      setSessionBusy(false);
+    }
+  }
+
+  async function revokeOthers() {
+    setSessionBusy(true);
+    setNotice(null);
+    setError(null);
+    try {
+      const result = await post<{ revoked: number }>("/api/account/sessions/revoke", { allOthers: true });
+      setNotice(
+        result.revoked > 0
+          ? `Signed out ${result.revoked} other session${result.revoked === 1 ? "" : "s"}.`
+          : "No other active sessions.",
+      );
+      setSessionsMessage(null);
+      setSessions((prev) => (prev ?? []).filter((s) => s.current));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not sign out other sessions");
+    } finally {
+      setSessionBusy(false);
     }
   }
 
@@ -152,6 +224,66 @@ export function AccountPanel() {
         </form>
       )}
 
+      <section aria-label="Active sessions" className="vy-hairline-card space-y-3 p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="vy-serif text-lg">Active sessions</h2>
+            <p className="mt-1 max-w-3xl text-xs text-muted-foreground">
+              Sessions that can currently access this account. Signing out another session revokes it immediately;
+              your current session stays active.
+            </p>
+          </div>
+          {sessions && sessions.some((s) => !s.current) && (
+            <button
+              type="button"
+              disabled={sessionBusy}
+              onClick={() => void revokeOthers()}
+              className="rounded-full border px-4 py-1.5 text-xs font-semibold transition-colors hover:bg-secondary disabled:opacity-40"
+            >
+              Sign out other sessions
+            </button>
+          )}
+        </div>
+        {sessions === null ? (
+          <div aria-busy="true">
+            <SkeletonRows count={2} className="mt-2" />
+          </div>
+        ) : sessions.length === 0 ? (
+          <p className="text-xs text-muted-foreground">{sessionsMessage ?? "No active sessions."}</p>
+        ) : (
+          <>
+            {sessionsMessage && <p className="text-xs text-muted-foreground">{sessionsMessage}</p>}
+            <ul className="space-y-2">
+              {sessions.map((s) => (
+                <li
+                  key={s.id}
+                  className="flex flex-wrap items-center justify-between gap-2 border-b pb-2 text-xs last:border-0 last:pb-0"
+                >
+                  <div>
+                    <p className="font-medium">{s.current ? "Current session" : "Other session"}</p>
+                    <p className="mt-0.5 text-muted-foreground">
+                      Started {when(s.createdAt)} · last active {when(s.lastSeenAt)}
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">Expires {when(s.expiresAt)}</p>
+                  </div>
+                  {!s.current && (
+                    <button
+                      type="button"
+                      aria-label={`Revoke session started ${when(s.createdAt)}`}
+                      disabled={sessionBusy}
+                      onClick={() => void revokeSession(s.id)}
+                      className="rounded-full border px-4 py-1.5 text-xs font-semibold transition-colors hover:bg-secondary disabled:opacity-40"
+                    >
+                      Revoke
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </section>
+
       <div className="vy-hairline-card flex flex-wrap items-center justify-between gap-3 p-5">
         <div>
           <h2 className="vy-serif text-lg">Sign out</h2>
@@ -168,4 +300,13 @@ export function AccountPanel() {
       </div>
     </div>
   );
+}
+
+function when(iso: string): string {
+  return new Date(iso).toLocaleString("en-IN", {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }

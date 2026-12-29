@@ -98,6 +98,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 | P3-10 | Eval run cost gate (threat T14) | **TESTED** | 2026-12-28: `POST /api/evals` now calls `guardWith("admin")` BEFORE reading the body; `GET` remains public (published case list, no model call). Audit rows `evals.run` / `evals.failed` carry `{organizationId, actorId}`. Run guard remains as an independent cost control (single-flight + reuse window). `tests/evals-gate.test.ts` 8 tests / 17 assertions: 401 zero model calls, 403 zero calls, authorized reaches suite once, GET no spend, source ordering law. `tests/limits.test.ts` 17 tests still pass. |
 | P3-11 | Login-specific proxy rate budget (threat T6) | **TESTED** | 2026-12-28: `POST /api/auth/login` uses its own proxy bucket (`l:`) and budget `MEDISAATHI_RATE_LOGIN` default 10 per `MEDISAATHI_RATE_LOGIN_WINDOW` default 60 s, read through `envPositiveNumber`, separate from generic write/read buckets. All login attempts count, not only failures; not an account lockout. Env examples, compose web env, DEPLOYMENT table and auth e2e harness updated. `tests/proxy.security.test.ts` adds 2 tests: fresh proxy admits 3 then 429 and generic bucket remains allowed; production default/source check. No account lockout, adaptive challenge or cross-host store. |
 | P3-12 | Failed-login audit event (T15) | **TESTED** | 2026-12-28: failed `POST /api/auth/login` writes `auth.login_failed` audit rows with normalized email capped at 254 chars, reason `invalid_credentials`, actorId null; organizationId only when the account exists; password/token never stored. Existing `apps/web/e2e-auth/auth.spec.ts` wrong-password/unknown-email test extended in place to query the rows (same 18 auth e2e tests; local 18/18). No central alerting/dashboard/tamper-evidence; unknown-email rows have null org and are not exposed through the org-scoped audit read. |
+| P3-13 | Active-session list and sign-out-other-sessions (T5) | **TESTED** | 2026-12-29: `src/lib/session-management.ts`; `GET /api/account/sessions` and `POST /api/account/sessions/revoke` (`sessionId` or `allOthers`); requires an authenticated user verified against the raw cookie, own sessions only; current kept (409 if targeted singly); foreign/missing 404; no token hash/raw token; audit `account.session_revoked` / `account.other_sessions_revoked`; Account tab Active sessions section with skeleton loading, per-row Revoke and Sign out other sessions. New `tests/session-management.test.ts` 4 tests / 34 assertions; auth e2e 18 extended; product/WCAG/theme 43 passed; full web 759 / 48 files / 12 272 assertions. No device/browser labels, IP, notification or MFA/SSO. |
 
 ---
 
@@ -140,7 +141,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 
 | ID | Task | Status | Evidence |
 |---|---|---|---|
-| P7-1 | Full suite green | **TESTED** | API 600; web **755 tests / 47 files / 12 236 assertions**; tsc + eslint; next build; parity 164/164 v13; selftest 18/18; eval gate passed |
+| P7-1 | Full suite green | **TESTED** | API 600; web **759 tests / 48 files / 12 272 assertions**; tsc + eslint; next build; parity 164/164 v13; selftest 18/18; eval gate passed |
 | P7-2 | Process-global rate limiter test isolation | **TESTED** | `apps/api/tests/conftest.py` autouse fixture; full suite 577 in one run (`7527104`) |
 | P7-3 | Documented counts derived, not hand-typed | **TESTED** | `tools/check_claims.py --tier api|web` both OK after each count move |
 | P7-4 | CI green on PR #1 | **TESTED** | PR #1 head `37c7ee1`: run `52105902594` **success** after one rerun — the first attempt failed only `e2e/pwa-delivery.spec.ts` ("a reminder … is not announced again on reopen"), a time-window-dependent headed test documented as needing a dose 2–180 min ahead of the real clock; it passed on rerun with no code change (a flake, recorded). Earlier head `9ddc5c2` was green too (run `52104855337`). `mergeable: MERGEABLE`, `mergeStateStatus: CLEAN`. Resolved by merging origin/master (LF dataset hashing, licence detection), fixing demo-check for the H-09 gate, and regenerating the manifest (`59d936cad6bacd07`). |
@@ -193,7 +194,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 
 | Question | Answer, 2026-12-28 |
 |---|---|
-| Do the software gates pass on this branch? | **Yes** — API 600, web 755 / 47 files / 12 236 assertions, parity 164/164, eval gate, claims gates, lint, typecheck, next build |
+| Do the software gates pass on this branch? | **Yes** — API 600, web 759 / 48 files / 12 272 assertions, parity 164/164, eval gate, claims gates, lint, typecheck, next build |
 | Is the branch mergeable into master? | **Yes** — PR #1 `MERGEABLE`/`CLEAN`, CI run `52104855337` **success** on head `9ddc5c2` (master was merged in, not force-pushed; the PR itself has **not** been merged) |
 | Can the product be sold? | **No** — 7 of 8 clinical datasets blocked by licence; HRD-01..09 unresolved |
 | Is a child still screened against adult maxima? | **No** (both tiers refuse since `6acaed9`/`b105d74`) — but the boundary is not clinically approved (HRD-10) |

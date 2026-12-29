@@ -283,6 +283,55 @@ test.describe("authentication enforced over HTTP", () => {
     } finally {
       await prisma.user.delete({ where: { id: tempStaff.id } }).catch(() => undefined);
     }
+
+    const altToken = await mintSession("owner@e2e.invalid", {
+      expiresAt: new Date(Date.now() + 3_600_000),
+    });
+    const altRow = await prisma.session.findUnique({
+      where: { tokenHash: createHash("sha256").update(altToken).digest("hex") },
+      select: { id: true },
+    });
+    expect(altRow).not.toBeNull();
+    const listSessions = await request.get("/api/account/sessions");
+    expect(listSessions.status()).toBe(200);
+    const sessionsBody = (await listSessions.json()) as {
+      data: { sessions: { id: string; current: boolean }[] };
+    };
+    expect(sessionsBody.data.sessions.some((s) => s.id === altRow!.id && !s.current)).toBe(true);
+    expect(sessionsBody.data.sessions.some((s) => s.current)).toBe(true);
+    expect(JSON.stringify(sessionsBody)).not.toContain("tokenHash");
+
+    const revokeOne = await request.post("/api/account/sessions/revoke", {
+      data: { sessionId: altRow!.id },
+    });
+    expect(revokeOne.status()).toBe(200);
+    expect((await request.get("/api/metrics", { headers: cookie(altToken) })).status()).toBe(401);
+
+    const alt2 = await mintSession("owner@e2e.invalid", {
+      expiresAt: new Date(Date.now() + 3_600_000),
+    });
+    const alt3 = await mintSession("owner@e2e.invalid", {
+      expiresAt: new Date(Date.now() + 3_600_000),
+    });
+    const revokeOthers = await request.post("/api/account/sessions/revoke", {
+      data: { allOthers: true },
+    });
+    expect(revokeOthers.status()).toBe(200);
+    const revokeOthersBody = (await revokeOthers.json()) as { data: { revoked: number } };
+    expect(revokeOthersBody.data.revoked).toBeGreaterThanOrEqual(2);
+    expect((await request.get("/api/metrics", { headers: cookie(alt2) })).status()).toBe(401);
+    expect((await request.get("/api/metrics", { headers: cookie(alt3) })).status()).toBe(401);
+    expect((await request.get("/api/metrics")).status()).toBe(200);
+
+    const currentToken = await sessionCookie(request);
+    const currentRow = await prisma.session.findUnique({
+      where: { tokenHash: createHash("sha256").update(currentToken).digest("hex") },
+      select: { id: true },
+    });
+    const currentRevoke = await request.post("/api/account/sessions/revoke", {
+      data: { sessionId: currentRow!.id },
+    });
+    expect(currentRevoke.status()).toBe(409);
   });
 
   test("logout revokes the session server-side (old cookie refused)", async ({ request }) => {
@@ -373,6 +422,8 @@ test.describe("authentication enforced over HTTP", () => {
     await page.getByRole("button", { name: "Sign in" }).click();
     await expect(page.getByRole("heading", { name: "Vaidya workspace" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Change password" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Active sessions" })).toBeVisible();
+    await expect(page.getByText("Current session", { exact: true })).toBeVisible();
   });
 
   test("public reset page accepts a token and the login page signs in with the new password", async ({

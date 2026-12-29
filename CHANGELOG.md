@@ -3,6 +3,38 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - active sessions and sign out other sessions
+
+Security/account, 2026-12-29:
+
+- Added `src/lib/session-management.ts` and the account routes
+  `GET /api/account/sessions` and `POST /api/account/sessions/revoke`
+  (`{ sessionId }` or `{ allOthers: true }`). A signed-in user sees only their
+  own live sessions with `createdAt`/`lastSeenAt`/`expiresAt` and can revoke
+  another session or all other sessions; the current session stays alive and
+  answers 409 if targeted singly. Foreign/missing ids answer 404. The raw
+  cookie is re-verified to a live, owned, non-disabled session; no token hash
+  or raw token is returned. Actions audit `account.session_revoked` and
+  `account.other_sessions_revoked` with organisation/actor attribution.
+- Added an **Active sessions** section to the Account tab with skeleton loading
+  (not a prose placeholder), current/other session rows, per-row Revoke and
+  **Sign out other sessions**; existing StatusLine/AlertLine announcements are
+  reused. Password change still revokes all sessions and clears the displayed
+  list. Dev-open has no account and shows the server's fail-closed message.
+- Tests: new `tests/session-management.test.ts` — 4 tests / 34 assertions;
+  auth e2e 18 tests extended in place with real HTTP list/revoke/current-
+  protection/allOthers and Account-tab UI assertions; local product/WCAG
+  2.2/theme suites **43 passed**. Full web **759 tests / 48 files / 12 272
+  assertions**, 0 fail; API 600. Typecheck, lint and next build pass.
+- Docs updated: `docs/SESSION_MANAGEMENT.md`, `docs/PASSWORD_MANAGEMENT.md`,
+  threat model T5, access-control matrix, repository audit F-28, tracker
+  P3-13, security report, release readiness, `docs/TECH_DEBT.md` RES-62 and
+  synced counts. Release unchanged: NOT READY FOR EXTERNAL PILOT.
+
+### Gates
+`bun run test` **759 tests / 48 files / 12 272 assertions, 0 fail**. API
+unchanged at 600. `bun run typecheck` and `bun run lint` pass.
+
 ## [Unreleased] - staff lifecycle: role changes and deactivation
 
 Security/enterprise, 2026-12-29:
