@@ -10,15 +10,12 @@
  * also posted an escalation into their family feed.
  *
  * Every route that takes a row id from the request is covered here: the dose
- * action, /api/plans (which also CLAIMS an unowned prescription when it adopts
- * it), and the queue read, work list, history and resolution. Since SEC-003 the
- * predicate is fail-closed: an unclaimed row (no patientId, no claimedAt) is in
- * scope for nobody, and only POST /api/plans may adopt one. Every verified row
- * is now born claimed (verify resolves or creates the served patient first).
- * What remains open is the identity itself — `patient.findFirst()` is the tenant
- * because there is no authentication (TD-1); these predicates stop a caller
- * writing to rows that are not the served patient's, they do not establish who
- * the caller is.
+ * action, /api/plans, and the queue read, work list, history and resolution.
+ * Since SEC-003 the predicate is fail-closed: a NULL-owner row (no patientId,
+ * no claimedAt) is in scope for nobody and is NEVER adoptable. `/api/plans` may
+ * repair only a missing claim stamp on a row that already names the served
+ * patient. Every verified row is born claimed (verify resolves or creates the
+ * served patient first).
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { execSync } from "node:child_process";
@@ -168,8 +165,9 @@ describe("the scope predicate fails closed (SEC-003)", () => {
     expect(prescriptionInScope({ patientId: "served", claimedAt: null }, "served")).toBe(false);
   });
 
-  test("only the claim path admits an unclaimed row, and never a foreign owner", () => {
-    expect(prescriptionClaimable(unclaimed, "served")).toBe(true);
+  test("only same-patient claim-stamp repair is allowed; a null owner is never claimable", () => {
+    expect(prescriptionClaimable(unclaimed, "served")).toBe(false);
+    expect(prescriptionClaimable(unclaimed, "someone-else")).toBe(false);
     expect(prescriptionClaimable({ patientId: "served", claimedAt: null }, "served")).toBe(true);
     expect(prescriptionClaimable(claimed("served"), "served")).toBe(true);
     expect(prescriptionClaimable(claimed("someone-else"), "served")).toBe(false);
@@ -223,18 +221,27 @@ describe("a prescription belongs to a patient", () => {
     expect(await db.therapyPlan.count({ where: { prescriptionId: theirs.id } })).toBe(0);
   });
 
-  test("an unclaimed prescription is claimed by the plan that adopts it", async () => {
-    // The first-run order: verify happened before any Patient row existed, so
-    // the visit belongs to nobody yet. Starting a plan ends that, rather than
-    // leaving the row permanently outside every ownership check.
+  test("an unclaimed prescription cannot be adopted by any patient or tenant scope", async () => {
+    // A legacy row that predates SEC-003 has no organisation attribution. It is
+    // never implicitly adopted, because any caller could otherwise claim another
+    // clinic's clinical record. The owned-with-missing-stamp case below remains
+    // repairable for this patient only.
     const unowned = await prescriptionFor(null);
     expect(unowned.patientId).toBe(null);
     expect(unowned.claimedAt).toBe(null);
+    for (const scopeId of [scope.id, foreign.id, "another-tenant"]) {
+      expect(prescriptionClaimable(unowned, scopeId)).toBe(false);
+    }
     const res = await readBody(await plansPOST(jsonReq("http://localhost/api/plans", { prescriptionId: unowned.id })));
-    expect(res.ok).toBe(true);
-    const claimed = (await db.prescription.findUnique({ where: { id: unowned.id } }))!;
-    expect(claimed.patientId).toBe(scope.id);
-    expect(claimed.claimedAt).not.toBe(null);
+    expect(res.ok).toBe(false);
+    expect(res.error).toBe("Prescription not found");
+    expect(res.error).toBe(
+      (await readBody(await plansPOST(jsonReq("http://localhost/api/plans", { prescriptionId: "no-such-legacy-id" })))).error,
+    );
+    const after = (await db.prescription.findUnique({ where: { id: unowned.id } }))!;
+    expect(after.patientId).toBe(null);
+    expect(after.claimedAt).toBe(null);
+    expect(await db.therapyPlan.count({ where: { prescriptionId: unowned.id } })).toBe(0);
   });
 
   test("a legacy row owned by this patient with no claim stamp is adopted and stamped", async () => {

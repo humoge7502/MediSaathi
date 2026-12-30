@@ -65,9 +65,10 @@ export interface PrescriptionOwnership {
  *  `claimedAt`. A NULL patientId (unclaimed) is NOT in scope for anyone: the
  *  previous predicate treated it as a wildcard, so a row verified before the
  *  first Patient existed was readable and resolvable through every queue route
- *  by whoever happened to call. A NULL scope claims nothing. An unclaimed row
- *  has exactly one way in — `prescriptionClaimable` below, honoured only by
- *  POST /api/plans, which adopts the row and stamps both columns. */
+ *  by whoever happened to call. A NULL scope owns nothing. A NULL-owner row is
+ *  never adoptable by any tenant: there is no organisation attribution to match.
+ *  `/api/plans` may repair only a missing claim stamp on a row that already
+ *  names the caller's patient. */
 export function prescriptionInScope(
   prescription: PrescriptionOwnership,
   scopeId: string | null,
@@ -76,17 +77,18 @@ export function prescriptionInScope(
   return prescription.patientId === scopeId && prescription.claimedAt !== null;
 }
 
-/** Whether `scopeId` may adopt this row on the explicit claim path
- *  (POST /api/plans): an unclaimed row (no owner, no claim time), OR a row the
- *  same patient already owns whose claim stamp is missing — the two states a
- *  record written before SEC-003 can be in. A row owned by another patient is
- *  NEVER claimable. This is the only predicate that admits an unclaimed row. */
+/** Whether `POST /api/plans` may repair the claim stamp on this row.
+ *
+ *  Only a row that already names `scopeId` is eligible. A NULL-owner row
+ *  (`patientId=null, claimedAt=null`) is NEVER claimable: it has no organisation
+ *  attribution to verify, so an implicit adoption would let any tenant take a
+ *  legacy clinical record. Such rows require an operator-led attribution or
+ *  remain quarantined. */
 export function prescriptionClaimable(
   prescription: PrescriptionOwnership,
   scopeId: string | null,
 ): boolean {
   if (scopeId === null) return false;
-  if (prescription.patientId === null && prescription.claimedAt === null) return true;
   return prescription.patientId === scopeId;
 }
 
