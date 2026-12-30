@@ -257,3 +257,47 @@ describe("getBranchAnalytics", () => {
     expect(Array.isArray(body.data!.analytics.branches)).toBe(true);
   });
 });
+
+describe("branch analytics CSV export", () => {
+  test("serialises meta, branch and unassigned rows in the stable four-column CSV and neutralises formula-like names", async () => {
+    const tricky = await db.branch.create({
+      data: { organizationId: ORG_A, name: "=SUM(A1,B1)" },
+      select: { id: true },
+    });
+    try {
+      const result = await analytics.getBranchAnalytics(ORG_A);
+      const csv = analytics.branchAnalyticsCsv(result);
+      expect(csv.startsWith("section,metric,key,value\r\n")).toBe(true);
+      expect(csv).toContain(`meta,organizationId,,${ORG_A}\r\n`);
+      expect(csv).toContain("meta,windowDays,,30\r\n");
+      expect(csv).toContain(`branch,name,${north.id},North\r\n`);
+      expect(csv).toContain(`branch,patients,${north.id},1\r\n`);
+      expect(csv).toContain(`branch,openReviews,${north.id},1\r\n`);
+      expect(csv).toContain(`branch,turnaroundMedianMs,${north.id},600000\r\n`);
+      expect(csv).toContain(`unassigned,patients,,2\r\n`);
+      // Formula-like leading character neutralised with a quote and the cell
+      // quoted because it contains a comma.
+      expect(csv).toContain(`branch,name,${tricky.id},"'=SUM(A1,B1)"\r\n`);
+    } finally {
+      await db.branch.deleteMany({ where: { id: tricky.id } });
+    }
+  });
+
+  test("GET /api/analytics/branches/export returns a CSV attachment with no-store/nosniff and audits the export", async () => {
+    const { GET } = await import("@/app/api/analytics/branches/export/route");
+    const res = await GET(new Request("http://localhost/api/analytics/branches/export?days=30") as never);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type") ?? "").toContain("text/csv");
+    expect(res.headers.get("content-disposition") ?? "").toContain("branch-analytics-org_demo.csv");
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    const text = await res.text();
+    expect(text.startsWith("section,metric,key,value")).toBe(true);
+    const auditRow = await db.auditLog.findFirst({
+      where: { action: "analytics.branch_exported", organizationId: "org_demo" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    });
+    expect(auditRow).not.toBeNull();
+    expect(JSON.parse(auditRow!.metaJson)).toEqual({ windowDays: 30, format: "csv" });
+  });
+});

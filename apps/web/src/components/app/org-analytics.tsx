@@ -169,7 +169,15 @@ export function OrgAnalyticsPanel({ refreshKey }: { refreshKey: number }) {
         </div>
       </div>
       <div className="vy-hairline-card p-5">
-        <h3 className="vy-eyebrow">Branch operations</h3>
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <h3 className="vy-eyebrow">Branch operations</h3>
+          <a
+            href="/api/analytics/branches/export?days=30"
+            className="rounded-full border px-4 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ring)]"
+          >
+            Download branch CSV
+          </a>
+        </div>
         <p className="mt-1 text-xs text-muted-foreground">
           Patients, open reviews and resolved reviews by the branch a patient is assigned to. Aggregate
           counts only — no patient identifiers.

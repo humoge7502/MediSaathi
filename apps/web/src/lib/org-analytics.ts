@@ -557,3 +557,40 @@ export async function getBranchAnalytics(
     },
   };
 }
+
+/**
+ * Serialise the per-branch report as the same stable four-column CSV
+ * (section, metric, key, value) as `orgAnalyticsCsv`. Branch rows use the
+ * branch id as `key` and carry the branch name as a `name` row; text cells are
+ * RFC-4180 quoted and formula-prefixes neutralised. Aggregate counts only — no
+ * patient identifiers.
+ */
+export function branchAnalyticsCsv(analytics: BranchAnalytics): string {
+  const rows: CsvValue[][] = [
+    ["section", "metric", "key", "value"],
+    ["meta", "organizationId", "", analytics.organizationId],
+    ["meta", "generatedAt", "", analytics.generatedAt],
+    ["meta", "windowDays", "", analytics.windowDays],
+    ["meta", "since", "", analytics.since],
+  ];
+  for (const branch of analytics.branches) {
+    rows.push(
+      ["branch", "name", branch.branchId, branch.name],
+      ["branch", "patients", branch.branchId, branch.patients],
+      ["branch", "openReviews", branch.branchId, branch.openReviews],
+      ["branch", "escalatedOpen", branch.branchId, branch.escalatedOpen],
+      ["branch", "resolvedInWindow", branch.branchId, branch.resolvedInWindow],
+      ["branch", "turnaroundSamples", branch.branchId, branch.turnaround.samples],
+      ["branch", "turnaroundMedianMs", branch.branchId, branch.turnaround.medianMs],
+      ["branch", "turnaroundMeanMs", branch.branchId, branch.turnaround.meanMs],
+      ["branch", "turnaroundP90Ms", branch.branchId, branch.turnaround.p90Ms],
+    );
+  }
+  rows.push(
+    ["unassigned", "patients", "", analytics.unassigned.patients],
+    ["unassigned", "openReviews", "", analytics.unassigned.openReviews],
+    ["unassigned", "escalatedOpen", "", analytics.unassigned.escalatedOpen],
+    ["unassigned", "resolvedInWindow", "", analytics.unassigned.resolvedInWindow],
+  );
+  return rows.map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
+}
