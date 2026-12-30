@@ -26,6 +26,19 @@ Security, 2026-12-30:
 `bun run test` **810 tests / 52 files / 12 693 assertions, 0 fail**. API 642
 passed. `bun run typecheck`, `bun run lint` and `bun run build` pass.
 
+## [Unreleased] - per-branch operational analytics (P5-12)
+
+Organisation reporting, 2026-12-30:
+
+- Added `getBranchAnalytics` in `src/lib/org-analytics.ts`: per-branch `patients`, `openReviews`, `escalatedOpen`, `resolvedInWindow` and `turnaround` (median/mean/p90 from matching transitions), empty branches included alphabetically, and an `unassigned` bucket covering patients with no branch or a foreign-org branch id (counted, never dropped). `days` clamps 1..365, default 30.
+- Added route `GET /api/analytics/branches` (`read`, organisation from the principal, aggregate counts only).
+- Insights panel adds a **Branch operations** card (table with an Unassigned row, skeleton/unavailable/empty states, `overflow-x-auto` wrapper).
+- Added `tests/branch-analytics.test.ts` (5 tests / 42 assertions).
+- Not built: per-branch CSV export, branch-scoped access (assignment is a label). See `docs/ORG_ANALYTICS.md`.
+
+### Gates
+`bun run test` **820 tests / 53 files / 12 760 assertions, 0 fail**; `bun run typecheck` and `bun run lint` clean; API unchanged at 642.
+
 ## [Unreleased] - escalated review case list (P5-11)
 
 Pharmacist review workflow, 2026-12-30:
