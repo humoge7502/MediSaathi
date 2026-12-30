@@ -31,7 +31,7 @@ beforeAll(async () => {
     env: { ...process.env, DATABASE_URL: dbUrl },
     stdio: "pipe",
   });
-});
+}, 120_000);
 
 afterAll(async () => {
   await db.$disconnect();
