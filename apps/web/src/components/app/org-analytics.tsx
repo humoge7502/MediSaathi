@@ -194,7 +194,7 @@ export function OrgAnalyticsPanel({ refreshKey }: { refreshKey: number }) {
                   <tr className="border-b">
                     <th scope="col" className="py-1.5 pr-3 font-medium">Branch</th>
                     <th scope="col" className="py-1.5 pr-3 font-medium">Patients</th>
-                    <th scope="col" className="py-1.5 pr-3 font-medium">Open reviews</th>
+                    <th scope="col" className="py-1.5 pr-3 font-medium">Open</th>
                     <th scope="col" className="py-1.5 pr-3 font-medium">Escalated</th>
                     <th scope="col" className="py-1.5 pr-3 font-medium">Resolved</th>
                     <th scope="col" className="py-1.5 font-medium">Median turnaround</th>
