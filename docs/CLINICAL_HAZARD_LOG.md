@@ -1,8 +1,8 @@
 # CLINICAL_HAZARD LOG — the ten hazards, their controls and their honesty status
 
 **Document ID:** CLIN-HAZ-001
-**Version:** 1.0
-**Date:** 2026-12-27
+**Version:** 1.1
+**Date:** 2026-12-30
 **Canonical source:** `docs/clinical/CLINICAL_RISK_MANAGEMENT.md` (full entries H-01…H-10)
 **Companion:** `docs/CLINICAL_DATA_PROVENANCE.md`, `docs/HUMAN_REQUIRED_DECISIONS.md`
 
@@ -25,7 +25,7 @@
 | H-06 | Cross-tenant data exposure | Critical / Probable | **Controlled** — `scopeFor()` requires a `Principal` (arity break is the safety property); every patient row names an org; isolation tests | `tests/tenancy.test.ts`, `ownership.test.ts` | no SQLite RLS — review-dependent |
 | H-07 | Unauthenticated access to patient data | Catastrophic / Frequent | **Controlled** — `guard()` fail-closed on every patient-data route; default-deny; exact-match public allowlist; fail-closed on DB error. 2026-12-27: RBAC capability check added (`guardWith`) | `tests/auth-gate.test.ts` (16); `tests/session.test.ts` (8); CI | 401 path over HTTP not tested; role-policy approval **HRD-18** |
 | H-08 | Copilot fabricates a clinical fact | Critical / Probable | **Controlled by design** — answers restricted to retrieved chunks; citation verification; retrieval threshold with refusal; prompt-injection tests; output validation | `tests/copilot.test.ts`; `test_redteam.py` | emergency-escalation wording not clinically reviewed |
-| H-09 | Paediatric or renally-impaired patient treated as adult-normal | Critical / Probable | **Control IMPLEMENTED 2026-12-27 in both tiers** — `apps/api/app/safety/population.py` + `apps/web/src/lib/safety/population.ts`; refuses before every finding rule; boundary asserted equal across tiers | `apps/api/tests/test_population_gate.py` (34), `apps/web/tests/population-gate.test.ts` (23) | **boundary + wording not clinically approved (HRD-10)**; undeclared patients not gated |
+| H-09 | Paediatric or renally-impaired patient treated as adult-normal | Critical / Probable | **Control IMPLEMENTED 2026-12-27 in both tiers; web context hardening 2026-12-30** — `apps/api/app/safety/population.py` + `apps/web/src/lib/safety/population.ts` refuse before every finding rule; `/api/verify` and `/api/plans` now apply the selected patient's stored contexts and age-derived existing paediatric band, so browser toggles can only add context; legacy `pass` records are re-screened at plan start and a refused base verdict suppresses the regimen sub-screen | `apps/api/tests/test_population_gate.py` (34), `apps/web/tests/population-gate.test.ts` (23), `apps/web/tests/verify-patient-context.test.ts` (8 tests / 45 assertions) | **boundary + wording not clinically approved (HRD-10)**; undeclared/missing age-context not gated; other missing-input gaps (dose-cap coverage, missing frequency/strength, conflicting tokens, unknown brands) remain open in `docs/CLINICAL_SAFETY_DECISION_BRIEF.md` |
 | H-10 | Alert fatigue causes a real alert to be dismissed | Serious / Probable | **Partial, unmeasured** — severity banded and not all red; findings carry evidence | design; no usability study | no measured dismissal rate |
 
 ## What the log does not say
@@ -52,3 +52,4 @@
 | Date | Change |
 |---|---|
 | 2026-12-27 | Initial hazard log consolidating H-01…H-10 from `docs/clinical/CLINICAL_RISK_MANAGEMENT.md`, with control state and test evidence as of commit `07c99cf`. No approval recorded. |
+| 2026-12-30 | H-09 web control hardened: stored patient contexts and age-derived paediatric bands now flow through verify and plan re-screening; a refused base verdict suppresses regimen sub-verdicts. New 8-test / 45-assertion route suite. Boundary/wording remain unapproved; missing-input gaps remain open. |

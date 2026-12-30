@@ -3,6 +3,39 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - H-09 stored patient context enforcement
+
+Patient safety, 2026-12-30:
+
+- Added `src/lib/patient-contexts.ts`: the selected patient's stored `contexts`
+  and age-derived existing `age_under_*` gate band are merged with additive
+  visit declarations. Browser toggles can no longer remove stored safety
+  context. No new age threshold or population boundary was introduced.
+- `/api/verify` applies and persists the merged contexts and records
+  `populationReason` in `verify.run` audit metadata.
+- `/api/plans` re-screens legacy `pass` prescriptions against the current
+  selected profile and returns 409 if the screen refuses; the event is
+  `plan.screen_refused`.
+- `applyRegimenEscalation` now returns no regimen sub-verdict when the base
+  report is refused, so the UI cannot announce a regimen pass beside a
+  population refusal.
+- The Verify panel explains that the stored patient profile is applied
+  automatically and its toggles are additional visit context.
+- Existing clean-adult route fixtures now create an explicit patient instead of
+  relying on the demo patient's stored `heart_failure` context.
+- New `tests/verify-patient-context.test.ts` — 8 tests / 45 assertions. The eight
+  affected route/population/regimen/ownership suites pass 100/100. Full web
+  suite **807 tests / 52 files / 12 670 assertions**, 0 fail; API 642 passed.
+  Typecheck, full lint and production build pass.
+- Limits: boundary and wording remain unapproved (**HRD-10**); missing/undeclared
+  age/context and the other completeness gaps recorded in P2-14 and
+  `docs/CLINICAL_SAFETY_DECISION_BRIEF.md` remain open. No clinical or
+  regulatory approval is claimed.
+
+### Gates
+`bun run test` **807 tests / 52 files / 12 670 assertions, 0 fail**. API 642
+passed. `bun run typecheck`, `bun run lint` and `bun run build` pass.
+
 ## [Unreleased] - staff and patient branch assignment (P5-1/P5-10)
 
 Enterprise workspace, 2026-12-30:

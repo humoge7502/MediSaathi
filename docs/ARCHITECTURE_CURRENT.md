@@ -1,8 +1,8 @@
 # ARCHITECTURE_CURRENT.md — the system as it is, not as a diagram claims
 
 **Document ID:** ARCH-CURRENT-001
-**Version:** 1.0
-**Date:** 2026-12-27
+**Version:** 1.1
+**Date:** 2026-12-30
 **Canonical long-form:** `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`
 
 > This is a summary written for the execution pass. Where it and
@@ -49,7 +49,11 @@ context is checked against an explicit exclusion set (paediatric, pregnancy,
 lactation, renal/hepatic). A match returns `refused` with a reason and no
 findings. Implemented in `apps/api/app/safety/population.py` and
 `apps/web/src/lib/safety/population.ts`; the two sets are asserted equal by
-test.
+test. Since 2026-12-30 the web tier's `/api/verify` and `/api/plans` merge the
+selected patient's stored `contexts` and age-derived `age_under_*` band with
+visit declarations (the browser can only add context); a refused base verdict
+suppresses the regimen sub-verdict. Missing/undeclared inputs remain ungated,
+and the boundary is still not clinically approved.
 
 **Context lowering:** declared contexts still lower specific dose ceilings and
 fire specific contraindications for *in-population* contexts (e.g. `age_over_65`

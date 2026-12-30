@@ -1,9 +1,9 @@
 # Clinical Risk Management File (ISO 14971 structure)
 
 **Document ID:** CLIN-003
-**Version:** 1.0
+**Version:** 1.1
 **Status:** `DOCUMENTED_ONLY` · `HUMAN_APPROVAL_REQUIRED` — every residual-risk decision requires a qualified clinical reviewer
-**Date:** 2026-12-26
+**Date:** 2026-12-26 (updated 2026-12-30)
 **Author:** founding engineering function (not a clinician)
 
 > **This is an engineering-authored seed risk file, not an approved one.** ISO 14971
@@ -195,16 +195,16 @@ for this repository means a named test, not a claim.
 | Field | Value |
 |---|---|
 | Function | F-07 (dose limits), F-03 |
-| Cause | No weight input; no renal function input; age stored but not consumed by dose rules |
+| Cause | No weight input; no renal-function model sufficient for dosing; age was stored but not applied to the safety route before 2026-12-30 |
 | Hazardous situation | A child's prescription is screened against adult daily maxima and returns "within limits" |
 | Harm | Dose error; the most likely route to real harm in actual use |
 | Pre-control severity / probability | **Critical / Probable** |
 | Pre-control acceptability | **Unacceptable** |
-| Controls | (1) Intended use excludes these populations (document). (2) The system must refuse to present a dose verdict for a patient outside the validated population. **(3) IMPLEMENTED 2026-12-27 in BOTH tiers:** API `apps/api/app/safety/population.py` + gate in `assemble()` (`6acaed9`); web `apps/web/src/lib/safety/population.ts` + gate at the top of `runSafetyPlane()` (`b105d74`). The two boundaries are asserted equal by a test. |
+| Controls | (1) Intended use excludes these populations (document). (2) The system must refuse to present a dose verdict for a patient outside the validated population. **(3) IMPLEMENTED 2026-12-27 in BOTH tiers:** API `apps/api/app/safety/population.py` + gate in `assemble()` (`6acaed9`); web `apps/web/src/lib/safety/population.ts` + gate at the top of `runSafetyPlane()` (`b105d74`). The two boundaries are asserted equal by a test. **(4) IMPLEMENTED 2026-12-30 (web product):** `src/lib/patient-contexts.ts` merges the selected patient's stored contexts and age-derived `age_under_*` band with additive visit declarations; `/api/verify` applies and persists them; `/api/plans` re-screens legacy pass records and returns 409 on a refused screen; `applyRegimenEscalation` suppresses a definitive regimen sub-verdict on a refused base report. |
 | Post-control severity / probability | Critical / Occasional — the control exists on both tiers, but the boundary and wording are the engineer's over-inclusive default, not a clinical decision |
 | Post-control acceptability | **Reduce** — reduced, not accepted; the control is unapproved and untested on real patients |
-| **Evidence** | API: `apps/api/tests/test_population_gate.py` (34 tests). Web: `apps/web/tests/population-gate.test.ts` (23 tests). Both include a refusal for every paediatric band, pregnancy, lactation and renal/hepatic context, an adult-prescription **control** (without it a gate refusing everything would pass), a confirm/rescreen survival test (RES-1's failure mode), and a plan-blocked assertion. A cross-tier test asserts the TS and Python boundary sets are equal. The parity corpus was re-sealed v12→v13 for the 13 cases whose declared context is gated (`pre_gate_expect` keeps the old label); both engines agree 164/164 at v13. |
-| Remaining gap | **The boundary is not clinically approved** (HRD-10) and the wording has not been reviewed. The gate is deliberately over-inclusive: a false refusal costs a pharmacist a review, a false pass costs a patient a dose error. Undeclared patients are not gated — absence of a context is not evidence of an adult, a separate hazard not solved here. |
+| **Evidence** | API: `apps/api/tests/test_population_gate.py` (34 tests). Web: `apps/web/tests/population-gate.test.ts` (23 tests). Both include a refusal for every paediatric band, pregnancy, lactation and renal/hepatic context, an adult-prescription **control** (without it a gate refusing everything would pass), a confirm/rescreen survival test (RES-1's failure mode), and a plan-blocked assertion. A cross-tier test asserts the TS and Python boundary sets are equal. The parity corpus was re-sealed v12→v13 for the 13 cases whose declared context is gated (`pre_gate_expect` keeps the old label); both engines agree 164/164 at v13. **2026-12-30:** web route suite `apps/web/tests/verify-patient-context.test.ts` (8 tests / 45 assertions) covers stored age/context, legacy-pass plan block and regimen suppression; affected route suites 100/100. |
+| Remaining gap | **The boundary is not clinically approved** (HRD-10) and the wording has not been reviewed. The gate is deliberately over-inclusive: a false refusal costs a pharmacist a review, a false pass costs a patient a dose error. Undeclared/missing age or context is still not gated — absence of a declaration is not evidence of an adult or of any excluded population. The stored-profile bypass is fixed, but broader missing-information controls (coverage honesty, missing frequency/strength, unknown-brand containment, contradictory-token detection) remain open in `docs/CLINICAL_SAFETY_DECISION_BRIEF.md`. |
 | Required action | (a) Clinical lead to confirm or narrow `POPULATION_GATE_CODES` and approve the refusal wording (HRD-10). (b) Non-inventing medical history inputs remain the product's responsibility. |
 
 ### H-10 — Alert fatigue causes a real alert to be dismissed
@@ -288,3 +288,4 @@ outweigh the risks would be unsupported.
 | Date | Change |
 |---|---|
 | 2026-12-26 | Initial seed file. H-01…H-10 from defects found in this repository. H-07 marked as the largest risk reduction achieved; H-09 marked as the weakest control. |
+| 2026-12-30 | H-09 web addendum: `/api/verify` and `/api/plans` apply stored patient contexts and age-derived paediatric gate bands; legacy `pass` records are re-screened at plan start and refused-base regimen sub-verdicts are suppressed. New 8-test / 45-assertion route suite. Boundary/wording remain unapproved (HRD-10); missing/undeclared and other input-completeness gaps remain open in `CLINICAL_SAFETY_DECISION_BRIEF.md`. |

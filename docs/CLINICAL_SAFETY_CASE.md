@@ -1,8 +1,8 @@
 # CLINICAL_SAFETY CASE — the argument, and how much of it is evidenced
 
 **Document ID:** CLIN-SC-001
-**Version:** 1.0
-**Date:** 2026-12-27
+**Version:** 1.1
+**Date:** 2026-12-30
 **Status:** **INCOMPLETE / UNAPPROVED** — an engineering working draft, not a signed safety case
 
 > A safety case is a structured argument that a system is acceptably safe for a
@@ -30,7 +30,7 @@
 |---|---|---|
 | The AI does not make the safety decision | Two-plane law; model extracts only; parity pins the deterministic engines | **Supported by design** |
 | Uncertain extraction is not turned into a confident verdict | Confidence gate (refuse <0.75; confirm 0.75–0.90); confirm queue blocks plans | **Supported by tests** (`test_gate.py`, `gate.test.ts`) |
-| Out-of-population patients are not given adult-maxima verdicts | H-09 population gate, both tiers, before every finding rule; 34 + 23 tests; boundary equality test | **Implemented & tested 2026-12-27**; boundary unapproved (HRD-10) |
+| Out-of-population patients are not given adult-maxima verdicts | H-09 population gate, both tiers, before every finding rule; 34 + 23 tests; boundary equality test. Since 2026-12-30 the web verify/plan routes apply stored patient contexts and age-derived bands (browser toggles cannot remove them), legacy pass records are re-screened, and a refused base verdict suppresses the regimen sub-verdict; 8 route tests / 45 assertions | **Implemented & tested; boundary unapproved (HRD-10)**; undeclared/missing inputs and other completeness gaps remain open |
 | Interactions / contraindications / duplicates / dose limits are screened deterministically | Engine + tests + parity corpus 164/164 (law v13) | **Supported by tests, not clinical validation** |
 | Rules rest on traceable evidence | `docs/CLINICAL_DATA_PROVENANCE.md` — tiers T1–T6; **T6 = 0 approved rules**; 571 of 1,267 contraindication rows uncited; 7 of 8 clinical datasets licence-blocked | **Not supported** — provenance gaps |
 | A pair not in the corpus is not presented as clean | explicitly `UNKNOWN` for unresolvable identity; **UI coverage disclosure absent** | **Partial** — HRD-11 |
@@ -44,8 +44,10 @@
 Ten hazards are recorded with controls and residuals in
 `docs/CLINICAL_HAZARD_LOG.md` and `docs/clinical/CLINICAL_RISK_MANAGEMENT.md`.
 **No residual risk is accepted or signed.** H-09's control moved from
-"absent" to "implemented, unapproved boundary" on 2026-12-27; H-02's coverage
-disclosure remains open.
+"absent" to "implemented, unapproved boundary" on 2026-12-27 and gained
+server-authoritative stored-profile context on 2026-12-30; H-02's coverage
+disclosure and the missing-input findings in
+`docs/CLINICAL_SAFETY_DECISION_BRIEF.md` remain open.
 
 ## 4. Limitations
 

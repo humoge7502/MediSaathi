@@ -180,6 +180,8 @@ Rows are grouped by authority because the same person rarely owns two groups.
 | **Authority** | Clinical lead (qualified, named, ideally a physician or pharmacist with paediatric experience). |
 | **Decision** | *(not made)* |
 
+**Engineering update (2026-12-30):** the web verify route now merges the selected patient's stored `ageYears`/`contexts` with visit declarations, and plan start re-screens legacy pass records against the current profile; a refused base verdict suppresses the regimen sub-verdict. This closes the stored-profile bypass but does not approve the boundary, the wording, or the missing-information policy. See `docs/CLINICAL_SAFETY_DECISION_BRIEF.md`.
+
 ### HRD-11 — Corpus-coverage disclosure wording (hazard H-02)
 
 | Field | Value |
