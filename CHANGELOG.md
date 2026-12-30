@@ -3,6 +3,18 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - organisation-scoped patient profile edit (P5-13)
+
+Patient registry, 2026-12-30:
+
+- Added `updatePatient` in `src/lib/patients.ts`: clinical roles only, organisation-scoped (a foreign or missing patient is one 404), the same field validation as `createPatient`, an empty patch is a 400, and a patch whose values already match the stored row is a no-op with no audit row. Audit `patient.updated` carries the changed **field names only** — never patient values.
+- Added `PATCH /api/patients`.
+- Added 4 tests in `tests/patients.test.ts` (file 8 tests / 89 assertions).
+- Not built: patient edit UI (API only), patient delete/archive, consent records. `docs/USER_WORKFLOWS.md` refreshed to the current built surface.
+
+### Gates
+`bun run test` **824 tests / 53 files / 12 807 assertions, 0 fail**; `bun run typecheck` and `bun run lint` clean; API unchanged at 642.
+
 ## [Unreleased] - harden caregiver bearer join codes (P3-16)
 
 Security, 2026-12-30:
