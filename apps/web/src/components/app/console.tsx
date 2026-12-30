@@ -120,6 +120,24 @@ interface ResolvedReviewsResponse {
   count: number;
 }
 
+interface EscalatedReviewRecord {
+  id: string;
+  prescriptionId: string;
+  fieldIndex: number;
+  rawText: string;
+  readingConfidence: number;
+  why: string;
+  escalatedAt: string;
+  escalatedById: string | null;
+  escalatedByRole: string | null;
+  reason: string;
+}
+
+interface EscalatedReviewsResponse {
+  records: EscalatedReviewRecord[];
+  count: number;
+}
+
 const STATE_STYLE: Record<string, string> = {
   pending: "vy-sev-moderate",
   confirmed: "vy-sev-pass",
@@ -147,6 +165,8 @@ export function ReviewConsole() {
   const [escalationReason, setEscalationReason] = useState("");
   const [resolved, setResolved] = useState<ResolvedReviewRecord[] | null>(null);
   const [resolvedFailed, setResolvedFailed] = useState(false);
+  const [escalated, setEscalated] = useState<EscalatedReviewRecord[] | null>(null);
+  const [escalatedFailed, setEscalatedFailed] = useState(false);
 
   const keyOf = (item: { prescriptionId: string; fieldIndex: number }) =>
     `${item.prescriptionId}:${item.fieldIndex}`;
@@ -173,6 +193,16 @@ export function ReviewConsole() {
     }
   }, []);
 
+  const refreshEscalated = useCallback(async () => {
+    try {
+      const r = await api<EscalatedReviewsResponse>("/api/queue/escalated");
+      setEscalated(r.records);
+      setEscalatedFailed(false);
+    } catch {
+      setEscalatedFailed(true);
+    }
+  }, []);
+
   // Initial load uses the promise form (not an awaited call in the effect body)
   // so the lint rule against cascading renders stays satisfied.
   useEffect(() => {
@@ -182,6 +212,9 @@ export function ReviewConsole() {
     api<ResolvedReviewsResponse>("/api/queue/resolved")
       .then((r) => { setResolved(r.records); setResolvedFailed(false); })
       .catch(() => setResolvedFailed(true));
+    api<EscalatedReviewsResponse>("/api/queue/escalated")
+      .then((r) => { setEscalated(r.records); setEscalatedFailed(false); })
+      .catch(() => setEscalatedFailed(true));
   }, []);
 
   // The reviewer directory needs clinical_write; a read-only role gets a 403
@@ -227,6 +260,7 @@ export function ReviewConsole() {
       setBrand("");
       setNote("");
       await refreshResolved();
+      await refreshEscalated();
       const remaining = await refreshOpen();
       if (activeId && !remaining.some((o) => o.prescriptionId === activeId)) {
         await loadDetail(activeId);
@@ -645,6 +679,58 @@ export function ReviewConsole() {
                   {record.actorRole ?? "reviewer"}
                   {record.actorId ? ` (${record.actorId.slice(0, 8)}…)` : ` (${record.actor})`}
                   {record.note ? ` — ${record.note}` : ""}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section aria-labelledby="escalated-reviews-heading" className="vy-hairline-card p-5">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 id="escalated-reviews-heading" className="vy-serif text-lg">
+              Escalated reviews
+            </h2>
+            <p className="mt-1 max-w-3xl text-xs text-muted-foreground">
+              Pending queue items flagged for escalation for the served patient, newest first. The flag is
+              workflow state only — it does not resolve the field or unblock a plan.
+            </p>
+          </div>
+          {escalated && (
+            <p className="vy-numeral text-xs text-muted-foreground">
+              {escalated.length} record{escalated.length === 1 ? "" : "s"}
+            </p>
+          )}
+        </div>
+        {escalatedFailed ? (
+          <p className="mt-3 text-sm text-muted-foreground">Escalated reviews are unavailable right now.</p>
+        ) : escalated === null ? (
+          <div className="mt-3" aria-busy="true">
+            <SkeletonRows count={2} />
+          </div>
+        ) : escalated.length === 0 ? (
+          <p className="mt-3 text-sm text-muted-foreground">No escalated reviews.</p>
+        ) : (
+          <ul className="mt-3 space-y-2">
+            {escalated.map((record) => (
+              <li key={record.id} className="border-b pb-2 text-xs last:border-0 last:pb-0">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold">Escalated · field {record.fieldIndex}</span>
+                  <span className="vy-numeral text-muted-foreground">
+                    {new Date(record.escalatedAt).toLocaleString("en-IN", {
+                      day: "numeric",
+                      month: "short",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                  </span>
+                </div>
+                <p className="mt-1 font-mono">{record.rawText || "(empty read)"}</p>
+                <p className="mt-1 text-muted-foreground">
+                  {record.escalatedByRole ?? "reviewer"}
+                  {record.escalatedById ? ` (${record.escalatedById.slice(0, 8)}…)` : ""}
+                  {record.reason ? ` — ${record.reason}` : ""}
                 </p>
               </li>
             ))}

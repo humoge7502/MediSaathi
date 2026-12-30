@@ -550,3 +550,70 @@ describe("thin route wiring (guard runs; validation answers)", () => {
     expect(body.data!.count).toBe(0);
   });
 });
+
+describe("escalated review list", () => {
+  test("lists pending escalated items for the served patient with escalator role, scoped to the org", async () => {
+    const flag = await svc.setQueueEscalation(R, {
+      prescriptionId: rxEscalation,
+      fieldIndex: 1,
+      escalated: true,
+      reason: "needs senior review",
+    });
+    expect(flag.ok).toBe(true);
+
+    const result = await svc.listEscalatedQueueRecords(R);
+    expect(result.count).toBe(1);
+    expect(result.records).toHaveLength(1);
+    expect(result.records[0]).toMatchObject({
+      prescriptionId: rxEscalation,
+      fieldIndex: 1,
+      rawText: "Dolo",
+      escalatedById: reviewerA.id,
+      escalatedByRole: "clinician",
+      reason: "needs senior review",
+    });
+    expect(result.records[0].escalatedAt).toBeTruthy();
+
+    // Another organisation sees nothing.
+    expect((await svc.listEscalatedQueueRecords(FOREIGN)).count).toBe(0);
+
+    // Clearing the flag removes it from the list.
+    await svc.setQueueEscalation(O, {
+      prescriptionId: rxEscalation,
+      fieldIndex: 1,
+      escalated: false,
+    });
+    expect((await svc.listEscalatedQueueRecords(R)).count).toBe(0);
+  });
+
+  test("a resolved row with a retained flag is not listed, and the read never changes queue state", async () => {
+    await svc.setQueueEscalation(R, {
+      prescriptionId: rxEscalation,
+      fieldIndex: 1,
+      escalated: true,
+      reason: "escalated then resolved",
+    });
+    const resolved = await resolveQueueField(rxEscalation, 1, true, {
+      actor: "escalated test",
+      actorId: reviewerA.id,
+    });
+    expect(resolved).toEqual({ replayed: false });
+    // pending-only: a terminal row is a resolved record, not an escalated case
+    expect((await svc.listEscalatedQueueRecords(R)).count).toBe(0);
+    const row = await db.confirmQueueItem.findUnique({
+      where: { prescriptionId_fieldIndex: { prescriptionId: rxEscalation, fieldIndex: 1 } },
+    });
+    expect(row!.state).toBe("confirmed");
+    expect(row!.escalatedAt).not.toBeNull(); // flag retained, list simply excludes it
+  });
+
+  test("GET /api/queue/escalated answers with an envelope after the gate", async () => {
+    const { GET } = await import("@/app/api/queue/escalated/route");
+    const res = await GET();
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { ok: boolean; data?: { records: unknown[]; count: number } };
+    expect(body.ok).toBe(true);
+    expect(Array.isArray(body.data!.records)).toBe(true);
+    expect(body.data!.count).toBe(0);
+  });
+});

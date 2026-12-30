@@ -424,3 +424,89 @@ export async function listResolvedQueueRecords(
   );
   return { records, count: records.length };
 }
+
+export interface EscalatedQueueRecordView {
+  id: string;
+  prescriptionId: string;
+  fieldIndex: number;
+  rawText: string;
+  readingConfidence: number;
+  why: string;
+  escalatedAt: string;
+  escalatedById: string | null;
+  escalatedByRole: string | null;
+  reason: string;
+}
+
+/**
+ * Pending queue items carrying an escalation flag for the served patient,
+ * newest escalation first. Read-only: the list never changes queue state,
+ * assignment, verdict or plan access. `escalatedByRole` is resolved only for
+ * users of the caller's organisation; no staff email is returned.
+ */
+export async function listEscalatedQueueRecords(
+  principal: Principal,
+  options: { limit?: unknown } = {},
+): Promise<{ records: EscalatedQueueRecordView[]; count: number }> {
+  const scope = await scopeFor(principal);
+  if (!scope) return { records: [], count: 0 };
+
+  const rawLimit = options.limit;
+  const limit =
+    typeof rawLimit === "number" && Number.isSafeInteger(rawLimit) && rawLimit >= 1
+      ? Math.min(MAX_RESOLVED_RECORD_LIMIT, rawLimit)
+      : RESOLVED_RECORD_DEFAULT_LIMIT;
+
+  const items = await db.confirmQueueItem.findMany({
+    where: {
+      state: "pending",
+      escalatedAt: { not: null },
+      prescription: { patientId: scope.id },
+    },
+    orderBy: [{ escalatedAt: "desc" }, { id: "desc" }],
+    take: limit,
+    select: {
+      id: true,
+      prescriptionId: true,
+      fieldIndex: true,
+      rawText: true,
+      readingConfidence: true,
+      why: true,
+      escalatedAt: true,
+      escalatedById: true,
+      escalationReason: true,
+    },
+  });
+  if (items.length === 0) return { records: [], count: 0 };
+
+  const escalatorIds = [
+    ...new Set(
+      items
+        .map((item) => item.escalatedById)
+        .filter((id): id is string => id !== null),
+    ),
+  ];
+  const users = escalatorIds.length
+    ? await db.user.findMany({
+        where: { id: { in: escalatorIds }, organizationId: principal.organizationId },
+        select: { id: true, role: true },
+      })
+    : [];
+  const roleById = new Map(users.map((user) => [user.id, user.role]));
+
+  const records: EscalatedQueueRecordView[] = items.map((item) => ({
+    id: item.id,
+    prescriptionId: item.prescriptionId,
+    fieldIndex: item.fieldIndex,
+    rawText: item.rawText,
+    readingConfidence: item.readingConfidence,
+    why: item.why,
+    escalatedAt: (item.escalatedAt ?? new Date(0)).toISOString(),
+    escalatedById: item.escalatedById,
+    escalatedByRole: item.escalatedById
+      ? (roleById.get(item.escalatedById) ?? null)
+      : null,
+    reason: item.escalationReason,
+  }));
+  return { records, count: records.length };
+}

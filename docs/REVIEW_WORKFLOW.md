@@ -177,6 +177,23 @@ Each open queue item now renders:
   record shows decision/field, raw read → resolved brand, reviewer role/user id
   (or the stored actor label), timestamp and note. It refreshes after a
   successful resolution and is read-only; no new `aria-live` region is added.
+- an **Escalated reviews** section (2026-12-30, P5-11) below the queue and above
+  the resolved list: pending queue items of the served patient that carry the
+  escalation flag, newest escalation first, from `GET /api/queue/escalated`
+  (`read` capability, served-patient scope, limit clamped 1..50 default 25).
+  Each row shows field index, raw read, escalator role + user-id prefix (role
+  resolved only for same-organisation users; no staff email), timestamp and the
+  reviewer-authored reason. Skeleton while loading, unavailable message on
+  failure, "No escalated reviews." when empty. It refreshes after a successful
+  resolution and is read-only — a resolved row with a retained flag is **not**
+  listed; the list never changes queue state, assignment, verdict or plan
+  access; no new `aria-live` region is added.
+
+Escalated review list tests (`tests/queue-review.test.ts`, 2026-12-30): pending
+escalated items are listed for the served patient with escalator role and
+reason, another organisation sees nothing, clearing removes the item, a resolved
+row with a retained flag is excluded and the list read leaves queue state
+untouched; the route answers 200 with an envelope after the gate.
 
 The console was already one of the eight "writer" panels, so the status-message
 law (`tests/status.test.ts`) continues to hold: no new `aria-live` regions were
@@ -200,9 +217,11 @@ fixture user afterwards. The product e2e review journey resolves an invented rea
 
 - **Escalation routing/assignment to a senior reviewer** and escalation
   notifications: not built. The implemented flag records a reviewer-authored
-  reason on a pending queue item; it does not create a separate case, route to a
-  different person or change queue state. No separate review-case list or
-  review-status beyond the queue state.
+  reason on a pending queue item; it does not route to a different person or
+  change queue state. A read-only **escalated case list** exists since
+  2026-12-30 (`GET /api/queue/escalated`, console **Escalated reviews** section,
+  P5-11) but there is no senior-reviewer routing, notification, separate
+  assignment or review-status beyond the queue state.
 - **Separate signed/attested approval record** distinct from the append-only
   `QueueTransition`: absent. The read-only Resolved reviews view is derived from
   terminal queue rows plus matching transitions; a terminal row without a

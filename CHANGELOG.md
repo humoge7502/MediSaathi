@@ -3,6 +3,18 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - escalated review case list (P5-11)
+
+Pharmacist review workflow, 2026-12-30:
+
+- Added `listEscalatedQueueRecords` in `src/lib/queue-review.ts`: served-patient scope, `read` capability, pending queue rows with `escalatedAt != null`, newest escalation first, limit clamped 1..50 (default 25). Escalator role is resolved only for same-organisation users and no staff email is returned; resolved rows with a retained flag are excluded; the read never changes queue state, assignment, verdict or plan access.
+- Added route `GET /api/queue/escalated` and a Review console **Escalated reviews** section (skeleton loading, unavailable and empty states).
+- Added 3 tests in `tests/queue-review.test.ts` (file 34 tests / 167 assertions).
+- Not built: senior-reviewer routing/assignment, notifications, review-status beyond queue state. See `docs/REVIEW_WORKFLOW.md`.
+
+### Gates
+`bun run test` **810 tests / 52 files / 12 686 assertions, 0 fail**; `bun run typecheck` and `bun run lint` clean; API unchanged at 642.
+
 ## [Unreleased] - H-09 stored patient context enforcement
 
 Patient safety, 2026-12-30:
