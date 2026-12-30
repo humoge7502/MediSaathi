@@ -49,6 +49,7 @@
 | T19 | **Session fixation / token prediction** | 32 random bytes, server-minted, hashed at rest | — |
 | T20 | **Availability / multi-worker binding** | Both rate limiters now have an optional same-host SQLite shared store (API 2026-12-27; web Prisma `RateLimitHit` 2026-12-28), with HMAC keys and memory fallback | default remains per-process memory; schema-fail/API counters remain per-process; **no cross-host store (Redis)** |
 | T21 | **Audit-log tampering, insertion or truncation** | Per-organisation SHA-256 chain plus a committed head; admin-only `GET /api/audit/verify`; tamper, middle-deletion, tail-truncation, unsigned-insertion and concurrent-append tests (2026-12-30; `docs/AUDIT_INTEGRITY.md`) | Chain and head share the SQLite database: a full database admin can rewrite both. No external head anchor, scheduled verification, alerting, or immutable off-host copy; append remains best-effort under database failure |
+| T22 | **Caregiver bearer join-code guessing or leakage** | 26-symbol CSPRNG codes (128.9 bits) with fixed-width hints; per-code 20/60 s sliding bucket keyed by SHA-256 on top of the per-client read budget; `Authorization: Bearer` only, `?code=` refused; legacy six-symbol codes hidden/rejected (2026-12-30, P3-16) | No hard lockout; legacy short links require reissue; rate store is memory/same-host SQLite only; the code is stored plaintext at rest |
 
 ## 3. Out of scope for this model
 

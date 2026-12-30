@@ -3,6 +3,36 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - harden caregiver bearer join codes (P3-16)
+
+Security, 2026-12-30:
+
+- Family join codes are now 26 symbols from the 31-symbol no-confusable
+  alphabet — `26 × log2(31) = 128.9` bits, replacing the ~29.7-bit six-symbol
+  code. The generator remains rejection-sampled and unbiased.
+- `GET /api/family` accepts the code only as `Authorization: Bearer <code>`.
+  A `?code=` query is refused with 400, including alongside a valid header; the
+  Caregiver UI sends the bearer header and accepts the longer code.
+- The proxy adds a per-code sliding window (`MEDISAATHI_RATE_FAMILY`, default
+  20 per 60 s) whose bucket key is a SHA-256 hash of the valid-format code,
+  separate from the existing per-client read budget. It uses the same
+  memory/same-host SQLite limiter today; no cross-host store is added.
+- Legacy six-symbol codes are retired: they are rejected and hidden from the
+  active circle. Their rows are retained and affected caregivers must be
+  re-linked; no relocation tool is provided.
+- New tests: `family.test.ts` adds query-string refusal and legacy-code tests;
+  `proxy.security.test.ts` adds per-code budget, hash shape and default tests.
+  Focused family/API/proxy/status suites pass **83/83** (579 assertions); full
+  web **820 tests / 53 files / 12 760 assertions**, 0 fail; API 642 passed.
+  The focused caregiver browser journey passes on the new transport.
+- Residual: no hard lockout (a sliding throttle gates attempts); legacy short
+  links need reissue; the per-code limiter uses the existing same-host store
+  and the code remains a bearer credential.
+
+### Gates
+`bun run test` **820 tests / 53 files / 12 760 assertions, 0 fail**. API 642
+passed. `bun run typecheck`, `bun run lint` and `bun run build` pass.
+
 ## [Unreleased] - block implicit legacy prescription adoption (P3-15)
 
 Security, 2026-12-30:
