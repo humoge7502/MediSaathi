@@ -17,7 +17,9 @@ const prisma = new PrismaClient({ datasources: { db: { url: DB_URL } } });
 const stamp = Date.now();
 const email = `e2e.team.${stamp}@example.invalid`;
 const reviewerEmail = `e2e.workload.${stamp}@example.invalid`;
+const branchName = `e2e.branch.${stamp}`;
 let reviewerId = "";
+let branchId = "";
 
 test.beforeAll(async () => {
   await prisma.organization.upsert({
@@ -35,11 +37,17 @@ test.beforeAll(async () => {
     select: { id: true },
   });
   reviewerId = user.id;
+  const branch = await prisma.branch.create({
+    data: { organizationId: "org_demo", name: branchName },
+    select: { id: true },
+  });
+  branchId = branch.id;
 });
 
 test.afterAll(async () => {
   await prisma.staffInvitation.deleteMany({ where: { email } });
   if (reviewerId) await prisma.user.deleteMany({ where: { id: reviewerId } });
+  if (branchId) await prisma.branch.deleteMany({ where: { id: branchId } });
   await prisma.$disconnect();
 });
 
@@ -55,6 +63,9 @@ test("team panel: create an invitation, see the one-time link, axe passes, revok
   await expect(page.getByRole("heading", { name: "AI failure log" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Billing overview" })).toBeVisible();
   await expect(page.getByText(/Payment collection: disabled/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Branches" })).toBeVisible();
+  await expect(page.getByText(branchName)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add branch" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Reviewer workload" })).toBeVisible();
   await expect(page.getByText(/admin-only operational counts by clinical reviewer/)).toBeVisible();
   const workloadRes = await page.request.get("/api/analytics/reviewers?days=30");

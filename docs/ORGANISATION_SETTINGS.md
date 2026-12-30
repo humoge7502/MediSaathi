@@ -1,7 +1,7 @@
 # ORGANISATION_SETTINGS — the organisation display name (P5-7)
 
 **Document ID:** OPS-ORG-001
-**Date:** 2026-12-29
+**Date:** 2026-12-30
 **Status:** implemented and tested. The only editable organisation setting in
 this build is its display name.
 
@@ -40,10 +40,11 @@ file or loading sentence was introduced.
 
 ## Tests and evidence
 
-- `apps/web/tests/org-settings.test.ts` — **4 tests / 35 assertions** against a
+- `apps/web/tests/org-settings.test.ts` — **8 tests / 75 assertions** against a
   temp Prisma SQLite DB: admin/owner read of own org; foreign org isolation;
   non-admin 403; missing org 404; trimmed update; audit old/new name and actor;
-  dev-open read/update (read allowed, update 401); invalid name 400s.
+  dev-open read/update (read allowed, update 401); invalid name 400s; four
+  branch-registry tests (see `docs/ORGANISATION_BRANCHES.md`).
 - Auth e2e `apps/web/e2e-auth/auth.spec.ts` (18 tests) extends the existing
   owner test with GET, rename and restore over real HTTP; viewer 403 includes
   `/api/org/settings`.
@@ -55,7 +56,10 @@ file or loading sentence was introduced.
 
 ## Not built
 
-- No organisation registration UI, branches, timezone/locale/address/logo
-  settings, subscription plan switch, email delivery or branch-level analytics.
+- No organisation registration UI, timezone/locale/address/logo settings,
+  subscription plan switch, email delivery or branch-level analytics. The
+  branch registry foundation is documented separately in
+  `docs/ORGANISATION_BRANCHES.md`; staff/patient branch assignment and
+  branch-scoped access are not built.
 - No self-service organisation name change for non-admins and no ownership
   transfer flow.

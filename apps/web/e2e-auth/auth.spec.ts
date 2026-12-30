@@ -170,12 +170,12 @@ test.describe("authentication enforced over HTTP", () => {
     await login(request, "viewer@e2e.invalid");
     expect((await request.get("/api/metrics")).status()).toBe(200);
 
-    for (const path of ["/api/family", "/api/queue", "/api/verify", "/api/plans", "/api/doses/action", "/api/seed", "/api/staff/users/role", "/api/staff/users/status"]) {
+    for (const path of ["/api/family", "/api/queue", "/api/verify", "/api/plans", "/api/doses/action", "/api/seed", "/api/staff/users/role", "/api/staff/users/status", "/api/org/branches"]) {
       const res = await request.post(path, { data: {} });
       expect(res.status(), path).toBe(403);
       expect(await res.json(), path).toEqual({ ok: false, error: "forbidden for this role" });
     }
-    for (const path of ["/api/billing/overview", "/api/analytics/reviewers", "/api/analytics/reviewers/export", "/api/audit", "/api/audit/export", "/api/ai/failures", "/api/staff/users", "/api/org/settings"]) {
+    for (const path of ["/api/billing/overview", "/api/analytics/reviewers", "/api/analytics/reviewers/export", "/api/audit", "/api/audit/export", "/api/ai/failures", "/api/staff/users", "/api/org/settings", "/api/org/branches"]) {
       expect((await request.get(path)).status(), path).toBe(403);
     }
   });
@@ -191,6 +191,7 @@ test.describe("authentication enforced over HTTP", () => {
     expect((await request.get("/api/billing/overview")).status()).toBe(403);
     expect((await request.get("/api/analytics/reviewers")).status()).toBe(403);
     expect((await request.get("/api/analytics/reviewers/export")).status()).toBe(403);
+    expect((await request.get("/api/org/branches")).status()).toBe(403);
   });
 
   test("clinician can reach clinical writes but not admin writes", async ({ request }) => {
@@ -201,6 +202,7 @@ test.describe("authentication enforced over HTTP", () => {
     expect((await request.get("/api/billing/overview")).status()).toBe(403);
     expect((await request.get("/api/analytics/reviewers")).status()).toBe(403);
     expect((await request.get("/api/analytics/reviewers/export")).status()).toBe(403);
+    expect((await request.get("/api/org/branches")).status()).toBe(403);
   });
 
   test("owner can read the admin-only billing overview (payment collection disabled)", async ({ request }) => {
@@ -222,6 +224,7 @@ test.describe("authentication enforced over HTTP", () => {
     expect(reviewersBody.data.workload.windowDays).toBe(30);
     expect(Array.isArray(reviewersBody.data.workload.reviewers)).toBe(true);
     expect((await request.get("/api/analytics/reviewers/export?days=30")).status()).toBe(200);
+    expect((await request.get("/api/org/branches")).status()).toBe(200);
     expect((await request.get("/api/audit")).status()).toBe(200);
     const exportRes = await request.get("/api/audit/export");
     expect(exportRes.status()).toBe(200);

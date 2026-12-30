@@ -61,13 +61,21 @@ interface StaffMember {
   isSelf: boolean;
 }
 
+interface OrgBranch {
+  id: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 async function fetchTeamData() {
-  const [r, auditData, aiData, staffData, settingsData] = await Promise.all([
+  const [r, auditData, aiData, staffData, settingsData, branchesData] = await Promise.all([
     api<{ invitations: Invitation[] }>("/api/staff/invitations"),
     api<{ events: AuditEvent[] }>("/api/audit?limit=20"),
     api<{ failures: AiFailure[] }>("/api/ai/failures?limit=20"),
     api<{ staff: StaffMember[]; canManage: boolean }>("/api/staff/users"),
     api<{ organization: { id: string; name: string } }>("/api/org/settings"),
+    api<{ branches: OrgBranch[] }>("/api/org/branches"),
   ]);
   return {
     invitations: r.invitations,
@@ -76,6 +84,7 @@ async function fetchTeamData() {
     staff: staffData.staff,
     canManage: staffData.canManage,
     organizationName: settingsData.organization.name,
+    branches: branchesData.branches,
   };
 }
 
@@ -98,6 +107,9 @@ export function TeamPanel() {
   const [staffBusy, setStaffBusy] = useState(false);
   const [orgNameDraft, setOrgNameDraft] = useState("");
   const [orgNameBusy, setOrgNameBusy] = useState(false);
+  const [branches, setBranches] = useState<OrgBranch[] | null>(null);
+  const [branchName, setBranchName] = useState("");
+  const [branchBusy, setBranchBusy] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -108,6 +120,7 @@ export function TeamPanel() {
       setStaffMembers(data.staff);
       setCanManageStaff(data.canManage);
       setOrgNameDraft(data.organizationName);
+      setBranches(data.branches);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load team data");
     }
@@ -124,6 +137,7 @@ export function TeamPanel() {
         setStaffMembers(data.staff);
         setCanManageStaff(data.canManage);
         setOrgNameDraft(data.organizationName);
+        setBranches(data.branches);
       })
       .catch((e) => {
         if (!cancelled) setError(e instanceof Error ? e.message : "Could not load team data");
@@ -229,6 +243,24 @@ export function TeamPanel() {
     }
   }
 
+  async function createBranch(e: React.FormEvent) {
+    e.preventDefault();
+    if (!branchName.trim()) return;
+    setBranchBusy(true);
+    setNotice(null);
+    setError(null);
+    try {
+      await post<{ branch: OrgBranch }>("/api/org/branches", { name: branchName.trim() });
+      setBranchName("");
+      setNotice("Branch created.");
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not create the branch");
+    } finally {
+      setBranchBusy(false);
+    }
+  }
+
   async function toggleStaffDisabled(member: StaffMember) {
     const disable = member.disabledAt === null;
     setStaffBusy(true);
@@ -319,6 +351,52 @@ export function TeamPanel() {
           </button>
         </div>
       </form>
+
+      <section aria-labelledby="org-branches-heading" className="vy-hairline-card space-y-3 p-5">
+        <div>
+          <h2 id="org-branches-heading" className="vy-serif text-lg">
+            Branches
+          </h2>
+          <p className="mt-1 max-w-3xl text-xs text-muted-foreground">
+            Organisation branch registry (admin-only). Branches are a foundation for future staff/patient assignment;
+            assignment and per-branch access are not built yet.
+          </p>
+        </div>
+        {(branches ?? []).length === 0 ? (
+          <p className="text-xs text-muted-foreground">No branches yet.</p>
+        ) : (
+          <ul className="space-y-1 text-sm" aria-label="Organisation branches">
+            {(branches ?? []).map((branch) => (
+              <li key={branch.id} className="border-b py-1.5 text-xs last:border-0">
+                {branch.name}
+              </li>
+            ))}
+          </ul>
+        )}
+        <form onSubmit={createBranch} className="flex flex-wrap items-end gap-3">
+          <div className="min-w-[14rem] flex-1">
+            <label htmlFor="branch-name" className="text-xs font-medium">
+              Branch name
+            </label>
+            <input
+              id="branch-name"
+              type="text"
+              maxLength={80}
+              value={branchName}
+              onChange={(e) => setBranchName(e.target.value)}
+              disabled={!canManageStaff || branchBusy}
+              className="mt-1 w-full rounded-full border bg-background px-3 py-1.5 text-xs outline-none focus:ring-2 focus:ring-[color:var(--ring)] disabled:opacity-40"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={!canManageStaff || branchBusy || !branchName.trim()}
+            className="rounded-full border px-4 py-1.5 text-xs font-semibold transition-colors hover:bg-secondary disabled:opacity-40"
+          >
+            {branchBusy ? "Adding…" : "Add branch"}
+          </button>
+        </form>
+      </section>
 
       <form onSubmit={create} className="vy-hairline-card space-y-3 p-5">
         <div className="flex flex-wrap items-end gap-3">

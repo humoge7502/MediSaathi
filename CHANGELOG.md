@@ -3,6 +3,39 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - organisation branch registry foundation (P5-1/P5-9)
+
+Enterprise workspace, 2026-12-30:
+
+- Added an additive `Branch` model (`organizationId` cascade FK, unique
+  organisation+name, index) and `Organization.branches`. Branches start empty;
+  no staff/patient branch assignment, branch-scoped access, per-branch analytics
+  or branch deletion is modelled yet.
+- Added `src/lib/org-branches.ts` (`listOrgBranches`, `createOrgBranch`,
+  `renameOrgBranch`) and admin-only `GET/POST/PATCH /api/org/branches`. Names
+  trim to 1–80 characters with no control characters; duplicates are 409;
+  foreign/missing branches are 404; mutations require a real authenticated actor
+  and audit `org.branch_created` / `org.branch_renamed` with org/actor. The
+  dev-open anonymous owner can list but cannot write.
+- Team tab **Branches** section lists the organisation's branches and offers an
+  **Add branch** form (maxLength 80, `canManage` gating, existing
+  StatusLine/AlertLine). Rename is API-only; there is no delete API.
+- Extended `tests/org-settings.test.ts` to **8 tests / 75 assertions** (four
+  branch tests). Auth e2e adds branch-route viewer/caregiver/clinician 403 and
+  owner 200 (18/18); Team e2e seeds a temporary branch and asserts Branches/Add
+  branch plus axe (1/1); WCAG 2.2 + theme **26/26**. Full web suite **785 tests
+  / 49 files / 12 478 assertions**, 0 fail; API unchanged at 600. Typecheck,
+  lint and next build pass.
+- Docs updated: ORGANISATION_BRANCHES, ORGANISATION_SETTINGS,
+  ARCHITECTURE_CURRENT, ACCESS_CONTROL_MATRIX, SECURITY_TEST_REPORT, tracker
+  P5-1/P5-9/P7-1, TECH_DEBT RES-74, RELEASE_READINESS, counts and CHANGELOG.
+  Release decision unchanged: NOT READY FOR EXTERNAL PILOT; human decisions
+  remain blocked.
+
+### Gates
+`bun run test` **785 tests / 49 files / 12 478 assertions, 0 fail**. API
+unchanged at 600. `bun run typecheck`, `bun run lint` and `bun run build` pass.
+
 ## [Unreleased] - reviewer-workload CSV export (P5-3)
 
 Operational reporting, 2026-12-30:
