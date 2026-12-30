@@ -145,11 +145,12 @@ row is `VERIFIED` for anything that depends on a human decision.
 
 | ID | Task | Status | Evidence |
 |---|---|---|---|
-| P7-1 | Full suite green | **TESTED** | API 634; web **793 tests / 50 files / 12 564 assertions**; test runner uses `--isolate=global` (RES-67); tsc + eslint; next build; parity 164/164 v13; selftest 18/18; eval gate passed |
+| P7-1 | Full suite green | **TESTED** | API 642; web **793 tests / 50 files / 12 564 assertions**; test runner uses `--isolate=global` (RES-67); tsc + eslint; next build; parity 164/164 v13; selftest 18/18; eval gate passed |
 | P7-2 | Process-global rate limiter test isolation | **TESTED** | `apps/api/tests/conftest.py` autouse fixture; full suite 577 in one run (`7527104`) |
 | P7-3 | Documented counts derived, not hand-typed | **TESTED** | `tools/check_claims.py --tier api|web` both OK after each count move |
 | P7-4 | CI green on PR #1 | **TESTED** | PR #1 head `37c7ee1`: run `52105902594` **success** after one rerun — the first attempt failed only `e2e/pwa-delivery.spec.ts` ("a reminder … is not announced again on reopen"), a time-window-dependent headed test documented as needing a dose 2–180 min ahead of the real clock; it passed on rerun with no code change (a flake, recorded). Earlier head `9ddc5c2` was green too (run `52104855337`). `mergeable: MERGEABLE`, `mergeStateStatus: CLEAN`. Resolved by merging origin/master (LF dataset hashing, licence detection), fixing demo-check for the H-09 gate, and regenerating the manifest (`59d936cad6bacd07`). |
 | P7-5 | Accessibility / performance / backup-restore tests | **NOT_STARTED** this pass | existing e2e not re-run |
+| P7-6 | One-command release gate (Phase Seven) | **TESTED (gate) / FAILS BY DESIGN** | 2026-12-30: `tools/release_gate.py` composes four gates into one verdict — `dataset_rights` (commercial mode of `tools/check_dataset_approval.py`: 7 blocked datasets, HRD-01..06/08), `rule_approval` (commercial mode of `tools/check_rule_registry.py`: 23 families `draft`, T6 = 0, HRD-12), `data_manifest` (`ml/manifest.py:verify_manifest`) and `rule_registry_derived` (`tools/build_rule_registry.py:diff_against_file`); blockers carry their `human_decision_ref`; `--json`; exit 0 only when every gate passes. Today **NOT READY** (7 dataset blockers + 30 rule blockers; the two engineering gates PASS). 8 tests (`apps/api/tests/test_release_gate.py`; API 634 → 642); `make release-gate`. Not a CI step on purpose; does not re-run suites/typecheck/browser gates (CI owns those). `docs/RELEASE_GATE.md`. |
 
 ---
 
@@ -198,7 +199,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 
 | Question | Answer, 2026-12-30 |
 |---|---|
-| Do the software gates pass on this branch? | **Yes** — API 634, web 793 / 50 files / 12 564 assertions, parity 164/164, eval gate, claims gates, lint, typecheck, next build |
+| Do the software gates pass on this branch? | **Yes** — API 642, web 793 / 50 files / 12 564 assertions, parity 164/164, eval gate, claims gates, lint, typecheck, next build |
 | Is the branch mergeable into master? | **Yes** — PR #1 `MERGEABLE`/`CLEAN`, CI run `52104855337` **success** on head `9ddc5c2` (master was merged in, not force-pushed; the PR itself has **not** been merged) |
 | Can the product be sold? | **No** — 7 of 8 clinical datasets blocked by licence; HRD-01..09 unresolved |
 | Is a child still screened against adult maxima? | **No** (both tiers refuse since `6acaed9`/`b105d74`) — but the boundary is not clinically approved (HRD-10) |

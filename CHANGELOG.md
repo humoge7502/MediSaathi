@@ -33,6 +33,15 @@ Audit integrity, 2026-12-30:
 unchanged; API suite 634 passed on the same working tree. `bun run typecheck`, `bun run lint` and
 `bun run build` pass.
 
+## [Unreleased] - one-command release gate (Phase Seven, P7-6)
+
+Release engineering, 2026-12-30:
+
+- Added `tools/release_gate.py` (`make release-gate`): composes the commercial dataset gate, the commercial rule-registry gate, `data/manifest.json` verification and rule-registry staleness into one verdict with `--json` output; blockers carry their human-decision refs (HRD-01..06, HRD-08, HRD-12 today).
+- Today the gate reports **NOT READY** — the two engineering gates pass, the two human gates (dataset rights, rule approval) fail, by design and honestly.
+- Added `tests/test_release_gate.py` (8 tests, API 634 -> 642) and `docs/RELEASE_GATE.md`; added the tracker row P7-6.
+- It is deliberately not a CI step and does not re-run the suites: CI owns those.
+
 ## [Unreleased] - clinical rule registry: per-rule provenance and approval gate (P2-7)
 
 Clinical governance, 2026-12-30:

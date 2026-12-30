@@ -10,7 +10,7 @@ PY ?= python3
 API_DIR := apps/api
 WEB_DIR := apps/web
 
-.PHONY: setup test lint eval ablation audit data-check claims-check demo-check bake-judge run parity parity-py experiments experiments-quick evidence binder web web-build web-typecheck web-selftest web-test web-check web-e2e db-push docker container-pins prove-atomicity bench clean
+.PHONY: setup test lint eval ablation audit data-check claims-check release-gate demo-check bake-judge run parity parity-py experiments experiments-quick evidence binder web web-build web-typecheck web-selftest web-test web-check web-e2e db-push docker container-pins prove-atomicity bench clean
 
 setup:            ## install contracts + api (editable) and dev deps
 	cd packages/contracts && $(PY) -m pip install -e . -q
@@ -47,6 +47,9 @@ data-check:       ## derived-data gates: one identity per drug, no brand keyed t
 
 claims-check:     ## re-derive every documented suite count from a real run (TD-16's remainder): bun test + pytest, then each doc site that quotes them
 	$(PY) tools/check_claims.py --tier all
+
+release-gate:     ## the one command before a release: commercial dataset gate + commercial rule-approval gate + provenance freshness (fails today, by design: 7 datasets blocked, 23 rule families draft, T6 = 0)
+	$(PY) tools/release_gate.py
 
 parity:           ## cross-engine parity gate (ADR-0012/MED-015): both planes must agree on every case in the shared golden corpus (needs bun)
 	$(MAKE) -s parity-py
