@@ -18,7 +18,14 @@ import { readFileSync } from "node:fs";
 
 process.env.MEDISAATHI_TRUST_PROXY = "0"; // pin the unproxied law for this suite
 
-const { allow, clientKey, originAllowed, envPositiveNumber, familyCodeRateKey } = await import("../src/proxy");
+const {
+  allow,
+  clientKey,
+  originAllowed,
+  envPositiveNumber,
+  familyCodeRateKey,
+  cookieMutationAllowed,
+} = await import("../src/proxy");
 const proxyFn = (await import("../src/proxy")).proxy;
 
 const MINUTE = 60_000;
@@ -183,6 +190,57 @@ describe("originAllowed (cross-origin mutation defense)", () => {
 
   test("lookalike hosts are rejected (suffix spoof)", () => {
     expect(originAllowed("http://localhost:3000.evil.example", "localhost:3000")).toBe(false);
+  });
+});
+
+describe("cookieMutationAllowed (P3-17 defense-in-depth)", () => {
+  const host = "localhost:3000";
+  const session = { cookie: "medisaathi_session=live" };
+
+  test("same-origin Origin or Fetch Metadata permits a cookie-authenticated mutation", () => {
+    expect(cookieMutationAllowed(new Headers({ ...session, origin: `http://${host}` }), host)).toBe(true);
+    expect(cookieMutationAllowed(new Headers({ ...session, "sec-fetch-site": "same-origin" }), host)).toBe(true);
+    expect(cookieMutationAllowed(new Headers({ ...session, "sec-fetch-site": "none" }), host)).toBe(true);
+  });
+
+  test("a cookie-authenticated mutation with no browser metadata is rejected", () => {
+    expect(cookieMutationAllowed(new Headers(session), host)).toBe(false);
+  });
+
+  test("cross-origin and sibling same-site metadata are rejected even with a valid Origin absent", () => {
+    expect(cookieMutationAllowed(new Headers({ ...session, "sec-fetch-site": "cross-site" }), host)).toBe(false);
+    expect(cookieMutationAllowed(new Headers({ ...session, "sec-fetch-site": "same-site" }), host)).toBe(false);
+    expect(cookieMutationAllowed(
+      new Headers({ origin: `http://${host}`, "sec-fetch-site": "cross-site" }),
+      host,
+    )).toBe(false);
+    expect(cookieMutationAllowed(new Headers({ ...session, origin: "https://evil.example" }), host)).toBe(false);
+  });
+
+  test("cookie-less non-browser clients remain allowed without Origin", () => {
+    expect(cookieMutationAllowed(new Headers(), host)).toBe(true);
+    expect(cookieMutationAllowed(new Headers({ cookie: "other=1" }), host)).toBe(true);
+    expect(cookieMutationAllowed(new Headers({ cookie: "other_medisaathi_session=live" }), host)).toBe(true);
+  });
+
+  test("the proxy rejects a session-cookie mutation with no Origin or Fetch Metadata", async () => {
+    const req = {
+      method: "POST",
+      headers: new Headers(session),
+      nextUrl: new URL("http://localhost:3000/api/verify"),
+    } as Parameters<typeof proxyFn>[0];
+    const res = await proxyFn(req);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ ok: false, error: "cross-origin mutation rejected" });
+  });
+
+  test("the proxy admits a cookie mutation carrying same-origin Fetch Metadata", async () => {
+    const req = {
+      method: "POST",
+      headers: new Headers({ ...session, "sec-fetch-site": "same-origin" }),
+      nextUrl: new URL("http://localhost:3000/api/verify"),
+    } as Parameters<typeof proxyFn>[0];
+    expect((await proxyFn(req)).status).not.toBe(403);
   });
 });
 

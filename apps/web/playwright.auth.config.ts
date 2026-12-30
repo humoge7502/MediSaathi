@@ -28,6 +28,11 @@ export default defineConfig({
   reporter: [["list"]],
   use: {
     baseURL: "http://localhost:3458",
+    // APIRequestContext does not send a browser Origin. Every same-origin page
+    // mutation does, so give the auth HTTP fixture the equivalent evidence; it
+    // reaches the authorization checks instead of stopping at the P3-17 CSRF
+    // gate. Per-request headers (the cross-origin rejection case) override it.
+    extraHTTPHeaders: { origin: "http://localhost:3458" },
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "node:crypto";
 import { sharedRateConfig } from "@/lib/rate-config";
 import { CODE_RE } from "@/lib/join-code";
+import { SESSION_COOKIE } from "@/lib/session-cookie";
 
 /**
  * Proxy for the /api/* surface: request-ID correlation + per-client
@@ -41,10 +42,12 @@ import { CODE_RE } from "@/lib/join-code";
  *    code is hashed into the bucket key, never stored in a key or log.
  *  - Memory is bounded: at most MAX_KEYS buckets; eviction removes the
  *    OLDEST keys (insertion-order approximation of LRU), never clear-all.
- *  - Mutations carry a same-origin check (defense in depth for the day
- *    cookie sessions exist — audit finding MS-10). Cross-origin JSON POSTs
- *    are rejected before any handler runs; same-origin and server-to-server
- *    callers without an Origin header pass.
+ *  - Mutations carry a same-origin check (audit finding MS-10 / P3-17).
+ *    Cross-origin requests are rejected before any handler runs. A
+ *    cookie-authenticated mutation also needs browser evidence: either an
+ *    `Origin` matching Host or `Sec-Fetch-Site: same-origin|none`. A session
+ *    cookie with neither is refused. Cookie-less non-browser calls (for example
+ *    a public login POST) are still allowed without `Origin`.
  */
 
 /**
@@ -173,6 +176,39 @@ export function originAllowed(origin: string | null, host: string): boolean {
   }
 }
 
+/** Exact cookie-name membership, not a substring search: a cookie such as
+ *  `other_medisaathi_session=...` must not make a request look authenticated. */
+export function hasSessionCookie(headers: Headers): boolean {
+  const raw = headers.get("cookie");
+  if (!raw) return false;
+  return raw.split(";").some((part) => {
+    const trimmed = part.trim();
+    const eq = trimmed.indexOf("=");
+    if (eq <= 0) return false;
+    return trimmed.slice(0, eq) === SESSION_COOKIE && trimmed.slice(eq + 1).trim().length > 0;
+  });
+}
+
+/** P3-17: decide a mutation's CSRF admissibility.
+ *
+ *  - A provided Origin must match Host.
+ *  - A provided Sec-Fetch-Site must be `same-origin` or `none`; sibling
+ *    `same-site` is not trusted.
+ *  - With both browser signals absent, a request carrying a session cookie is
+ *    rejected. Cookie-less non-browser clients remain allowed.
+ */
+export function cookieMutationAllowed(headers: Headers, host: string): boolean {
+  const origin = headers.get("origin");
+  const fetchSite = headers.get("sec-fetch-site");
+  if (origin !== null && !originAllowed(origin, host)) return false;
+  if (fetchSite !== null) {
+    const site = fetchSite.trim().toLowerCase();
+    if (site !== "same-origin" && site !== "none") return false;
+  }
+  if (origin !== null || fetchSite !== null) return true;
+  return !hasSessionCookie(headers);
+}
+
 /** Per-code rate-limit bucket for a caregiver bearer credential. The raw code
  *  is hashed before it enters any key; invalid formats get no code bucket and
  *  are refused by the route. Exported for the contract tests. */
@@ -194,8 +230,9 @@ export async function proxy(req: NextRequest) {
   if (isApi) {
     const isWrite = WRITE_METHODS.has(req.method);
 
-    // MS-10: reject cross-origin mutations before any handler runs.
-    if (isWrite && !originAllowed(req.headers.get("origin"), req.headers.get("host") ?? "")) {
+    // MS-10/P3-17: reject cross-origin and cookie-authenticated no-metadata
+    // mutations before any handler runs.
+    if (isWrite && !cookieMutationAllowed(req.headers, req.headers.get("host") ?? "")) {
       const res = NextResponse.json(
         { ok: false, error: "cross-origin mutation rejected" },
         { status: 403 }

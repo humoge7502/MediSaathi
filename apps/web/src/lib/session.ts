@@ -47,14 +47,14 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { ROLES, isRole, type Role } from "@/lib/roles";
+import { SESSION_COOKIE } from "@/lib/session-cookie";
 
 // Re-exported so the long-standing imports from "@/lib/session" keep working;
 // the vocabulary itself lives in the client-safe @/lib/roles module.
 export { ROLES, isRole };
 export type { Role };
+export { SESSION_COOKIE };
 
-/** The cookie name. Prefixed so it cannot collide with a framework cookie. */
-export const SESSION_COOKIE = "medisaathi_session";
 /** The selected-patient cookie for multi-patient organisations. It is not an
  *  authentication credential: every use re-verifies the patient belongs to the
  *  authenticated principal's organisation. */
