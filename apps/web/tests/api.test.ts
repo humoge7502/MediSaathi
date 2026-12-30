@@ -206,11 +206,11 @@ describe("plan lifecycle (verify -> plan -> doses -> guardrail)", () => {
 });
 
 describe("family circle", () => {
-  test("linking a caregiver returns a 6-char CSPRNG join code", async () => {
+  test("linking a caregiver returns a 26-char CSPRNG join code", async () => {
     const res = await familyPOST(jsonReq("http://localhost/api/family", { caregiverName: "Ravi", relation: "son" }));
     const b = await body(res);
     expect(b.ok).toBe(true);
-    expect(b.data!.joinCode as string).toMatch(/^[A-Z2-9]{6}$/);
+    expect(b.data!.joinCode as string).toMatch(/^[A-Z2-9]{26}$/);
   });
 
   test("malformed eventId is rejected before any lookup", async () => {

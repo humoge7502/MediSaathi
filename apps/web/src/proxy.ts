@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createHash } from "node:crypto";
 import { sharedRateConfig } from "@/lib/rate-config";
+import { CODE_RE } from "@/lib/join-code";
 
 /**
  * Proxy for the /api/* surface: request-ID correlation + per-client
@@ -34,6 +36,9 @@ import { sharedRateConfig } from "@/lib/rate-config";
  *    from the generic write/read limits, so credential attempts cannot consume
  *    the ordinary API budget and are capped more tightly. It still counts all
  *    login POSTs, successful or not; account lockout is a separate policy.
+ *  - GET /api/family with `Authorization: Bearer <join code>` gets a second,
+ *    per-code sliding window (P3-16) on top of the per-client read budget. The
+ *    code is hashed into the bucket key, never stored in a key or log.
  *  - Memory is bounded: at most MAX_KEYS buckets; eviction removes the
  *    OLDEST keys (insertion-order approximation of LRU), never clear-all.
  *  - Mutations carry a same-origin check (defense in depth for the day
@@ -68,6 +73,8 @@ const READ_LIMIT = envPositiveNumber(process.env.MEDISAATHI_RATE_READ, 300);
 const READ_WINDOW_MS = envPositiveNumber(process.env.MEDISAATHI_RATE_READ_WINDOW, 60) * 1000;
 const LOGIN_LIMIT = envPositiveNumber(process.env.MEDISAATHI_RATE_LOGIN, 10);
 const LOGIN_WINDOW_MS = envPositiveNumber(process.env.MEDISAATHI_RATE_LOGIN_WINDOW, 60) * 1000;
+const FAMILY_LIMIT = envPositiveNumber(process.env.MEDISAATHI_RATE_FAMILY, 20);
+const FAMILY_WINDOW_MS = envPositiveNumber(process.env.MEDISAATHI_RATE_FAMILY_WINDOW, 60) * 1000;
 const TRUST_PROXY = process.env.MEDISAATHI_TRUST_PROXY === "1";
 const MAX_KEYS = 10_000;
 const EVICT_BATCH = 1_000;
@@ -166,6 +173,16 @@ export function originAllowed(origin: string | null, host: string): boolean {
   }
 }
 
+/** Per-code rate-limit bucket for a caregiver bearer credential. The raw code
+ *  is hashed before it enters any key; invalid formats get no code bucket and
+ *  are refused by the route. Exported for the contract tests. */
+export function familyCodeRateKey(authorization: string | null): string | null {
+  if (!authorization) return null;
+  const match = /^Bearer[ \t]+(\S+)$/i.exec(authorization.trim());
+  if (!match || !CODE_RE.test(match[1])) return null;
+  return `f:${createHash("sha256").update(match[1]).digest("hex")}`;
+}
+
 export async function proxy(req: NextRequest) {
   const requestId =
     req.headers.get("x-request-id") && REQUEST_ID_RE.test(req.headers.get("x-request-id")!)
@@ -196,10 +213,26 @@ export async function proxy(req: NextRequest) {
     // would 429 its first POST after ~60 combined hits, which is wrong.
     const key = `${isLogin ? "l" : isWrite ? "w" : "r"}:${clientKey(req.headers)}`;
 
-    if (!(await allowRequest(key, limit, window, Date.now()))) {
+    const now = Date.now();
+    if (!(await allowRequest(key, limit, window, now))) {
       const res = NextResponse.json(
         { ok: false, error: "rate limit exceeded; slow down and retry" },
         { status: 429, headers: { "retry-after": String(Math.ceil(window / 1000)) } }
+      );
+      res.headers.set("x-request-id", requestId);
+      return res;
+    }
+
+    // P3-16: a caregiver code is a bearer credential, so cap attempts against
+    // one code across clients as well as the per-client read budget above.
+    const familyKey =
+      req.method === "GET" && req.nextUrl.pathname === "/api/family"
+        ? familyCodeRateKey(req.headers.get("authorization"))
+        : null;
+    if (familyKey && !(await allowRequest(familyKey, FAMILY_LIMIT, FAMILY_WINDOW_MS, now))) {
+      const res = NextResponse.json(
+        { ok: false, error: "rate limit exceeded; slow down and retry" },
+        { status: 429, headers: { "retry-after": String(Math.ceil(FAMILY_WINDOW_MS / 1000)) } }
       );
       res.headers.set("x-request-id", requestId);
       return res;

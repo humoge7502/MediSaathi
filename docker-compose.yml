@@ -82,6 +82,9 @@ services:
       # Threat T6: dedicated budget for POST /api/auth/login (all attempts).
       - MEDISAATHI_RATE_LOGIN=${MEDISAATHI_RATE_LOGIN:-10}
       - MEDISAATHI_RATE_LOGIN_WINDOW=${MEDISAATHI_RATE_LOGIN_WINDOW:-60}
+      # P3-16: per-code caregiver bearer budget, across clients.
+      - MEDISAATHI_RATE_FAMILY=${MEDISAATHI_RATE_FAMILY:-20}
+      - MEDISAATHI_RATE_FAMILY_WINDOW=${MEDISAATHI_RATE_FAMILY_WINDOW:-60}
       # SEC-005/TD-18: optional same-host shared limiter (web Prisma DB,
       # RateLimitHit table). `memory` is the default; `sqlite` needs the same
       # >=16-char key secret across web workers. Cross-host needs Redis.

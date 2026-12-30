@@ -14,17 +14,29 @@ export const dynamic = "force-dynamic";
 // Event ids are cuids; anything else is malformed input, not a lookup.
 const EVENT_ID_RE = /^[a-z0-9]{20,36}$/i;
 
-/** GET /api/family?code=XXXX — caregiver feed by join code (or unfiltered for the patient view). */
+/** GET /api/family — caregiver feed with `Authorization: Bearer <code>` (or the
+ *  authenticated patient view with no body/credential). Codes are never accepted
+ *  in a URL: query strings leak into logs and browser history. */
 export async function GET(req: Request) {
   // `new URL(req.url)` rather than `req.nextUrl`, so the handler is testable
   // with a plain Request (same law as the queue routes).
-  const code = new URL(req.url).searchParams.get("code");
+  const url = new URL(req.url);
+  if (url.searchParams.has("code")) {
+    return fail("Family codes are not accepted in the URL; send Authorization: Bearer", 400);
+  }
+  const authorization = req.headers.get("authorization");
+  let code: string | null = null;
+  if (authorization !== null) {
+    const bearer = /^Bearer[ \t]+(\S+)$/i.exec(authorization.trim());
+    if (!bearer || !CODE_RE.test(bearer[1])) return fail("Invalid family code", 403);
+    code = bearer[1];
+  }
 
   // SEC-001 / SEC-007: TWO ways in, and they are not the same authority.
   //
-  // A caller presenting a valid join CODE is a caregiver: the code is the
-  // capability, it is drawn uniformly, it is disclosed once at issuance, and
-  // the query below scopes it to this patient. Requiring a session as well
+  // A caller presenting a valid join CODE in the Authorization header is a
+  // caregiver: the code is the capability, it is drawn uniformly, disclosed once
+  // at issuance, and the lookup below scopes it to this patient. Requiring a session as well
   // would mean a family member cannot check on a relative without an account —
   // which is the entire point of the feature.
   //
@@ -57,10 +69,13 @@ export async function GET(req: Request) {
   }
   if (!patient) return ok({ patient: null, links: [], events: [] });
 
-  const links = await db.caregiverLink.findMany({
+  const allLinks = await db.caregiverLink.findMany({
     where: { patientId: patient.id, revokedAt: null },
     orderBy: { createdAt: "desc" },
   });
+  // Legacy six-symbol codes are retired. Keep their rows for history, but do
+  // not present their hints as if they were usable credentials in the circle.
+  const links = allLinks.filter((l) => CODE_RE.test(l.code));
   const events = await db.escalationEvent.findMany({
     where: { patientId: patient.id },
     orderBy: { createdAt: "desc" },

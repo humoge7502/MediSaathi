@@ -12,7 +12,7 @@ const LINK_ID_RE = /^[a-z0-9]{20,36}$/i;
 /**
  * POST /api/family/revoke — revoke one caregiver link for the patient this
  * caller's organisation serves. The linked code is refused afterwards by both
- * the caregiver feed (GET ?code=) and acknowledgement-by-code. Another
+ * the caregiver feed (GET /api/family with Authorization: Bearer) and acknowledgement-by-code. Another
  * patient's link id answers exactly like a missing/revoked id (404); the owner
  * never sees another patient's code or name. Capability: care_write.
  */

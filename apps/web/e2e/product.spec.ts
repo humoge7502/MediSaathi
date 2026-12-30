@@ -22,6 +22,7 @@
  * `src/app/api/seed/route.ts` and its test in `tests/seed-gate.test.ts`).
  */
 import { test, expect, request, type APIRequestContext } from "@playwright/test";
+import { CODE_LENGTH } from "../src/lib/join-code";
 
 const BASE = "http://localhost:3457";
 
@@ -377,11 +378,19 @@ test("family: a join code renders once, re-opening hides it, and revocation kill
   // survive that fetch instead of being cleared by it.
   await expect(page.getByText(code, { exact: true })).toBeVisible();
 
+  // The caregiver view uses the code as a bearer credential, not in the URL.
+  await page.getByLabel("Family join code").fill(code);
+  await page.getByRole("button", { name: "Open feed" }).click();
+  await expect(page.getByText("Caregiver view", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Leave caregiver view" })).toBeVisible();
+  await page.getByRole("button", { name: "Leave caregiver view" }).click();
+  await expect(page.getByText("Family circle", { exact: true })).toBeVisible();
+
   // Re-mounting the panel re-reads GET /api/family, which carries hints only.
   // The credential must be absent from the DOM entirely, not merely hidden.
   await openWorkspace(page);
   await page.getByRole("button", { name: "Family", exact: true }).click();
-  await expect(page.getByText("••••••")).toBeVisible();
+  await expect(page.getByText("•".repeat(CODE_LENGTH))).toBeVisible();
   expect(await page.content()).not.toContain(code);
 
   // The active link can be revoked from the patient view; the credential then
@@ -396,6 +405,10 @@ test("family: a join code renders once, re-opening hides it, and revocation kill
   await expect(
     page.getByText(`Caregiver access revoked for ${caregiverName}. Their code no longer works.`),
   ).toBeVisible();
-  const dead = await page.request.get(`/api/family?code=${code}`);
+  const queryRefused = await page.request.get(`/api/family?code=${code}`);
+  expect(queryRefused.status()).toBe(400);
+  const dead = await page.request.get("/api/family", {
+    headers: { authorization: `Bearer ${code}` },
+  });
   expect(dead.status()).toBe(403);
 });

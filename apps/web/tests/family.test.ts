@@ -63,7 +63,7 @@ beforeAll(async () => {
 const { GET, POST } = await import("@/app/api/family/route");
 const { POST: revokePOST } = await import("@/app/api/family/revoke/route");
 const { POST: dosePOST } = await import("@/app/api/doses/action/route");
-const { familyCode } = await import("@/lib/join-code");
+const { familyCode, CODE_LENGTH, CODE_ENTROPY_BITS, CODE_ALPHABET } = await import("@/lib/join-code");
 const { db } = await import("@/lib/db");
 
 const URL = "http://localhost/api/family";
@@ -78,9 +78,11 @@ async function post(body: unknown) {
   return { status: res.status, json: await read(res) };
 }
 
-/** GET /api/family[?query]. */
-async function get(query = "") {
-  const res = await GET(new Request(`${URL}${query}`) as unknown as Parameters<typeof GET>[0]);
+/** GET /api/family; the optional code is the bearer credential, never a query. */
+async function get(query = "", code?: string) {
+  const headers: Record<string, string> = {};
+  if (code) headers.authorization = `Bearer ${code}`;
+  const res = await GET(new Request(`${URL}${query}`, { headers }) as unknown as Parameters<typeof GET>[0]);
   return { status: res.status, json: await read(res) };
 }
 
@@ -108,10 +110,13 @@ const read = async (res: Response) => (await res.json()) as {
 };
 
 describe("the join code", () => {
-  test("is six symbols from the read-aloud alphabet, and not a biased draw", () => {
+  test("is 26 symbols from the read-aloud alphabet, at least 128 bits, and not a biased draw", () => {
     const codes = Array.from({ length: 200 }, () => familyCode());
+    expect(CODE_LENGTH).toBe(26);
+    expect(CODE_ENTROPY_BITS).toBeGreaterThanOrEqual(128);
+    const codeShape = new RegExp(`^[${CODE_ALPHABET}]{${CODE_LENGTH}}$`);
     for (const c of codes) {
-      expect(c).toMatch(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/);
+      expect(c).toMatch(codeShape);
     }
     // 200 draws from a ~30-bit space: a repeat means the generator is not
     // drawing independently (a seeded PRNG, a constant, ...).
@@ -156,8 +161,8 @@ describe("a read path never returns a live code", () => {
     const invited = await post({ caregiverName: "Asha", relation: "spouse" });
     const code = invited.json.data!.joinCode as string;
 
-    for (const query of ["", `?code=${code}`]) {
-      const view = await get(query);
+    for (const authCode of [undefined, code]) {
+      const view = await get("", authCode);
       expect(view.json.ok).toBe(true);
       expect(view.json.data!.joinCode).toBeUndefined();
       expect(view.json.data!.links!.every((l) => l.code === undefined)).toBe(true);
@@ -179,18 +184,50 @@ describe("a read path never returns a live code", () => {
   test("minting discloses once; a re-read of the same circle never repeats it", async () => {
     const minted = await post({ caregiverName: "Priya", relation: "daughter" });
     const code = minted.json.data!.joinCode as string;
-    expect(code).toMatch(/^[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{6}$/);
+    expect(code).toMatch(new RegExp(`^[${CODE_ALPHABET}]{${CODE_LENGTH}}$`));
     for (let i = 0; i < 3; i++) expect(JSON.stringify((await get()).json)).not.toContain(code);
     // ... and the link still works, which is the point of the credential.
-    expect((await get(`?code=${code}`)).json.ok).toBe(true);
+    expect((await get("", code)).json.ok).toBe(true);
   });
 });
 
-describe("an unknown or malformed code is refused, and never a 500", () => {
+describe("the credential transport is bearer-only", () => {
+  test("a code in the URL is refused, even alongside a valid header", async () => {
+    const linked = await post({ caregiverName: "URL Refused", relation: "family" });
+    const code = linked.json.data!.joinCode as string;
+    createdLinkCodes.push(code);
+    expect((await get(`?code=${code}`)).status).toBe(400);
+    expect((await get(`?code=${code}`, code)).status).toBe(400);
+    expect((await get("", code)).status).toBe(200);
+  });
+});
+
+describe("an unknown or malformed bearer code is refused, and never a 500", () => {
   test("regexp-checked before any lookup", async () => {
-    expect((await get("?code=QQQQQQ")).status).toBe(403);
-    expect((await get("?code=%27%3B--")).status).toBe(403);
-    expect((await get("?code=short")).status).toBe(403);
+    for (const bad of ["A".repeat(CODE_LENGTH), "';--", "short", `${"A".repeat(CODE_LENGTH - 1)}!`]) {
+      expect((await get("", bad)).status).toBe(403);
+    }
+  });
+});
+
+describe("legacy six-symbol codes are retired", () => {
+  test("a short legacy code is rejected and hidden from the active circle", async () => {
+    const code = Array.from(
+      { length: 6 },
+      () => CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)],
+    ).join("");
+    createdLinkCodes.push(code);
+    await db.caregiverLink.create({
+      data: {
+        patientId: owner.id,
+        caregiverName: "Legacy relative",
+        relation: "family",
+        code,
+      },
+    });
+    expect((await get("", code)).status).toBe(403);
+    const view = await get();
+    expect(view.json.data!.links!.some((l) => l.caregiverName === "Legacy relative")).toBe(false);
   });
 });
 
@@ -213,7 +250,7 @@ describe("a join code resolves the patient it was minted for", () => {
       data: { patientId: other.id, caregiverName: "Meera's son", relation: "son", code },
     });
 
-    const view = await get(`?code=${code}`);
+    const view = await get("", code);
     expect(view.status).toBe(200);
     expect(view.json.data!.patient!.name).toBe("Meera (other clinic)");
     expect(view.json.data!.events!.some((e) => e.id === event.id)).toBe(true);
@@ -253,7 +290,7 @@ describe("revocation kills the credential", () => {
     const code = linked.json.data!.joinCode as string;
     createdLinkCodes.push(code);
     const row = (await db.caregiverLink.findUnique({ where: { code } }))!;
-    expect((await get(`?code=${code}`)).status).toBe(200);
+    expect((await get("", code)).status).toBe(200);
     const event = await db.escalationEvent.create({
       data: { patientId: owner.id, kind: "manual", severity: "info", message: "revocation ack check" },
     });
@@ -264,7 +301,7 @@ describe("revocation kills the credential", () => {
     expect(res.status).toBe(200);
     expect(res.json.data?.revoked).toBe(true);
     expect((await db.caregiverLink.findUnique({ where: { id: row.id } }))!.revokedAt).not.toBeNull();
-    expect((await get(`?code=${code}`)).status).toBe(403);
+    expect((await get("", code)).status).toBe(403);
     const ack = await post({ action: "acknowledge_by_code", eventId: event.id, code });
     expect(ack.status).toBe(403);
     expect((await db.escalationEvent.findUnique({ where: { id: event.id } }))!.acknowledged).toBe(false);
@@ -289,7 +326,7 @@ describe("revocation kills the credential", () => {
     const res = await revoke({ linkId: foreign.id });
     expect(res.status).toBe(404);
     expect((await db.caregiverLink.findUnique({ where: { id: foreign.id } }))!.revokedAt).toBeNull();
-    expect((await get(`?code=${code}`)).status).toBe(200);
+    expect((await get("", code)).status).toBe(200);
   });
 
   test("a malformed linkId is a 400", async () => {
@@ -413,7 +450,7 @@ describe("a guardrail skip reaches the circle", () => {
     const link = await post({ caregiverName: "Sunita", relation: "daughter" });
     const code = link.json.data!.joinCode as string;
     createdLinkCodes.push(code);
-    const view = await get(`?code=${code}`);
+    const view = await get("", code);
     expect(view.json.data!.events!.some((e) => e.id === event!.id)).toBe(true);
 
     // The protected dose cannot be taken afterwards — it is persisted as skipped.

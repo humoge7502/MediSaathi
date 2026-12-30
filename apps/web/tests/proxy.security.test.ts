@@ -18,7 +18,7 @@ import { readFileSync } from "node:fs";
 
 process.env.MEDISAATHI_TRUST_PROXY = "0"; // pin the unproxied law for this suite
 
-const { allow, clientKey, originAllowed, envPositiveNumber } = await import("../src/proxy");
+const { allow, clientKey, originAllowed, envPositiveNumber, familyCodeRateKey } = await import("../src/proxy");
 const proxyFn = (await import("../src/proxy")).proxy;
 
 const MINUTE = 60_000;
@@ -138,7 +138,7 @@ describe("envPositiveNumber (a deploy typo must not become a total outage)", () 
     expect(allow(ok, envPositiveNumber("", 60), MINUTE, 1_000)).toBe(true);
   });
 
-  test("proxy.ts reads all six budgets through the guard", () => {
+  test("proxy.ts reads all eight budgets through the guard", () => {
     // The guard only helps if the constants use it. Structural assertion, because
     // the module froze its budgets at import and a test cannot re-read them.
     const src = readFileSync(new URL("../src/proxy.ts", import.meta.url), "utf8");
@@ -146,7 +146,7 @@ describe("envPositiveNumber (a deploy typo must not become a total outage)", () 
     // keeps `envPositiveNumber(process.env.MEDISAATHI_RATE_…` from matching itself.
     expect(src).not.toMatch(/(?<![\w$])Number\(process\.env\.MEDISAATHI_RATE/);
     const guarded = src.match(/envPositiveNumber\(process\.env\.MEDISAATHI_RATE\w+/g) ?? [];
-    expect(guarded).toHaveLength(6);
+    expect(guarded).toHaveLength(8);
     for (const name of [
       "MEDISAATHI_RATE_WRITE",
       "MEDISAATHI_RATE_WRITE_WINDOW",
@@ -154,6 +154,8 @@ describe("envPositiveNumber (a deploy typo must not become a total outage)", () 
       "MEDISAATHI_RATE_READ_WINDOW",
       "MEDISAATHI_RATE_LOGIN",
       "MEDISAATHI_RATE_LOGIN_WINDOW",
+      "MEDISAATHI_RATE_FAMILY",
+      "MEDISAATHI_RATE_FAMILY_WINDOW",
     ]) {
       expect(src, `${name} no longer goes through envPositiveNumber`).toContain(`envPositiveNumber(process.env.${name}`);
     }
@@ -288,5 +290,68 @@ describe("login POST has its own budget (T6 credential-stuffing limit)", () => {
     const src = readFileSync(new URL("../src/proxy.ts", import.meta.url), "utf8");
     expect(src).toContain("envPositiveNumber(process.env.MEDISAATHI_RATE_LOGIN, 10)");
     expect(src).toContain("envPositiveNumber(process.env.MEDISAATHI_RATE_LOGIN_WINDOW, 60)");
+  });
+});
+
+// ------------------------------------------ family code per-token budget (P3-16)
+
+describe("family code GET has its own per-code budget (P3-16)", () => {
+  test("a fresh proxy admits 3 attempts against one code, refuses the 4th, and separates other codes and the patient view", async () => {
+    const previous = {
+      family: process.env.MEDISAATHI_RATE_FAMILY,
+      window: process.env.MEDISAATHI_RATE_FAMILY_WINDOW,
+      store: process.env.MEDISAATHI_RATE_STORE,
+    };
+    process.env.MEDISAATHI_RATE_FAMILY = "3";
+    process.env.MEDISAATHI_RATE_FAMILY_WINDOW = "60";
+    process.env.MEDISAATHI_RATE_STORE = "memory";
+    try {
+      const mod = await import(`${"../src/proxy"}?family=1`);
+      const freshProxy = (mod as typeof import("../src/proxy")).proxy;
+      const codeA = "A".repeat(26);
+      const codeB = "B".repeat(26);
+      const familyReq = (code?: string) =>
+        ({
+          method: "GET",
+          headers: new Headers(code ? { authorization: `Bearer ${code}` } : {}),
+          nextUrl: new URL("http://localhost:3000/api/family"),
+        }) as Parameters<typeof proxyFn>[0];
+
+      for (let i = 0; i < 3; i++) {
+        expect((await freshProxy(familyReq(codeA))).status).not.toBe(429);
+      }
+      const blocked = await freshProxy(familyReq(codeA));
+      expect(blocked.status).toBe(429);
+      expect(await blocked.json()).toEqual({
+        ok: false,
+        error: "rate limit exceeded; slow down and retry",
+      });
+
+      expect((await freshProxy(familyReq(codeB))).status).not.toBe(429);
+      expect((await freshProxy(familyReq())).status).not.toBe(429);
+    } finally {
+      if (previous.family === undefined) delete process.env.MEDISAATHI_RATE_FAMILY;
+      else process.env.MEDISAATHI_RATE_FAMILY = previous.family;
+      if (previous.window === undefined) delete process.env.MEDISAATHI_RATE_FAMILY_WINDOW;
+      else process.env.MEDISAATHI_RATE_FAMILY_WINDOW = previous.window;
+      if (previous.store === undefined) delete process.env.MEDISAATHI_RATE_STORE;
+      else process.env.MEDISAATHI_RATE_STORE = previous.store;
+    }
+  });
+
+  test("the bucket key hashes a valid bearer code and rejects malformed credentials", () => {
+    const code = "A".repeat(26);
+    const key = familyCodeRateKey(`Bearer ${code}`);
+    expect(key).toMatch(/^f:[0-9a-f]{64}$/);
+    expect(key).not.toContain(code);
+    expect(familyCodeRateKey(null)).toBeNull();
+    expect(familyCodeRateKey("Basic abc")).toBeNull();
+    expect(familyCodeRateKey(`Bearer ${"A".repeat(25)}`)).toBeNull();
+  });
+
+  test("the production default is 20 family GETs per code per 60 s", () => {
+    const src = readFileSync(new URL("../src/proxy.ts", import.meta.url), "utf8");
+    expect(src).toContain("envPositiveNumber(process.env.MEDISAATHI_RATE_FAMILY, 20)");
+    expect(src).toContain("envPositiveNumber(process.env.MEDISAATHI_RATE_FAMILY_WINDOW, 60)");
   });
 });
