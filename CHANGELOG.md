@@ -3,6 +3,19 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - escalation routing to a senior reviewer (P5-2)
+
+Pharmacist review workflow, 2026-12-30:
+
+- Added `ConfirmQueueItem.escalatedToId` (nullable FK, `onDelete: SetNull`, indexed) and the `User.routedEscalations` back-relation.
+- `setQueueEscalation` accepts an optional `routeToId`: the target must be a same-organisation user with the `clinical_write` capability who is not disabled (one 422 for every failure, same anti-oracle law as assignment; malformed ids 400). Re-escalating without a route clears a previous route, and clearing the escalation clears the route; the `queue.escalated` audit meta gains `routedToId`.
+- `listEscalatedQueueRecords` returns `routedToId`/`routedToRole`; the console **Escalated reviews** section shows "Routed to <role>".
+- Added 3 tests in `tests/queue-review.test.ts` (file 37 tests / 206 assertions).
+- Not built: escalation notifications (no email delivery), separate senior-review workflow/status. See `docs/REVIEW_WORKFLOW.md`.
+
+### Gates
+`bun run test` **845 tests / 56 files / 13 209 assertions, 0 fail**; `bun run typecheck` and `bun run lint` clean; API 652.
+
 ## [Unreleased] - self-service organisation registration (P8-1)
 
 Onboarding, 2026-12-30:
