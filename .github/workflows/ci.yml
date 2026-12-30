@@ -89,6 +89,17 @@ jobs:
         # recorded approval decision, and the two files must not disagree about
         # a licence. See docs/DATA_QUARANTINE_REGISTER.md.
         run: python tools/check_dataset_approval.py --structural-only
+      - name: Clinical rule registry is complete, derived and honest about approval state
+        # data/rule_registry.json is the per-rule provenance record the safety
+        # engine specification §5.1 names as the largest gap. This step proves the
+        # committed registry still matches the shipped corpora and that no rule
+        # claims an approval no named reviewer signed. The commercial verdict
+        # (`python tools/check_rule_registry.py`) fails today by design: T6 = 0
+        # (HRD-12) and 7 of 8 clinical datasets are blocked. Structural mode is
+        # the CI question; see docs/CLINICAL_RULE_REGISTRY.md.
+        run: |
+          python tools/build_rule_registry.py --check
+          python tools/check_rule_registry.py --structural-only
       - name: Experiments (E-A..E-H, quick) - evidence spine smoke
         run: python tools/run_experiments.py --all --quick --json > /dev/null
       - name: Regimen corpus (mechanism A+B) rebuilds and verifies

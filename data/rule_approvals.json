@@ -1,0 +1,19 @@
+{
+  "manifest_version": "medisaathi.rule-approvals/1",
+  "_readme": [
+    "Human-owned approval overlay for the clinical rule registry (data/rule_registry.json).",
+    "",
+    "Every rule in the registry is `draft` until a named, qualified clinical reviewer signs it.",
+    "No reviewer has been appointed (HRD-12), so `approvals` is empty. Engineering must not add",
+    "an entry: a fabricated approval is a false clinical claim.",
+    "",
+    "An entry must carry: rule_id, state, reviewer_id, reviewer_credential, reviewed_at,",
+    "approved_at, effective_from, expires_at, supersedes, change_rationale.",
+    "state is one of: draft, in_review, approved, superseded, expired.",
+    "A rule_id is either a family id (CR-DDI) or a per-rule id (CR-DDI-1a2b3c4d5e) printed by:",
+    "    python tools/rule_registry.py --lookup <rule_id>",
+    "The gate tools/check_rule_registry.py validates every entry and refuses an approved state",
+    "that lacks a named reviewer, credential and dates."
+  ],
+  "approvals": []
+}
