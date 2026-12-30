@@ -3,6 +3,19 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - staff and patient branch assignment (P5-1/P5-10)
+
+Enterprise workspace, 2026-12-30:
+
+- Added additive nullable `User.branchId` and `Patient.branchId` (FK to `Branch`, `onDelete: SetNull`, indexed) and `Branch.users` / `Branch.patients` relations.
+- Added `assignStaffToBranch` and `assignPatientToBranch` in `src/lib/org-branches.ts`: admin-only, authenticated actor, target and branch must belong to the caller's organisation; foreign or missing ids share one `404 "Not found"`; `null` unassigns; an unchanged assignment is a no-op; audits `org.branch_*_assigned` / `org.branch_*_unassigned` with ids only.
+- Added routes `POST /api/org/branches/staff` and `POST /api/org/branches/patients` (`admin`); `listOrgBranches` now returns `staffCount`/`patientCount`; `GET /api/staff/users` returns `branchId`/`branchName`.
+- Team tab: branch rows show `N staff · N patients`; Staff members rows carry a branch select. Patient assignment is API-only.
+- Tests: `tests/org-branch-assignment.test.ts` (6 tests / 60 assertions), `staff-management.test.ts` directory-shape assertion updated, auth e2e adds the two admin routes. Not built: branch-scoped access/RLS (the assignment is a label), per-branch analytics, branch delete, patient-assignment UI. See `docs/ORGANISATION_BRANCHES.md`.
+
+### Gates
+`bun run test` **807 tests / 52 files / 12 670 assertions, 0 fail** (the tree also carries the patient-context change; this increment is 6 tests). API **642 passed**; `bun run typecheck` and `bun run lint` clean.
+
 ## [Unreleased] - per-organisation audit hash chains (P3-14)
 
 Audit integrity, 2026-12-30:

@@ -1,18 +1,23 @@
-# ORGANISATION_BRANCHES — branch registry foundation (P5-1 / P5-9)
+# ORGANISATION_BRANCHES — branch registry and staff/patient assignment (P5-1 / P5-9 / P5-10)
 
 **Document ID:** OPS-ORG-002
 **Date:** 2026-12-30
-**Status:** admin-only branch registry implemented and tested; staff/patient
-assignment, branch-scoped access and per-branch analytics are not built.
+**Status:** admin-only branch registry **and staff/patient assignment** implemented
+and tested; branch-scoped access and per-branch analytics are not built.
 
 ## What was added
 
 ### Schema (additive)
 
-- New `Branch` table: `id`, `organizationId`, `name`, `createdAt`, `updatedAt`.
+- `Branch` table: `id`, `organizationId`, `name`, `createdAt`, `updatedAt`.
   `organizationId` is a foreign key to `Organization` with `onDelete: Cascade`;
   names are unique within an organisation (`@@unique([organizationId, name])`)
-  and indexed by organisation. Branches start empty; no existing row changes.
+  and indexed by organisation.
+- **Assignment (2026-12-30, additive nullable columns):** `User.branchId` and
+  `Patient.branchId`, each a nullable FK to `Branch` with `onDelete: SetNull`
+  and an index. `null` means unassigned; no existing row changes and no
+  branch-scoped access is derived from the column yet. `Branch` gains the
+  `users` / `patients` relation fields so counts can be read.
 
 ### Service `apps/web/src/lib/org-branches.ts`
 
@@ -27,20 +32,40 @@ assignment, branch-scoped access and per-branch analytics are not built.
   and branch name/old/new name; no patient data.
 - The anonymous dev-open owner can list but cannot create/rename (401);
   viewer/caregiver/clinician/reviewer are 403. There is no delete API.
+- **Assignment (2026-12-30):**
+  - `assignStaffToBranch(principal, {userId, branchId})` and
+    `assignPatientToBranch(principal, {patientId, branchId})` — admin-only and
+    require a real authenticated actor. `branchId: null` unassigns. The target
+    (user or patient) and the branch must both belong to the caller's
+    organisation; a foreign or missing id is a single `404 "Not found"` (same
+    status and message — no existence oracle). An unchanged assignment is a
+    no-op with no audit row. Writes audit `org.branch_staff_assigned` /
+    `org.branch_staff_unassigned` / `org.branch_patient_assigned` /
+    `org.branch_patient_unassigned` with `{organizationId, actorId}` and ids
+    only (`{userId|patientId, branchId}` — no patient name or clinical data).
+  - `listOrgBranches` now also returns `staffCount` and `patientCount` per
+    branch (Prisma `_count` over the new relations).
+  - `listOrgStaff` (and `GET /api/staff/users`) now returns `branchId` and
+    `branchName` per staff member.
 
 ### Routes
 
 | Route | Capability | Notes |
 |---|---|---|
-| `GET /api/org/branches` | `admin` | list the caller organisation's branches |
+| `GET /api/org/branches` | `admin` | list the caller organisation's branches with staff/patient counts |
 | `POST /api/org/branches` | `admin` + authenticated actor | body `{name}` |
 | `PATCH /api/org/branches` | `admin` + authenticated actor | body `{branchId, name}` |
+| `POST /api/org/branches/staff` | `admin` + authenticated actor | body `{userId, branchId \| null}` |
+| `POST /api/org/branches/patients` | `admin` + authenticated actor | body `{patientId, branchId \| null}` |
 
 ### UI
 
-The Team tab has a **Branches** section listing the organisation's branches and
-an **Add branch** form (maxLength 80, existing StatusLine/AlertLine, disabled
-when `canManage:false`). The form does not rename; rename is API-only for now.
+The Team tab has a **Branches** section listing the organisation's branches
+(each row now shows `N staff · N patients`) and an **Add branch** form
+(maxLength 80, existing StatusLine/AlertLine, disabled when `canManage:false`).
+Staff members rows carry a **branch select** (disabled without manage rights or
+while no branch exists) that calls `POST /api/org/branches/staff`. Patient
+assignment is API-only (no patient UI control yet); rename is API-only.
 
 ## Tests and evidence
 
@@ -49,19 +74,32 @@ when `canManage:false`). The form does not rename; rename is API-only for now.
   duplicate 409 (reusable in another organisation), trimmed names, audit
   old/new, org-scoped rename, foreign 404, invalid-name 400, dev-open write 401
   and non-admin 403.
+- `apps/web/tests/org-branch-assignment.test.ts` — **6 tests / 60 assertions**:
+  staff assign/unassign + audit actor/meta, idempotent re-assign writes no row,
+  foreign user/branch/missing branch share one `404 "Not found"` and the
+  foreign row is unmodified, non-admin 403 / dev-open 401 / malformed ids 400 /
+  missing org 404, patient assign/unassign + audit, branch staff/patient counts
+  per organisation, patient cross-org and role gating.
+- `apps/web/tests/staff-management.test.ts` — directory-shape assertion updated
+  for the two additive fields (`branchId`, `branchName`); 8 tests still pass.
 - Auth e2e `apps/web/e2e-auth/auth.spec.ts` (18 tests): viewer/caregiver/clinician
-  GET/POST `/api/org/branches` 403 and owner GET 200.
+  GET/POST `/api/org/branches` 403 and owner GET 200; 2026-12-30 adds POST
+  `/api/org/branches/staff` and `/api/org/branches/patients` to the viewer /
+  caregiver / clinician 403 checks and the owner 400 (gate passed, body
+  rejected) check.
 - Team e2e seeds a temporary branch in `org_demo`, asserts the **Branches**
   heading, the branch row and **Add branch** control, runs axe, then removes
   the branch. WCAG 2.2 + theme 26/26 local.
-- Full isolated web suite after this change: **785 tests / 49 files / 12 478
-  assertions**, 0 fail; API unchanged at 600. Typecheck, lint and next build
-  pass.
+- Full isolated web suite after the assignment change: **807 tests / 52 files /
+  12 664 assertions**, 0 fail (the tree also carries the concurrent
+  patient-context work; the 6 assignment tests are the delta from this change).
+  API unchanged at 642. Typecheck, lint and next build pass.
 
 ## Not built
 
-- Branch assignment for staff or patients, branch-scoped access/RLS,
-  per-branch analytics, branch-level invitations or links, branch deletion,
-  and rename UI (rename API exists).
+- Branch-scoped access/RLS (assignment is a label; it does not restrict what a
+  principal can read), per-branch analytics, branch-level invitations or links,
+  branch deletion, branch **rename UI** (rename API exists), and a **patient
+  assignment UI** (API only).
 - Organisation registration UI, other organisation settings and email delivery
   remain unbuilt.
