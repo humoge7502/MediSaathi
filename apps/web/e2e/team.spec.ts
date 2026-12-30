@@ -64,7 +64,9 @@ test("team panel: create an invitation, see the one-time link, axe passes, revok
   await expect(page.getByRole("heading", { name: "Billing overview" })).toBeVisible();
   await expect(page.getByText(/Payment collection: disabled/)).toBeVisible();
   await expect(page.getByRole("heading", { name: "Branches" })).toBeVisible();
-  await expect(page.getByText(branchName)).toBeVisible();
+  // The branch name now also appears as an <option> in each staff branch select;
+  // `.first()` keeps the row assertion unambiguous.
+  await expect(page.getByText(branchName).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Add branch" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Reviewer workload" })).toBeVisible();
   await expect(page.getByText(/admin-only operational counts by clinical reviewer/)).toBeVisible();

@@ -13,7 +13,7 @@ Pharmacist review workflow, 2026-12-30:
 - Not built: senior-reviewer routing/assignment, notifications, review-status beyond queue state. See `docs/REVIEW_WORKFLOW.md`.
 
 ### Gates
-`bun run test` **810 tests / 52 files / 12 686 assertions, 0 fail**; `bun run typecheck` and `bun run lint` clean; API unchanged at 642.
+`bun run test` **810 tests / 52 files / 12 693 assertions, 0 fail**; `bun run typecheck` and `bun run lint` clean; API unchanged at 642.
 
 ## [Unreleased] - H-09 stored patient context enforcement
 
