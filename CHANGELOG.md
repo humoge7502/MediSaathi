@@ -3,6 +3,35 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - require browser CSRF evidence on cookie-authenticated mutations (P3-17)
+
+Security, 2026-12-30:
+
+- Added `cookieMutationAllowed` in `src/proxy.ts`: a provided `Origin` must
+  match `Host`; a provided `Sec-Fetch-Site` must be `same-origin` or `none`
+  (sibling `same-site` and `cross-site` are refused); a session-cookie mutation
+  with neither signal is refused before any handler runs. Cookie-less
+  non-browser calls such as public login POSTs remain allowed.
+- Shared the exact session-cookie name from the Prisma-free
+  `src/lib/session-cookie.ts` module, so the proxy never duplicates or bundles
+  database code to recognise a session.
+- The auth-enforced HTTP fixture carries an explicit same-origin Origin header
+  via `playwright.auth.config.ts`; the cross-origin rejection case overrides it.
+- Tests: six new proxy CSRF tests, proxy/auth-gate 63/63, auth-enforced
+  HTTP/browser E2E 18/18, full web **832 tests / 53 files / 12 838 assertions**,
+  API 642 passed. Typecheck, full lint and build pass.
+- Corrected `SECURITY.md` to the current posture: web auth/RBAC and patient
+  records exist; the unauthenticated API tier is loopback-only; cookie and CSRF
+  controls are documented; encryption at rest, scheduled off-host backup,
+  central monitoring and independent certification remain absent.
+- Residual: no separate CSRF-token path; a non-browser client using the session
+  cookie must send `Origin` on mutations. SameSite/HttpOnly remain defense in
+  depth, not a substitute for the proxy policy.
+
+### Gates
+`bun run test` **832 tests / 53 files / 12 838 assertions, 0 fail**. API 642
+passed. `bun run typecheck`, `bun run lint` and `bun run build` pass.
+
 ## [Unreleased] - per-branch analytics CSV export (P5-14)
 
 Organisation reporting, 2026-12-30:
