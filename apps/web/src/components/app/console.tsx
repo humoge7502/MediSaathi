@@ -131,6 +131,8 @@ interface EscalatedReviewRecord {
   escalatedById: string | null;
   escalatedByRole: string | null;
   reason: string;
+  routedToId: string | null;
+  routedToRole: string | null;
 }
 
 interface EscalatedReviewsResponse {
@@ -732,6 +734,12 @@ export function ReviewConsole() {
                   {record.escalatedById ? ` (${record.escalatedById.slice(0, 8)}…)` : ""}
                   {record.reason ? ` — ${record.reason}` : ""}
                 </p>
+                {record.routedToRole && (
+                  <p className="mt-1 text-muted-foreground">
+                    Routed to {record.routedToRole}
+                    {record.routedToId ? ` (${record.routedToId.slice(0, 8)}…)` : ""}
+                  </p>
+                )}
               </li>
             ))}
           </ul>

@@ -55,6 +55,7 @@ export interface QueueEscalationView {
   escalatedAt: string | null;
   escalatedById: string | null;
   reason: string;
+  routedToId: string | null;
 }
 
 export interface ResolvedQueueRecordView {
@@ -161,7 +162,13 @@ export async function assignQueueItem(
  */
 export async function setQueueEscalation(
   principal: Principal,
-  input: { prescriptionId: unknown; fieldIndex: unknown; escalated: unknown; reason?: unknown },
+  input: {
+    prescriptionId: unknown;
+    fieldIndex: unknown;
+    escalated: unknown;
+    reason?: unknown;
+    routeToId?: unknown;
+  },
 ): Promise<QueueReviewResult<{ escalation: QueueEscalationView }>> {
   const found = await queueRowInScope(principal, input.prescriptionId, input.fieldIndex);
   if (!found.ok) return found;
@@ -174,6 +181,7 @@ export async function setQueueEscalation(
   }
 
   let reason = "";
+  let routedToId: string | null = null;
   if (input.escalated) {
     if (typeof input.reason !== "string") {
       return { ok: false, status: 400, error: "escalation reason is required" };
@@ -190,18 +198,53 @@ export async function setQueueEscalation(
     if (FORBIDDEN_CONTROL_CHARS.test(reason)) {
       return { ok: false, status: 400, error: "escalation reason contains control characters" };
     }
+    if (input.routeToId !== undefined && input.routeToId !== null) {
+      if (
+        typeof input.routeToId !== "string" ||
+        input.routeToId.length === 0 ||
+        input.routeToId.length > 64
+      ) {
+        return { ok: false, status: 400, error: "routeToId must be a user id or null" };
+      }
+      const routed = await db.user.findUnique({
+        where: { id: input.routeToId },
+        select: { id: true, organizationId: true, role: true, disabledAt: true },
+      });
+      const routedRole = routed && isRole(routed.role) ? routed.role : "viewer";
+      // ONE ANSWER for "no such user", "another organisation's user", "disabled"
+      // and "role cannot resolve a clinical field" — same anti-oracle law as
+      // assignQueueItem.
+      if (
+        !routed ||
+        routed.organizationId !== principal.organizationId ||
+        routed.disabledAt ||
+        !roleAllows(routedRole, "clinical_write")
+      ) {
+        return {
+          ok: false,
+          status: 422,
+          error: "routeTo is not a clinical reviewer in this organisation",
+        };
+      }
+      routedToId = routed.id;
+    }
   }
 
   const updated = await db.confirmQueueItem.update({
     where: { id: row.id },
     data: input.escalated
-      ? { escalatedAt: new Date(), escalatedById: principal.userId, escalationReason: reason }
-      : { escalatedAt: null, escalatedById: null, escalationReason: "" },
-    select: { escalatedAt: true, escalatedById: true, escalationReason: true },
+      ? {
+          escalatedAt: new Date(),
+          escalatedById: principal.userId,
+          escalationReason: reason,
+          escalatedToId: routedToId,
+        }
+      : { escalatedAt: null, escalatedById: null, escalationReason: "", escalatedToId: null },
+    select: { escalatedAt: true, escalatedById: true, escalationReason: true, escalatedToId: true },
   });
   await audit(
     input.escalated ? "queue.escalated" : "queue.escalation_cleared",
-    { prescriptionId, fieldIndex },
+    { prescriptionId, fieldIndex, routedToId: updated.escalatedToId },
     { organizationId: principal.organizationId, actorId: principal.userId },
   );
   return {
@@ -211,6 +254,7 @@ export async function setQueueEscalation(
       escalatedAt: updated.escalatedAt ? updated.escalatedAt.toISOString() : null,
       escalatedById: updated.escalatedById,
       reason: updated.escalationReason,
+      routedToId: updated.escalatedToId,
     },
   };
 }
@@ -436,6 +480,8 @@ export interface EscalatedQueueRecordView {
   escalatedById: string | null;
   escalatedByRole: string | null;
   reason: string;
+  routedToId: string | null;
+  routedToRole: string | null;
 }
 
 /**
@@ -475,15 +521,17 @@ export async function listEscalatedQueueRecords(
       escalatedAt: true,
       escalatedById: true,
       escalationReason: true,
+      escalatedToId: true,
     },
   });
   if (items.length === 0) return { records: [], count: 0 };
 
   const escalatorIds = [
     ...new Set(
-      items
-        .map((item) => item.escalatedById)
-        .filter((id): id is string => id !== null),
+      [
+        ...items.map((item) => item.escalatedById),
+        ...items.map((item) => item.escalatedToId),
+      ].filter((id): id is string => id !== null),
     ),
   ];
   const users = escalatorIds.length
@@ -507,6 +555,10 @@ export async function listEscalatedQueueRecords(
       ? (roleById.get(item.escalatedById) ?? null)
       : null,
     reason: item.escalationReason,
+    routedToId: item.escalatedToId,
+    routedToRole: item.escalatedToId
+      ? (roleById.get(item.escalatedToId) ?? null)
+      : null,
   }));
   return { records, count: records.length };
 }

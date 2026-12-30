@@ -167,6 +167,13 @@ model ConfirmQueueItem {
   escalatedById     String?
   escalatedBy       User?    @relation("QueueEscalator", fields: [escalatedById], references: [id], onDelete: SetNull)
   escalationReason  String   @default("")
+  // P5-2 escalation routing (2026-12-30): the senior reviewer an escalated item
+  // is routed to. Optional and distinct from assignedToId (the working
+  // assignee); validated like an assignee (same organisation, clinical_write,
+  // not disabled), cleared whenever the escalation is cleared. Never alters a
+  // verdict, queue state or plan access.
+  escalatedToId     String?
+  escalatedTo       User?    @relation("QueueEscalationRoute", fields: [escalatedToId], references: [id], onDelete: SetNull)
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
@@ -174,6 +181,7 @@ model ConfirmQueueItem {
   @@index([prescriptionId, state])
   @@index([assignedToId])
   @@index([escalatedById])
+  @@index([escalatedToId])
 }
 
 // Append-only audit of every queue transition (first transition wins).
@@ -395,6 +403,7 @@ model User {
   passwordResetTokens PasswordResetToken[]
   assignedQueueItems ConfirmQueueItem[] @relation("QueueAssignee")
   escalatedQueueItems ConfirmQueueItem[] @relation("QueueEscalator")
+  routedEscalations   ConfirmQueueItem[] @relation("QueueEscalationRoute")
   queueComments  QueueComment[]
 
   @@index([organizationId])

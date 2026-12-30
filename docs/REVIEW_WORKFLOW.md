@@ -218,15 +218,42 @@ is unchanged, opens Comments, adds one, sees it listed, runs axe
 flag and comment panel visible, clears escalation, then unassigns. It deletes the
 fixture user afterwards. The product e2e review journey resolves an invented read and now also asserts the Resolved reviews region contains the confirmed Fakezol 500 record. Combined browser run 2026-12-29: **44 passed** (review-workflow 1, product 17, WCAG 2.2 + theme 26); the earlier isolated review-workflow run was 1 passed (19.8 s).
 
+## Escalation routing (P5-2, 2026-12-30)
+
+An escalation can now be **routed to a named senior reviewer of the same
+organisation**. `ConfirmQueueItem.escalatedToId` (nullable FK, `onDelete:
+SetNull`, indexed) is set only through `setQueueEscalation(principal,
+{prescriptionId, fieldIndex, escalated, reason, routeToId?})` in
+`src/lib/queue-review.ts`, and is validated exactly like an assignment: the
+target must be a same-organisation user with the `clinical_write` capability and
+not disabled; "no such user", "another organisation", "disabled" and "role
+cannot resolve a clinical field" all answer the same `422` (anti-oracle).
+`routeToId` must be a string id or null (else 400). Routing is only meaningful
+on a new escalation: re-escalating without `routeToId` clears a previous route,
+and clearing the escalation clears the route too. The audit event
+`queue.escalated` carries `{prescriptionId, fieldIndex, routedToId}`.
+
+`listEscalatedQueueRecords` (the read-only escalated case list, `GET
+/api/queue/escalated`) now returns `routedToId` and `routedToRole` alongside the
+escalator role; the console **Escalated reviews** section shows "Routed to
+&lt;role&gt;" when a route is set. Routing is a workflow label only — it never
+changes queue state, verdict, plan access or the assignment, and it sends no
+notification (there is no email delivery in this build).
+
+Tests: `tests/queue-review.test.ts` — 3 new tests (file 37 tests / 206
+assertions): routing to a same-org clinical reviewer exposes the routed role in
+the list and the id in the audit; re-escalation without a route and clearing
+both clear the route; viewer/caregiver/foreign/disabled/unknown ids are 422 and
+malformed ids 400 with nothing written.
+
 ## Not built / open
 
-- **Escalation routing/assignment to a senior reviewer** and escalation
-  notifications: not built. The implemented flag records a reviewer-authored
-  reason on a pending queue item; it does not route to a different person or
-  change queue state. A read-only **escalated case list** exists since
-  2026-12-30 (`GET /api/queue/escalated`, console **Escalated reviews** section,
-  P5-11) but there is no senior-reviewer routing, notification, separate
-  assignment or review-status beyond the queue state.
+- **Escalation notifications** and a separate senior-review workflow: not
+  built. Escalation now carries an optional route to a same-organisation
+  clinical reviewer (`escalatedToId`, P5-2, above) and the read-only escalated
+  case list shows the routed role, but there is no notification (no email
+  delivery), no separate review status beyond the queue state, and routing does
+  not change the working assignment.
 - **Separate signed/attested approval record** distinct from the append-only
   `QueueTransition`: absent. The read-only Resolved reviews view is derived from
   terminal queue rows plus matching transitions; a terminal row without a

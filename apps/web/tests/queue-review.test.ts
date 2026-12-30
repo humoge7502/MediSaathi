@@ -420,7 +420,11 @@ describe("queue escalation flag", () => {
     });
     expect(auditRow).not.toBeNull();
     expect(auditRow!.actorId).toBe(reviewerA.id);
-    expect(JSON.parse(auditRow!.metaJson)).toEqual({ prescriptionId: rxEscalation, fieldIndex: 1 });
+    expect(JSON.parse(auditRow!.metaJson)).toEqual({
+      prescriptionId: rxEscalation,
+      fieldIndex: 1,
+      routedToId: null,
+    });
 
     const status = await queueStatus(rxEscalation);
     expect(status.pending).toBe(1);
@@ -435,7 +439,13 @@ describe("queue escalation flag", () => {
     });
     expect(res).toEqual({
       ok: true,
-      escalation: { escalated: false, escalatedAt: null, escalatedById: null, reason: "" },
+      escalation: {
+        escalated: false,
+        escalatedAt: null,
+        escalatedById: null,
+        reason: "",
+        routedToId: null,
+      },
     });
     const row = await db.confirmQueueItem.findUnique({
       where: { prescriptionId_fieldIndex: { prescriptionId: rxEscalation, fieldIndex: 1 } },
@@ -451,7 +461,11 @@ describe("queue escalation flag", () => {
     });
     expect(auditRow).not.toBeNull();
     expect(auditRow!.actorId).toBe(ownerA.id);
-    expect(JSON.parse(auditRow!.metaJson)).toEqual({ prescriptionId: rxEscalation, fieldIndex: 1 });
+    expect(JSON.parse(auditRow!.metaJson)).toEqual({
+      prescriptionId: rxEscalation,
+      fieldIndex: 1,
+      routedToId: null,
+    });
   });
 
   test("invalid escalation inputs are refused as 400 and write nothing", async () => {
@@ -615,5 +629,152 @@ describe("escalated review list", () => {
     expect(body.ok).toBe(true);
     expect(Array.isArray(body.data!.records)).toBe(true);
     expect(body.data!.count).toBe(0);
+  });
+});
+
+describe("escalation routing (P5-2)", () => {
+  let rxRoute: string;
+  let disabledReviewer: { id: string };
+
+  beforeAll(async () => {
+    const patient = await db.patient.findFirst({
+      where: { organizationId: ORG_A, name: "QR-TEST patient A" },
+      select: { id: true },
+    });
+    const rx = await db.prescription.create({
+      data: {
+        rawText: "QR-TEST-ROUTE Tab Dolo 650 - 1-0-1",
+        verdict: "confirm_queue",
+        confidence: 0.5,
+        extractionJson: "{}",
+        findingsJson: "[]",
+        engineSnapshot: "test",
+        patientId: patient!.id,
+        claimedAt: new Date(),
+      },
+      select: { id: true },
+    });
+    rxRoute = rx.id;
+    await db.confirmQueueItem.create({
+      data: { prescriptionId: rxRoute, fieldIndex: 1, rawText: "Dolo", state: "pending" },
+    });
+    disabledReviewer = await db.user.create({
+      data: {
+        organizationId: ORG_A,
+        email: "qr.disabled.reviewer@example.invalid",
+        passwordHash: "scrypt$32768$8$1$AA==$AA==",
+        role: "clinician",
+        disabledAt: new Date(),
+      },
+      select: { id: true },
+    });
+  }, 30_000);
+
+  test("routes an escalation to a same-organisation clinical reviewer; the list exposes the routed role and the audit the id", async () => {
+    const res = await svc.setQueueEscalation(R, {
+      prescriptionId: rxRoute,
+      fieldIndex: 1,
+      escalated: true,
+      reason: "senior review please",
+      routeToId: ownerA.id,
+    });
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.escalation.routedToId).toBe(ownerA.id);
+      expect(res.escalation.escalated).toBe(true);
+      expect(res.escalation.escalatedById).toBe(reviewerA.id);
+    }
+    const row = await db.confirmQueueItem.findUnique({
+      where: { prescriptionId_fieldIndex: { prescriptionId: rxRoute, fieldIndex: 1 } },
+    });
+    expect(row!.escalatedToId).toBe(ownerA.id);
+    expect(row!.state).toBe("pending"); // routing never resolves or blocks differently
+
+    const result = await svc.listEscalatedQueueRecords(R);
+    const record = result.records.find((r) => r.prescriptionId === rxRoute);
+    expect(record).toBeTruthy();
+    expect(record!.routedToId).toBe(ownerA.id);
+    expect(record!.routedToRole).toBe("owner");
+    expect(record!.escalatedByRole).toBe("clinician");
+
+    const audits = await db.auditLog.findMany({
+      where: { action: "queue.escalated", organizationId: ORG_A },
+      orderBy: { createdAt: "desc" },
+      take: 5,
+    });
+    expect(
+      audits.some((a) => {
+        const meta = JSON.parse(a.metaJson) as { routedToId?: string };
+        return meta.routedToId === ownerA.id;
+      }),
+    ).toBe(true);
+  });
+
+  test("re-escalating without a route clears the previous route; clearing the escalation clears the route too", async () => {
+    const reEscalated = await svc.setQueueEscalation(R, {
+      prescriptionId: rxRoute,
+      fieldIndex: 1,
+      escalated: true,
+      reason: "second look",
+    });
+    expect(reEscalated.ok).toBe(true);
+    if (reEscalated.ok) expect(reEscalated.escalation.routedToId).toBeNull();
+    let row = await db.confirmQueueItem.findUnique({
+      where: { prescriptionId_fieldIndex: { prescriptionId: rxRoute, fieldIndex: 1 } },
+    });
+    expect(row!.escalatedToId).toBeNull();
+
+    const routedAgain = await svc.setQueueEscalation(R, {
+      prescriptionId: rxRoute,
+      fieldIndex: 1,
+      escalated: true,
+      reason: "route to a peer",
+      routeToId: reviewerA.id,
+    });
+    expect(routedAgain.ok).toBe(true);
+    if (routedAgain.ok) expect(routedAgain.escalation.routedToId).toBe(reviewerA.id);
+
+    const cleared = await svc.setQueueEscalation(O, {
+      prescriptionId: rxRoute,
+      fieldIndex: 1,
+      escalated: false,
+    });
+    expect(cleared.ok).toBe(true);
+    if (cleared.ok) expect(cleared.escalation.routedToId).toBeNull();
+    row = await db.confirmQueueItem.findUnique({
+      where: { prescriptionId_fieldIndex: { prescriptionId: rxRoute, fieldIndex: 1 } },
+    });
+    expect(row!.escalatedToId).toBeNull();
+    expect(row!.escalatedAt).toBeNull();
+  });
+
+  test("routeToId validation: non-reviewers, foreign, disabled and malformed ids are refused and write nothing", async () => {
+    const cases: { routeToId: unknown; status: number }[] = [
+      { routeToId: viewerA.id, status: 422 },
+      { routeToId: caregiverA.id, status: 422 },
+      { routeToId: reviewerB.id, status: 422 }, // another organisation
+      { routeToId: disabledReviewer.id, status: 422 },
+      { routeToId: "no-such-user-id", status: 422 },
+      { routeToId: 123, status: 400 },
+      { routeToId: "", status: 400 },
+      { routeToId: "x".repeat(65), status: 400 },
+    ];
+    for (const c of cases) {
+      const res = await svc.setQueueEscalation(R, {
+        prescriptionId: rxRoute,
+        fieldIndex: 1,
+        escalated: true,
+        reason: "must not land",
+        routeToId: c.routeToId,
+      });
+      expect(res.ok).toBe(false);
+      if (!res.ok) expect(res.status).toBe(c.status);
+    }
+    const row = await db.confirmQueueItem.findUnique({
+      where: { prescriptionId_fieldIndex: { prescriptionId: rxRoute, fieldIndex: 1 } },
+    });
+    expect(row!.escalatedToId).toBeNull();
+    expect(row!.escalatedAt).toBeNull();
+    expect(row!.escalationReason).toBe("");
   });
 });
