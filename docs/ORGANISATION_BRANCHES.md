@@ -90,10 +90,13 @@ assignment is API-only (no patient UI control yet); rename is API-only.
 - Team e2e seeds a temporary branch in `org_demo`, asserts the **Branches**
   heading, the branch row and **Add branch** control, runs axe, then removes
   the branch. WCAG 2.2 + theme 26/26 local.
-- Full isolated web suite after the assignment change: **807 tests / 52 files /
-  12 664 assertions**, 0 fail (the tree also carries the concurrent
-  patient-context work; the 6 assignment tests are the delta from this change).
-  API unchanged at 642. Typecheck, lint and next build pass.
+- Verified 2026-12-30 after the change: full isolated web suite **810 tests /
+  52 files / 12 693 assertions**, 0 fail (includes the concurrent audit-chain,
+  H-09 stored-context and escalated-list work); `bun run typecheck`, `bun run
+  lint` and `bun run build` clean; `e2e-auth` **18/18 passed** locally against
+  the production standalone build (including the two new admin-route checks);
+  `e2e/team.spec.ts` **1/1 passed** (branch counts row + per-staff branch
+  select + axe). API unchanged at 642.
 
 ## Not built
 

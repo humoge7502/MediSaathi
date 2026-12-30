@@ -194,6 +194,11 @@ escalated items are listed for the served patient with escalator role and
 reason, another organisation sees nothing, clearing removes the item, a resolved
 row with a retained flag is excluded and the list read leaves queue state
 untouched; the route answers 200 with an envelope after the gate.
+Browser verification 2026-12-30: `e2e/product.spec.ts`, `e2e/review-workflow.spec.ts`,
+`e2e/wcag22.spec.ts`, `e2e/theme.spec.ts` and `e2e/accessibility.spec.ts` ran
+**51/51 passed** against the production standalone build with the Escalated
+reviews section present (no new axe violations, reflow/target-size/focus gates
+hold).
 
 The console was already one of the eight "writer" panels, so the status-message
 law (`tests/status.test.ts`) continues to hold: no new `aria-live` regions were
