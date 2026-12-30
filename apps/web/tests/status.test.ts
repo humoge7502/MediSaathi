@@ -210,6 +210,7 @@ describe("every write announces", () => {
       join("app", "patients.tsx"),
       join("app", "account.tsx"),
       join("auth", "login-form.tsx"),
+      join("auth", "register-form.tsx"),
       join("auth", "reset-password.tsx"),
       "workspace.tsx",
       "invite-accept.tsx",
