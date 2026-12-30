@@ -89,6 +89,7 @@ model Patient {
   links     CaregiverLink[]
   prescriptions Prescription[]
   reminders ReminderSetting?
+  consents  ConsentRecord[]
 
   @@index([organizationId])
   @@index([branchId])
@@ -405,6 +406,7 @@ model User {
   escalatedQueueItems ConfirmQueueItem[] @relation("QueueEscalator")
   routedEscalations   ConfirmQueueItem[] @relation("QueueEscalationRoute")
   queueComments  QueueComment[]
+  recordedConsents ConsentRecord[] @relation("ConsentRecorder")
 
   @@index([organizationId])
   @@index([branchId])
@@ -608,4 +610,25 @@ model SupportCase {
   resolvedAt     DateTime?
 
   @@index([organizationId, status])
+}
+
+// Phase Five C consent records (P5-16): append-only log of a clinician's
+// recorded consent decision for a patient. Recording a row is NOT a claim that
+// processing is lawful, and no workflow consults these rows; the policy and the
+// type vocabulary are provisional pending a human decision (HRD).
+model ConsentRecord {
+  id             String   @id @default(cuid())
+  organizationId String
+  patientId      String
+  patient        Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  type           String   // care_management | caregiver_sharing | follow_up_contact
+  status         String   // granted | withdrawn
+  policyVersion  String   // short label of the consent text the clinic used
+  recordedById   String?
+  recordedBy     User?    @relation("ConsentRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
+  note           String   @default("")
+  createdAt      DateTime @default(now())
+
+  @@index([patientId, type, createdAt])
+  @@index([organizationId])
 }
