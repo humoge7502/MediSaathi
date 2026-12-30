@@ -25,7 +25,7 @@ Security, 2026-12-30:
   authorisation, key rotation/expiry, mTLS or TLS termination.
 
 ### Gates
-`bun run test` **835 tests / 54 files / 13 106 assertions, 0 fail**. API 652
+`bun run test` **835 tests / 54 files / 13 107 assertions, 0 fail**. API 652
 passed. Python Ruff, the full API suite and the offline demo check pass.
 
 ## [Unreleased] - apply the population gate to the longitudinal regimen screens (P2-14 partial)
