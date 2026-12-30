@@ -1,7 +1,7 @@
 # SECURITY_TEST_REPORT.md — what was tested, and what was not
 
 **Document ID:** SEC-REPORT-001
-**Version:** 1.6
+**Version:** 1.7
 **Date:** 2026-12-27 (updated 2026-12-30)
 **Companion docs:** `docs/ACCESS_CONTROL_MATRIX.md`, `docs/THREAT_MODEL.md`
 
@@ -17,10 +17,10 @@
 | Check | Command | Result |
 |---|---|---|
 | Python lint | `ruff check apps/api packages/contracts eval tools` | clean (last re-run 2026-12-27) |
-| Python tests | `pytest apps/api -q` | **642 passed** (was 584 before `test_rate_store.py` +16) |
+| Python tests | `pytest apps/api -q` | **644 passed** (was 584 before `test_rate_store.py` +16) |
 | Web typecheck | `bun run typecheck` | exit 0 |
 | Web lint | `bun run lint` | exit 0 |
-| Web tests | `bun run test` (`--isolate=global`) | **832 passed / 53 files** (12,838 assertions) |
+| Web tests | `bun run test` (`--isolate=global`) | **834 passed / 54 files** (12,864 assertions) |
 | Cross-engine parity | `python eval/parity/parity.py`, `bun run parity` | 164/164, law v13 |
 | CI on PR #1 head `568a441` | GitHub Actions `52162131144` | success — all 6 jobs including `container` and `web-e2e` (Playwright + axe) |
 | Auth-enforced HTTP e2e | `bunx playwright test --config playwright.auth.config.ts` | **18 passed** (2026-12-28; 15 HTTP-only tests plus three browser flows: login page → Account tab, reset page → login → Account tab, and invitation) against the production standalone build on `:3458` with `MEDISAATHI_AUTH_DEV_OPEN` **unset**, throwaway DB `db/e2e-auth.db`; wired into the CI `web-e2e` job |
@@ -106,10 +106,15 @@ accessibility re-audit by hand, a backup/restore drill, load/performance test.
    / admin writes and billing overview; caregiver and clinician boundaries
    through real HTTP; owner admin read 200. Policy remains **provisional
    (HRD-18)**.
-5. ~~**Backup and restore** — no test, no runbook.~~ **Partially covered 2026-12-27**:
-   `tools/backup_sqlite.py` + `apps/api/tests/test_backup_sqlite.py` (7 tests,
-   synthetic WAL DB). No scheduled backup, off-host copy, encryption or
-   real-data restore drill.
+5. ~~**Backup and restore** — no test, no runbook.~~ **Partially covered**:
+   `tools/backup_sqlite.py` (9 tests in `apps/api/tests/test_backup_sqlite.py`)
+   still covers synthetic WAL backup/verify/restore/tamper detection, and now
+   provides `drill`: throwaway backup → verify → restore, then compare schema,
+   row counts, order-independent data digests and foreign-key violations.
+   `apps/web/tests/backup-restore.test.ts` (2 tests / 25 assertions) runs the
+   drill against the real Prisma schema with synthetic records and reads the
+   restored copy through PrismaClient. No scheduled/off-host/encrypted backup,
+   backup access control, retention/RPO/RTO or real-data restore drill.
 6. **Data retention and deletion** — absent; privacy decision open.
 7. **Encryption at rest** — absent.
 8. **Shared rate limiting** — **both tiers covered for same-host / shared-DB
@@ -212,3 +217,4 @@ accessibility re-audit by hand, a backup/restore drill, load/performance test.
 | 2026-12-30 | v1.31: P3-15 legacy-prescription tenant claim fixed - NULL-owner rows are never claimable, `/api/plans` returns the same 404 as a missing id and writes no ownership or plan, and same-patient missing-stamp repair remains. Focused ownership/tenancy/api/limits suites 69/69 (209 assertions); full web 810 / 52 files / 12 693 assertions; API 642. P3-16 join-code strength/throttling and P3-17 missing-Origin CSRF hardening remain open. |
 | 2026-12-30 | v1.32: P3-16 caregiver join-code hardening - 26-symbol CSPRNG codes (~128.9 bits), bearer-only GET transport (`?code` query refused), a per-code 20/60 s proxy budget with SHA-256 keys, and legacy six-symbol codes retired/hidden. Focused family/API/proxy/status 83/83 (579 assertions); full web 820 / 53 files / 12 760 assertions; API 642. P3-17 missing-Origin CSRF remains open. |
 | 2026-12-30 | v1.33: P3-17 CSRF hardening - `cookieMutationAllowed` rejects cross-origin, cross-site/first-party sibling and missing-metadata mutations that carry the session cookie; cookie-less non-browser calls stay allowed; auth E2E fixture supplies an explicit same-origin Origin. Six new proxy tests, proxy/auth-gate 63/63, auth HTTP/browser 18/18, full web 832 / 53 files / 12 838 assertions; API 642. No dedicated CSRF-token path. |
+| 2026-12-30 | v1.34: P7-5/P3-5 SQLite restore drill - `tools/backup_sqlite.py drill` performs throwaway backup → verify → restore, compares schema SHA-256, every table row count, order-independent per-row data digests and `PRAGMA foreign_key_check`, refuses report overwrite, logs no row contents and leaves the source untouched. 9 Python tests (healthy open-WAL schema/data and deliberate FK violation); `apps/web/tests/backup-restore.test.ts` 2 tests / 25 assertions on the real Prisma schema with synthetic records and a restored PrismaClient read. Full web 834 / 54 files / 12 864 assertions; API 644. No scheduled/off-host/encrypted backup, backup access control, retention/RPO/RTO or real-data drill. |

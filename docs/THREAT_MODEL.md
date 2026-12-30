@@ -65,7 +65,10 @@ Nothing here is an audit result.
    opt-in shared SQLite store (same host, 2026-12-28); no cross-host store;
    counters remain per-process.
 3. **Encryption at rest / key management** — absent.
-4. **Backup and restore, tested** — absent.
+4. **Backup and restore** — an automated local synthetic drill (schema,
+   row/data digests, foreign keys, real Prisma schema) exists; scheduling,
+   off-host/encrypted copy, backup access control, retention/RPO/RTO and a
+   real-data drill remain absent.
 5. **Security monitoring / centralised logs** — absent; per-organisation
    audit hash chains exist (T21) but have no scheduled verification, alerting,
    or external head anchor.
