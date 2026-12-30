@@ -44,6 +44,7 @@ only the literal `"1"` opens the surface, for the cold-clone demo and e2e.
 | `/api/billing/overview` | GET | ✅ | billing state — `admin` |
 | `/api/audit` | GET | ✅ | admin-only, org-scoped audit events; `limit` clamp 1..200, exact `action` filter |
 | `/api/audit/export` | GET | ✅ | admin-only, org-scoped JSON attachment; max 5,000 rows; `truncated` flag; `no-store` |
+| `/api/audit/verify` | GET | ✅ | admin-only, caller-organisation audit hash-chain verification; structural result only, no metadata |
 | `/api/ai/failures` | GET | ✅ | admin-only, org-scoped sanitized AI failure events (no content columns); max 200 |
 | `/api/staff/invitations` | GET, POST | ✅ | staff invitations (list / create; raw token returned once on create) — `admin`; only an owner may invite an owner |
 | `/api/staff/invitations/revoke` | POST | ✅ | revoke a pending invitation — `admin` |
@@ -176,3 +177,4 @@ The remaining exposure is a compromised admin session, or a deployment with
 | 2026-12-29 | **Export self-auditing:** `GET /api/audit/export` writes `audit.exported` (org/actor, limit, actionFilter, count, truncated; no patient data); `GET /api/analytics/org/export` writes `analytics.org_exported` (org/actor, windowDays, format). Team Audit activity adds a `Download audit export` link. |
 | 2026-12-30 | **Reviewer workload CSV export (P5-3):** admin-only `GET /api/analytics/reviewers/export?days=N` returns a tidy `section,metric,key,value` attachment with `no-store`/`nosniff`, formula-neutralised reviewer rows/turnaround and no patient data; writes `analytics.reviewer_workload_exported` audit event with org/actor/windowDays/format; Team panel adds a `Download reviewer CSV` link. |
 | 2026-12-30 | **Organisation branch registry (P5-1/P5-9):** additive `Branch` table (org-scoped unique name, cascade delete); admin-only `GET/POST/PATCH /api/org/branches`, authenticated writes, trim/1-80/control-char validation, duplicate 409, foreign/missing 404, audit `org.branch_created`/`org.branch_renamed`; Team tab Branches list/create form. No staff/patient assignment or branch-scoped access yet. |
+| 2026-12-30 | **Audit hash chain (P3-14):** audit writes now append to a per-organisation SHA-256 chain with a transactionally maintained head; legacy rows stay unhashed and readable; admin-only `GET /api/audit/verify` returns structural findings only. Detects content tamper, link insertion/deletion and tail truncation, but has no external head anchor or scheduled alerting. See `docs/AUDIT_INTEGRITY.md`. |

@@ -3,6 +3,36 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - per-organisation audit hash chains (P3-14)
+
+Audit integrity, 2026-12-30:
+
+- Added additive `AuditLog.chainId`, nullable `seq` / `prevHash` / `entryHash`,
+  a unique `(chainId, seq)` constraint, and `AuditChainHead`. Existing rows keep
+  their content and stay readable with `chain: null`.
+- Added `src/lib/audit-chain.ts`: domain-separated SHA-256 links per
+  organisation, local append serialization plus bounded transaction-conflict
+  retries, and `verifyAuditChain`. It detects changed content/head, sequence
+  gaps, broken links, unsigned insertions and a truncated tail.
+- `audit()` now appends through the chain writer (all application audit writes
+  already used this helper). Appends remain best-effort under database failure
+  and cannot break a clinical request.
+- Added admin-only `GET /api/audit/verify`, scoped to the caller's organisation.
+  It returns structural findings only. Audit list/export events now expose the
+  `chain` metadata for new rows.
+- Added `tests/audit-chain.test.ts` (8 tests / 86 assertions): link construction,
+  legacy rows, central helper, content/head tamper, middle deletion, tail
+  truncation, unsigned insertion, 12 concurrent local appends, empty chain, and
+  admin route/service scope.
+- Limit stated in docs: chain and head share the SQLite database, so a full
+  database administrator can rewrite both. There is no external head anchor,
+  scheduled verification, alerting, or multi-process contention test.
+
+### Gates
+`bun run test` **793 tests / 50 files / 12 564 assertions, 0 fail**. API code
+unchanged; API suite 634 passed on the same working tree. `bun run typecheck`, `bun run lint` and
+`bun run build` pass.
+
 ## [Unreleased] - clinical rule registry: per-rule provenance and approval gate (P2-7)
 
 Clinical governance, 2026-12-30:

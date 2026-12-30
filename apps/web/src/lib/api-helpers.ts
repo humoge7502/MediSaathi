@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { appendAuditEntry } from "@/lib/audit-chain";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -35,16 +36,14 @@ export async function audit(
   attribution: { organizationId?: string; actorId?: string | null } = {},
 ) {
   try {
-    await db.auditLog.create({
-      data: {
-        action,
-        metaJson: JSON.stringify(meta),
-        // SEC-009 groundwork. Both are nullable in the schema because rows
-        // written before there was a principal have no owner, and inventing one
-        // would be a false statement in an integrity-critical log.
-        organizationId: attribution.organizationId ?? null,
-        actorId: attribution.actorId ?? null,
-      },
+    await appendAuditEntry({
+      action,
+      metaJson: JSON.stringify(meta) ?? "{}",
+      // SEC-009 groundwork. Both are nullable in the schema because rows
+      // written before there was a principal have no owner, and inventing one
+      // would be a false statement in an integrity-critical log.
+      organizationId: attribution.organizationId ?? null,
+      actorId: attribution.actorId ?? null,
     });
   } catch {
     // audit failures must not break the request path

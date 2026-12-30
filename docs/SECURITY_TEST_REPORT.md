@@ -1,8 +1,8 @@
 # SECURITY_TEST_REPORT.md — what was tested, and what was not
 
 **Document ID:** SEC-REPORT-001
-**Version:** 1.2
-**Date:** 2026-12-27 (updated 2026-12-29)
+**Version:** 1.3
+**Date:** 2026-12-27 (updated 2026-12-30)
 **Companion docs:** `docs/ACCESS_CONTROL_MATRIX.md`, `docs/THREAT_MODEL.md`
 
 > This report exists so that "security verified" is never claimed on evidence
@@ -17,10 +17,10 @@
 | Check | Command | Result |
 |---|---|---|
 | Python lint | `ruff check apps/api packages/contracts eval tools` | clean (last re-run 2026-12-27) |
-| Python tests | `pytest apps/api -q` | **600 passed** (was 584 before `test_rate_store.py` +16) |
+| Python tests | `pytest apps/api -q` | **634 passed** (was 584 before `test_rate_store.py` +16) |
 | Web typecheck | `bun run typecheck` | exit 0 |
 | Web lint | `bun run lint` | exit 0 |
-| Web tests | `bun run test` (`--isolate=global`) | **785 passed / 49 files** (12,478 assertions) |
+| Web tests | `bun run test` (`--isolate=global`) | **793 passed / 50 files** (12,564 assertions) |
 | Cross-engine parity | `python eval/parity/parity.py`, `bun run parity` | 164/164, law v13 |
 | CI on PR #1 head `568a441` | GitHub Actions `52162131144` | success — all 6 jobs including `container` and `web-e2e` (Playwright + axe) |
 | Auth-enforced HTTP e2e | `bunx playwright test --config playwright.auth.config.ts` | **18 passed** (2026-12-28; 15 HTTP-only tests plus three browser flows: login page → Account tab, reset page → login → Account tab, and invitation) against the production standalone build on `:3458` with `MEDISAATHI_AUTH_DEV_OPEN` **unset**, throwaway DB `db/e2e-auth.db`; wired into the CI `web-e2e` job |
@@ -59,7 +59,7 @@ accessibility re-audit by hand, a backup/restore drill, load/performance test.
 | Password change and admin-issued reset | `apps/web/tests/account-security.test.ts` (10 tests / 78 assertions), `e2e-auth/auth.spec.ts` (2 API HTTP tests + 2 browser tests) | current-password check; shared policy; password change revokes all sessions; admin-only hashed 30-minute reset token returned once; owner-only for owner accounts; org-scoped 404 for foreign/unknown targets; reissue revokes old token; acceptance revokes sessions/other tokens and creates no session; replay 409; no token/password in audit metadata. UI: `/login`, `/reset/[token]`, workspace Account tab, Team Password reset section. See `docs/PASSWORD_MANAGEMENT.md` |
 | Audit attribution | `apps/web/tests/audit-attribution.test.ts` (3, new), `tests/queue-review.test.ts` | guarded routes `verify`, `plans`, `family`, `reminders`, `seed` write audit rows with `{organizationId, actorId}` (actorId = session user or NULL on the demo path); queue route attribution covered with an authenticated principal in `queue-review.test.ts`; `actorId` in `QueueTransition` tested there too. `evals` remains unauthenticated by design; older audit rows stay unattributed |
 | Staff invitations | `apps/web/tests/staff-invitation.test.ts` (18) | raw token returned once and stored only as SHA-256; admin-only create/list/revoke; only an owner may invite an owner; clinician (non-admin) 403; org-scoped listing/revocation (foreign id 404); single-use acceptance (replay/concurrent claim 409); expired/revoked token generic 400; weak/email-as-password 400 without burning the invitation; acceptance creates a scrypt-hashed user in the inviting org and a working session (`principalFromToken`); audit attribution. Not covered: concurrent acceptance across processes; HTTP-level acceptance with cookie; UI/email (absent) |
-| Audit read/export and AI-failure monitoring | `apps/web/tests/audit-query.test.ts` (6 tests / 47 assertions), `e2e-auth/auth.spec.ts` (extended in place), `e2e/team.spec.ts` | admin-only, org-scoped list/export; corrupt metadata flagged; exact action filter; limit clamps; export truncation and attachment headers; export writes an attributed `audit.exported` row (filter, count, truncated; no patient data); non-admin 403; AI-failure view org-scoped and content-free. HTTP e2e asserts viewer 403 and owner 200 on `/api/audit`, `/api/audit/export`, `/api/ai/failures`. Team panel now renders read-only Audit activity and AI failure log sections (last 20; no metadata values; Team e2e axe covers them) plus a Download audit export link. No dashboard/alerting or tamper-evidence chain |
+| Audit read/export and AI-failure monitoring | `apps/web/tests/audit-query.test.ts` (6 tests / 47 assertions), `e2e-auth/auth.spec.ts` (extended in place), `e2e/team.spec.ts` | admin-only, org-scoped list/export; corrupt metadata flagged; exact action filter; limit clamps; export truncation and attachment headers; export writes an attributed `audit.exported` row (filter, count, truncated; no patient data); non-admin 403; AI-failure view org-scoped and content-free. HTTP e2e asserts viewer 403 and owner 200 on `/api/audit`, `/api/audit/export`, `/api/ai/failures`. Team panel now renders read-only Audit activity and AI failure log sections (last 20; no metadata values; Team e2e axe covers them) plus a Download audit export link. No dashboard/alerting (audit chain added in the next-but-one row) |
 | Web AI model pin / egress guard | `apps/web/tests/ai-model-config.test.ts` (4 tests / 28 assertions) | `MEDISAATHI_AI_MODEL` missing/invalid fails closed; static call-site law asserts all three `z-ai-web-dev-sdk` chat calls (copilot/extraction/eval judge) pass an explicit `model` and reference the egress guard |
 | Eval run cost gate (T14) | `apps/web/tests/evals-gate.test.ts` (8 tests / 17 assertions), `tests/limits.test.ts` (17) | `POST /api/evals` is an `admin` capability and refuses before reading the body; an unauthorised or wrong-role caller buys zero model calls; authorised call reaches the suite once; `GET` returns only the public labelled case list |
 | Login rate budget (T6) | `apps/web/tests/proxy.security.test.ts` (+2 tests) | `POST /api/auth/login` gets its own proxy bucket and `MEDISAATHI_RATE_LOGIN` budget (default 10/60 s); a fresh proxy admits 3, refuses the 4th with 429, and leaves the generic bucket separate; production default/source check |
@@ -72,6 +72,7 @@ accessibility re-audit by hand, a backup/restore drill, load/performance test.
 | Reviewer workload admin boundary (P5-3) | `apps/web/tests/org-analytics.test.ts` (18 tests / 106 assertions), `apps/web/e2e-auth/auth.spec.ts` (viewer/caregiver/clinician 403; owner 200), `apps/web/e2e/team.spec.ts` (temporary reviewer, Median turnaround column, Download reviewer CSV link) | `admin` capability; org-scoped reviewer list; assigned-open, resolved-in-window and per-reviewer turnaround statistics under the same in-window transition law; disabled flag; non-clinical users excluded; unassigned-open count; no patient identifiers; reviewer-workload CSV export with formula neutralisation and attributed `analytics.reviewer_workload_exported` audit event; auth e2e proves role boundary; Team panel axe passes |
 | Resolved review record boundary | `apps/web/tests/queue-review.test.ts` (31 tests / 152 assertions), `apps/web/e2e/product.spec.ts` | `read` capability; served-patient scope (foreign caller gets empty); terminal queue row joined to matching confirmed/rejected transition; terminal row without transition omitted; attribution/role from same-organisation user only; no staff email; Review console Resolved reviews region asserted after resolution |
 | Organisation branch registry boundary (P5-1/P5-9) | `apps/web/tests/org-settings.test.ts` (4 branch tests; file 8 tests / 75 assertions), `apps/web/e2e-auth/auth.spec.ts` (viewer/caregiver/clinician 403; owner 200), `apps/web/e2e/team.spec.ts` (temporary branch row) | `admin` capability; organisation from principal; writes require authenticated actor; org-scoped unique names; duplicate 409; foreign branch 404; create/rename audit with org/actor; no patient data; Team branch list/form axe passes |
+| Audit hash-chain integrity (P3-14) | `apps/web/tests/audit-chain.test.ts` (8 tests / 86 assertions) | per-organisation SHA-256 chain, legacy rows stay unhashed; central `audit()` helper; content and head tamper; deleted middle link; truncated tail; unsigned insertion; 12 concurrent local appends contiguous; empty chain reported absent; admin verify route org-scoped and structural only; clinician 403 at the service. No external head anchor, scheduled verification or alerting — see `docs/AUDIT_INTEGRITY.md` |
 | Population-gate safety control | `apps/api/tests/test_population_gate.py` (34), `apps/web/tests/population-gate.test.ts` (23) | not a security test but the patient-safety fail-closed law |
 
 ## 3. What is NOT tested (gaps, deliberately named)
@@ -119,6 +120,13 @@ accessibility re-audit by hand, a backup/restore drill, load/performance test.
    (11 tests plus a standalone HTTP smoke: 3×200 then 429). Still open: no
    cross-host store (Redis etc.), and the default remains per-process memory
    when the opt-in is not configured (SEC-005 / TD-18).
+9. **Audit chain limits** — new audit rows are per-organisation SHA-256 chains
+   with a committed head (2026-12-30), and `GET /api/audit/verify` reports
+   structural tamper/truncation findings. The chain and head share the SQLite
+   database, so a full database administrator can rewrite both; there is no
+   external head anchor, scheduled verification or alerting. Appends remain
+   best-effort under database failure. Legacy rows remain unhashed. See
+   `docs/AUDIT_INTEGRITY.md`.
 
 ## 4. Honest status
 
@@ -153,7 +161,9 @@ accessibility re-audit by hand, a backup/restore drill, load/performance test.
   `/api/audit` and `/api/audit/export`, plus `/api/ai/failures` for the
   content-free AI failure log. The Team panel now shows read-only Audit
   activity and AI failure log sections (last 20; no metadata values). No
-  dashboard, alerting or tamper-evidence hash chain yet.
+  dashboard or alerting. New audit rows are per-organisation hash chains with
+  admin-only `GET /api/audit/verify` (2026-12-30); the chain is tamper-evident
+  but not externally anchored or monitored.
 - **Authorisation per role**: implemented as a **provisional** capability policy
   (`guardWith()`, `CAPABILITY_ROLES` in `src/lib/auth-gate.ts`) on all guarded
   routes (12 since the billing overview route); role policy tests, decision-path
@@ -198,3 +208,4 @@ accessibility re-audit by hand, a backup/restore drill, load/performance test.
 | 2026-12-29 | v1.27: export self-auditing (P3/P5-3) - `GET /api/audit/export` writes attributed `audit.exported` (limit/actionFilter/count/truncated, no patient data); `GET /api/analytics/org/export` writes `analytics.org_exported` (org/actor/windowDays/format); Team Audit activity adds `Download audit export` link. Audit-query 6/47, org-analytics 16/90; Team e2e 1/1; WCAG/theme 26/26; full web 779 / 49 files / 12 421 assertions. |
 | 2026-12-30 | v1.28: reviewer-workload CSV export (P5-3) - admin-only `GET /api/analytics/reviewers/export?days=N`; tidy `section,metric,key,value` CSV with meta and reviewer/turnaround rows, formula neutralisation, no patient data; writes `analytics.reviewer_workload_exported` audit event; Team panel Download reviewer CSV link. 2 new tests (file 18/106); auth e2e 18/18; Team 1/1; WCAG/theme 26/26; full web 781 / 49 files / 12 437 assertions. |
 | 2026-12-30 | v1.29: organisation branch registry foundation (P5-1/P5-9) - additive `Branch` model, admin-only `GET/POST/PATCH /api/org/branches`; authenticated writes, org-scoped unique names, duplicate 409, foreign/missing 404, audit create/rename; Team Branches list/create form. 4 new tests (file 8/75); auth e2e 18/18; Team 1/1; WCAG/theme 26/26; full web 785 / 49 files / 12 478 assertions. |
+| 2026-12-30 | v1.30: per-organisation audit hash chain (P3-14) - additive `AuditLog.chainId/seq/prevHash/entryHash` and `AuditChainHead`; central `audit()` writer now appends SHA-256 linked rows with bounded conflict retries; admin-only `GET /api/audit/verify` returns structural findings only; event views expose chain metadata for new rows, null for legacy. 8 tests / 86 assertions (`audit-chain.test.ts`); full web 793 / 50 files / 12 564 assertions. No external head anchor, scheduled verification, alerting, or multi-process contention test; append remains best-effort. Release decision unchanged - NOT READY FOR EXTERNAL PILOT. |

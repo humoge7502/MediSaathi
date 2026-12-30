@@ -304,8 +304,26 @@ model AuditLog {
   action         String
   metaJson       String   @default("{}")
   createdAt      DateTime @default(now())
+  // Hash-chain fields are NULL on rows written before the chain existed. New
+  // rows are written through src/lib/audit-chain.ts with a per-organisation
+  // sequence and SHA-256 link. Keep old rows rather than rewriting history.
+  chainId        String   @default("__system__")
+  seq            Int?
+  prevHash       String?
+  entryHash      String?
 
   @@index([organizationId, createdAt])
+  @@unique([chainId, seq])
+}
+
+// The latest link in each per-organisation audit chain. The head row is a
+// separate record so truncating the tail of AuditLog is detectable: the verifier
+// compares the computed last link with this committed head.
+model AuditChainHead {
+  chainId   String   @id
+  seq       Int
+  headHash  String
+  updatedAt DateTime @updatedAt
 }
 
 // Web-tier shared rate limiter (SEC-005 / TD-18). Opt-in with

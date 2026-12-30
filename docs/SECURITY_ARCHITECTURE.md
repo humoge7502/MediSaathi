@@ -12,6 +12,7 @@ Current-state companions (2026-12-27):
 - `docs/THREAT_MODEL.md` — assets, adversaries, 20 threats with controls and residuals.
 - `docs/ACCESS_CONTROL_MATRIX.md` — authentication gate, role capabilities (implemented), tenant isolation.
 - `docs/SECURITY_TEST_REPORT.md` — what is tested and what is not.
+- `docs/AUDIT_INTEGRITY.md` — per-organisation tamper-evident audit chains, verification API, and limits.
 - `docs/INCIDENT_RESPONSE_PLAN.md`, `docs/BACKUP_AND_RECOVERY.md`.
 
 In one line: authentication is enforced by default on every patient-data route
@@ -22,4 +23,6 @@ security audit is made**. Known gaps: no encryption at rest, no centralised
 monitoring, no scheduled/off-host/encrypted backup or real-data restore drill;
 both rate limiters have an opt-in same-host SQLite shared store but no
 cross-host store. The 401/403 paths are covered by unit and HTTP e2e tests
-(2026-12-28).
+(2026-12-28). Audit rows written from 2026-12-30 have per-organisation SHA-256
+chains with an admin verification endpoint; they have no external head anchor or
+automatic alerting, and legacy rows remain unhashed.

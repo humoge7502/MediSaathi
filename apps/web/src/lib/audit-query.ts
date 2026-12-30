@@ -12,12 +12,18 @@
  * The export route serialises the same view; there is no CSV string-building
  * (and therefore no spreadsheet-formula injection surface) in this module.
  *
- * There is no tamper-evidence hash chain here. This API makes the existing log
- * inspectable and exportable; it does not claim the database cannot be edited
- * by an operator with write access.
+ * Each new row carries its audit-chain sequence/hash fields. Legacy rows remain
+ * readable with `chain: null`; verification is exposed separately because a
+ * chain check must read the whole chain, not just this page. This does not claim
+ * the database cannot be edited by an operator with write access — see
+ * `audit-chain.ts` for the boundary of the tamper-evidence claim.
  */
 import { db } from "@/lib/db";
 import { roleAllows } from "@/lib/auth-gate";
+import {
+  verifyAuditChain,
+  type AuditChainVerification,
+} from "@/lib/audit-chain";
 import type { Principal } from "@/lib/session";
 
 export class AuditQueryError extends Error {
@@ -42,6 +48,12 @@ export interface AuditEventView {
   meta: unknown;
   metaUnreadable: boolean;
   createdAt: string;
+  chain: {
+    chainId: string;
+    seq: number;
+    prevHash: string | null;
+    entryHash: string;
+  } | null;
 }
 
 function requireAdmin(principal: Principal): void {
@@ -85,6 +97,10 @@ function toView(row: {
   action: string;
   metaJson: string;
   createdAt: Date;
+  chainId: string;
+  seq: number | null;
+  prevHash: string | null;
+  entryHash: string | null;
 }): AuditEventView {
   let meta: unknown = null;
   let metaUnreadable = false;
@@ -101,6 +117,15 @@ function toView(row: {
     meta,
     metaUnreadable,
     createdAt: row.createdAt.toISOString(),
+    chain:
+      row.seq !== null && row.entryHash !== null
+        ? {
+            chainId: row.chainId,
+            seq: row.seq,
+            prevHash: row.prevHash,
+            entryHash: row.entryHash,
+          }
+        : null,
   };
 }
 
@@ -157,4 +182,13 @@ export async function exportAuditEvents(
     truncated,
     events,
   };
+}
+
+/** Verify the caller's own organisation chain. Admin-only; never accepts an
+ *  organisation id from the caller. No cross-tenant rows or metadata return. */
+export async function verifyOrganizationAuditChain(
+  principal: Principal,
+): Promise<AuditChainVerification> {
+  requireAdmin(principal);
+  return await verifyAuditChain(principal.organizationId);
 }

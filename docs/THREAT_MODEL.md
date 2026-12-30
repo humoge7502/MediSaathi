@@ -42,12 +42,13 @@
 | T12 | **Silent absence of a rule** ("no interaction found" for an uncovered pair) | coverage figures recorded (83 of 583 molecules addressed by no rule) | no corpus-coverage disclosure (H-02 / HRD-11) |
 | T13 | **Rule/data tampering** | manifest hashes (LF-normalised) checked by `make data-check`; generated tables hash-pinned | repo write access = trust root |
 | T14 | **Abuse of the eval run endpoint** | `POST /api/evals` is an authenticated `admin` capability and refuses before reading the body; single-flight + reuse window (`run-guard.ts`) still bounds cost; `GET` remains public (labelled case list only, no model) | resolved 2026-12-28 for anonymous abuse; a compromised admin session or a deployment with `MEDISAATHI_AUTH_DEV_OPEN=1` remains a risk, as for any admin action |
-| T15 | **Secret leakage in logs** | request logging is metadata; credentials/tokens not logged; failed sign-ins write `auth.login_failed` audit rows with normalized email capped at 254 chars + reason, actorId null, organizationId only when the account exists, and never the password/token (2026-12-28); admin-only org-scoped audit read/export and AI-failure read APIs (2026-12-28) | no central log review, dashboard, alerting or tamper-evidence chain; failed-login rows for unknown emails have null organisation and are not exposed through the org-scoped audit read |
+| T15 | **Secret leakage in logs** | request logging is metadata; credentials/tokens not logged; failed sign-ins write `auth.login_failed` audit rows with normalized email capped at 254 chars + reason, actorId null, organizationId only when the account exists, and never the password/token (2026-12-28); admin-only org-scoped audit read/export and AI-failure read APIs (2026-12-28); new audit rows are hash-chained per organisation (2026-12-30) | no central log review, dashboard or alerting; failed-login rows for unknown emails have null organisation and are not exposed through the org-scoped audit read; chain scope and limits are T21 |
 | T16 | **Dependency / supply chain** | pinned constraints, `pip-audit`, `bun audit`, gitleaks secret scan, container checks in CI | — |
 | T17 | **Data exfiltration via export** | FHIR/export paths gated by consent/verification (tests `test_export_consent.py`, `test_fhir_export_refuses_unverified_reads`) | not re-audited this pass |
 | T18 | **Operator misconfiguration opens the surface** | default is enforce; `MEDISAATHI_AUTH_DEV_OPEN=1` only opt-out and documented as never for deployment | if set in production, anonymous owner principal is served — must be treated as an incident |
 | T19 | **Session fixation / token prediction** | 32 random bytes, server-minted, hashed at rest | — |
 | T20 | **Availability / multi-worker binding** | Both rate limiters now have an optional same-host SQLite shared store (API 2026-12-27; web Prisma `RateLimitHit` 2026-12-28), with HMAC keys and memory fallback | default remains per-process memory; schema-fail/API counters remain per-process; **no cross-host store (Redis)** |
+| T21 | **Audit-log tampering, insertion or truncation** | Per-organisation SHA-256 chain plus a committed head; admin-only `GET /api/audit/verify`; tamper, middle-deletion, tail-truncation, unsigned-insertion and concurrent-append tests (2026-12-30; `docs/AUDIT_INTEGRITY.md`) | Chain and head share the SQLite database: a full database admin can rewrite both. No external head anchor, scheduled verification, alerting, or immutable off-host copy; append remains best-effort under database failure |
 
 ## 3. Out of scope for this model
 
@@ -64,5 +65,7 @@ Nothing here is an audit result.
    counters remain per-process.
 3. **Encryption at rest / key management** — absent.
 4. **Backup and restore, tested** — absent.
-5. **Security monitoring / centralised logs** — absent.
+5. **Security monitoring / centralised logs** — absent; per-organisation
+   audit hash chains exist (T21) but have no scheduled verification, alerting,
+   or external head anchor.
 6. **H-09 boundary approval** — clinical decision (HRD-10).

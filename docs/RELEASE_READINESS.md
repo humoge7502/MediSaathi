@@ -1,8 +1,8 @@
 # RELEASE_READINESS.md — the release decision and the evidence for it
 
 **Document ID:** GOV-REL-001
-**Version:** 1.0
-**Date:** 2026-12-27
+**Version:** 1.1
+**Date:** 2026-12-27 (updated 2026-12-30)
 **Baseline:** `docs/EXECUTION_BASELINE.md`
 
 ---
@@ -33,9 +33,9 @@ requirement of the lower ones must be met first.
 | Branch is mergeable and CI is green | **Passes** — PR #1 `MERGEABLE`/`CLEAN`, CI run `52104855337` success on head `9ddc5c2` (merged master in; not force-pushed; PR not merged). This removes a release-engineering blocker but changes nothing in the clinical/legal columns above |
 
 None of these is a software-quality problem. **All the software gates pass**
-(API 600, web 720, parity 164/164, eval gate, claims, lint, typecheck) — and the
-decision is still the lowest status, because passing tests is not the same as a
-lawful, clinically-governed product.
+(API 634, web 793 / 50 files / 12 564 assertions, parity 164/164, eval gate,
+claims, lint, typecheck) — and the decision is still the lowest status, because
+passing tests is not the same as a lawful, clinically-governed product.
 
 ---
 
@@ -46,8 +46,8 @@ lawful, clinically-governed product.
 | Patient safety (H-09) | The population gate now refuses out-of-population verdicts in **both** tiers, before any finding rule. A child's prescription is no longer screened against adult maxima. **Boundary not clinically approved** |
 | Data licensing | A machine-readable approval manifest and an enforcing gate exist; a commercial build fails with 7 violations by design, so the restriction cannot be forgotten. **The licences themselves are unresolved** |
 | Evidence provenance | Six tiers defined; interaction corpus 9,656/9,660 DDInter-derived; 571 of 1,267 contraindication rules carry no citation. **T6 = 0** |
-| Security | SEC-001 authentication enforcement and tenant isolation tests exist; not re-audited this pass. **No full Phase Three audit yet** |
-| Engineering gates | API 600, web 785 / 49 files / 12 478 assertions, parity 164/164 v13, selftest 18/18, eval gate passed, claims gates OK, ruff/tsc/eslint clean. **One reproducible run of the full API suite after the flake fix**; web suite re-run 2026-12-29 |
+| Security | SEC-001 authentication enforcement and tenant isolation tests exist; a read-only security review found no unconditional authentication bypass but named a conditional legacy-prescription claim path and a low-entropy unthrottled caregiver-code path. Per-organisation audit hash chains added 2026-12-30 (no external anchor). **No full Phase Three audit yet** |
+| Engineering gates | API 634, web 793 / 50 files / 12 564 assertions, parity 164/164 v13, selftest 18/18, eval gate passed, claims gates OK, ruff/tsc/eslint clean. **One reproducible run of the full API suite after the flake fix**; web suite re-run 2026-12-30 |
 | Commercial | Zero customers, zero interviews, zero revenue recorded. No price approved. Billing foundation exists (models/service/disabled provider/admin read route; `docs/BILLING_FOUNDATIONS.md`) but **payment collection is disabled**, no plan or price is seeded, no plan-limit enforcement is wired into product routes and there is no billing UI |
 | Regulatory | Preparation assessment; CDSCO MDSW guidance text primary-source verified 2026-12-28 (assessment §2.1); no classification, no approval |
 | Investment | Preparation documents only; no cap table, no raise |
@@ -129,3 +129,4 @@ created here constitutes an approval.
 | 2026-12-30 | Reviewer-workload CSV export (P5-3): admin-only `GET /api/analytics/reviewers/export?days=N` returns tidy `section,metric,key,value` CSV with meta rows and reviewer/turnaround rows, formula neutralisation, no patient data; writes `analytics.reviewer_workload_exported` audit event with org/actor/windowDays/format; Team panel adds Download reviewer CSV link; 2 new tests (file 18/106); auth e2e 18/18 (route 403/200); Team 1/1; WCAG/theme 26/26. Web suite 781 / 49 files / 12 437 assertions. Release decision unchanged - NOT READY FOR EXTERNAL PILOT. |
 | 2026-12-30 | Organisation branch registry foundation (P5-1/P5-9): additive `Branch` model (org FK cascade, unique org+name); admin-only `GET/POST/PATCH /api/org/branches` with authenticated writes, validation, duplicate 409, foreign/missing 404, audit `org.branch_created`/`org.branch_renamed`; Team tab Branches list/create form. No staff/patient assignment, branch-scoped access, per-branch analytics or delete. 4 new tests (org-settings 8/75); auth e2e 18/18; Team e2e 1/1; WCAG/theme 26/26. Web suite 785 / 49 files / 12 478 assertions. Release decision unchanged - NOT READY FOR EXTERNAL PILOT. |
 | 2026-12-30 | Clinical rule registry (P2-7): `data/rule_registry.json` — 23 families (7 corpus, 16 code), 17,300 stable per-rule ids, workflow + rule_provenance fields per family, counts/splits/hashes derived from the shipped corpora; human-owned approval overlay `data/rule_approvals.json` empty (T6 = 0, HRD-12); `tools/rule_registry.py`, `tools/build_rule_registry.py --check`, `tools/check_rule_registry.py` (structural PASS, commercial **FAIL**: 23 unapproved families, 7 uncleared datasets); 34 tests (API 600 → 634); `docs/CLINICAL_RULE_REGISTRY.md`. Engine does not yet consume `approval_state` at runtime. Release decision unchanged - NOT READY FOR EXTERNAL PILOT. |
+| 2026-12-30 | Per-organisation audit hash chain (P3-14): additive `AuditLog` chain fields and `AuditChainHead`; central `audit()` helper appends SHA-256 links per organisation with bounded retry; admin-only `GET /api/audit/verify` returns structural findings only; legacy rows stay unhashed and readable. 8 tests / 86 assertions (`audit-chain.test.ts`); full web 793 / 50 files / 12 564 assertions. Limit: a full database admin can rewrite chain and head; no external anchor, scheduled verification or alerting; audit append remains best-effort under database failure. Release decision unchanged - NOT READY FOR EXTERNAL PILOT. |
