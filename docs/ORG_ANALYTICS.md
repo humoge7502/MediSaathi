@@ -166,19 +166,34 @@ present; `overflow-x-auto` wrapper for 320 px reflow; skeleton while loading,
 unavailable message on failure, "No branches defined yet." note when the org has
 no branches).
 
-Tests: `apps/web/tests/branch-analytics.test.ts` — 5 tests / 42 assertions:
+**CSV export (P5-14, 2026-12-30):** `branchAnalyticsCsv(analytics)` serialises
+the same four-column CSV as the org report (`section,metric,key,value`): meta
+rows, per-branch rows (`name`, `patients`, `openReviews`, `escalatedOpen`,
+`resolvedInWindow`, `turnaroundSamples`, `turnaroundMedianMs`, `turnaroundMeanMs`,
+`turnaroundP90Ms`), and `unassigned` rows. RFC-4180 quoting and formula-prefix
+neutralisation as `orgAnalyticsCsv`. Route
+`GET /api/analytics/branches/export?days=N` (`read`, organisation from the
+principal) returns `text/csv; charset=utf-8` with
+`content-disposition: attachment; filename="branch-analytics-<org>.csv"`,
+`cache-control: no-store`, `x-content-type-options: nosniff`, and writes the
+audit event `analytics.branch_exported` (`{windowDays, format}`,
+organisation + actor). The **Branch operations** card carries a
+**Download branch CSV** link.
+
+Tests: `apps/web/tests/branch-analytics.test.ts` — 7 tests / 59 assertions:
 per-branch patient/open/escalated/resolved counts with the unassigned bucket
 (no-branch + foreign-branch anomaly), org isolation, window clamp and
 out-of-window exclusion at 30 vs 60 days, missing-transition turnaround, route
-envelope. No per-branch CSV export and no branch-scoped access (assignment is a
-label only).
+envelope, CSV serialisation with formula-like branch names neutralised, export
+route headers + audit event. No branch-scoped access (assignment is a label
+only).
 
 ## Not built / open
 
 - No PDF export; organisation and reviewer-workload CSV exports are implemented above.
-- No **per-branch CSV export** and no **branch-scoped access** (branch assignment
-  is a label; per-branch counts exist above, P5-12); per-reviewer operational
-  workload counts exist above, but no performance scoring/rank.
+- No **branch-scoped access** (branch assignment is a label; per-branch counts
+  and CSV export exist above, P5-12/P5-14); per-reviewer operational workload
+  counts exist above, but no performance scoring/rank.
 - No scheduled reports, rollups or retention policy for analytics.
 - Turnaround is measured only over in-window resolutions of in-window-resolved
   items; items resolved before the window are excluded by construction.
