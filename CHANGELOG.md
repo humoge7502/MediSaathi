@@ -3,6 +3,18 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - self-service organisation registration (P8-1)
+
+Onboarding, 2026-12-30:
+
+- Added `registerOrganisation` in `src/lib/org-onboarding.ts`: creates the organisation and its first `owner` in one transaction (email normalised, scrypt hash, same password policy as staff invitations), issues a session and audits `org.registered` with the organisation name and role only. A duplicate email is a 409 and writes no orphan organisation.
+- Added `POST /api/auth/register` (public by necessity under the `/api/auth/` allowlist), a `/register` page with a `RegisterForm`, and a "Create an organisation" link on the login page.
+- Added a dedicated register rate bucket in `src/proxy.ts` (`MEDISAATHI_RATE_REGISTER` default 5, window 3600 s per client, key prefix `g:`) and documented it in both `.env.example` files.
+- Added 4 tests in `tests/org-onboarding.test.ts`, 2 proxy-budget tests and 1 e2e-auth HTTP test (19/19). `docs/ONBOARDING_PLAYBOOK.md` rewritten to the current state. No email verification, no consent records, no onboarding wizard.
+
+### Gates
+`bun run test` **842 tests / 56 files / 13 170 assertions, 0 fail**; `bun run typecheck` and `bun run lint` clean; API 652.
+
 ## [Unreleased] - service authentication for the FastAPI tier (P3-3 partial)
 
 Security, 2026-12-30:

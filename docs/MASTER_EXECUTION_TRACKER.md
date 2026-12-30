@@ -155,7 +155,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 
 | ID | Task | Status | Evidence |
 |---|---|---|---|
-| P7-1 | Full suite green | **TESTED** | API 652; web **835 tests / 54 files / 13 107 assertions**; test runner uses `--isolate=global` (RES-67); tsc + eslint; parity 164/164 v13; selftest 18/18; eval gate passed |
+| P7-1 | Full suite green | **TESTED** | API 652; web **842 tests / 56 files / 13 170 assertions**; test runner uses `--isolate=global` (RES-67); tsc + eslint; parity 164/164 v13; selftest 18/18; eval gate passed |
 | P7-2 | Process-global rate limiter test isolation | **TESTED** | `apps/api/tests/conftest.py` autouse fixture; full suite 577 in one run (`7527104`) |
 | P7-3 | Documented counts derived, not hand-typed | **TESTED** | `tools/check_claims.py --tier api|web` both OK after each count move |
 | P7-4 | CI green on PR #1 | **TESTED** | PR #1 head `37c7ee1`: run `52105902594` **success** after one rerun — the first attempt failed only `e2e/pwa-delivery.spec.ts` ("a reminder … is not announced again on reopen"), a time-window-dependent headed test documented as needing a dose 2–180 min ahead of the real clock; it passed on rerun with no code change (a flake, recorded). Earlier head `9ddc5c2` was green too (run `52104855337`). `mergeable: MERGEABLE`, `mergeStateStatus: CLEAN`. Resolved by merging origin/master (LF dataset hashing, licence detection), fixing demo-check for the H-09 gate, and regenerating the manifest (`59d936cad6bacd07`). |
@@ -168,7 +168,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 
 | ID | Task | Status | Evidence |
 |---|---|---|---|
-| P8-1 | Clean B2B onboarding UI | **NOT_STARTED** | product is consumer-shaped; org onboarding absent |
+| P8-1 | Clean B2B onboarding UI | **IN_PROGRESS** | 2026-12-30: **self-service organisation registration** — public `/register` page + `POST /api/auth/register` (`registerOrganisation` in `src/lib/org-onboarding.ts`: organisation + first `owner` in one transaction, email normalised, scrypt hash, password policy as invitations, session issued, audit `org.registered` with org name + role only; duplicate email 409 with no orphan org; own register rate bucket default 5 per 3600 s per client, key prefix `g:`); login page links to it; 4 tests `tests/org-onboarding.test.ts` (37 assertions), 2 proxy-budget tests, 1 e2e-auth HTTP test (19/19). `docs/ONBOARDING_PLAYBOOK.md` rewritten to the current state. **Still absent**: guided onboarding wizard/checklist, email verification or delivery (nobody proves the email is theirs), consent records, role-based navigation, billing UI. |
 | P8-2 | Product requirements, onboarding playbook, pilot implementation guide | **IMPLEMENTED (docs)** | `docs/PRODUCT_REQUIREMENTS.md` (pointer to `docs/PRD.md`/`docs/product/PRODUCT_STRATEGY.md`), `docs/USER_WORKFLOWS.md` (journeys that exist + absences), `docs/ONBOARDING_PLAYBOOK.md` (manual steps; no self-service onboarding exists), `docs/PILOT_IMPLEMENTATION_GUIDE.md` (preconditions; no pilot has run); `docs/business/PILOT_PROGRAMME.md` canonical |
 
 ---
@@ -209,7 +209,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 
 | Question | Answer, 2026-12-30 |
 |---|---|
-| Do the software gates pass on this branch? | **Yes** — API 642, web 832 / 53 files / 12 838 assertions, parity 164/164, eval gate, claims gates, lint, typecheck, next build |
+| Do the software gates pass on this branch? | **Yes** — API 652, web 842 / 56 files / 13 170 assertions, parity 164/164, eval gate, claims gates, lint, typecheck, next build |
 | Is the branch mergeable into master? | **Yes** — PR #1 `MERGEABLE`/`CLEAN`, CI run `52763588084` **success** on head `bb57bf4` (master was merged in, not force-pushed; the PR itself has **not** been merged) |
 | Can the product be sold? | **No** — 7 of 8 clinical datasets blocked by licence; HRD-01..09 unresolved |
 | Is a child still screened against adult maxima? | **No** (both tiers refuse since `6acaed9`/`b105d74`) — but the boundary is not clinically approved (HRD-10) |
