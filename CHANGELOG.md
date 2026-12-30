@@ -3,6 +3,19 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - clinical rule registry: per-rule provenance and approval gate (P2-7)
+
+Clinical governance, 2026-12-30:
+
+- Added `data/rule_registry.json`: 23 rule families (7 corpus, 16 code) covering **17,300 rules**; every rule has a stable id derived from its content key (`CR-<FAMILY>-<10 hex>`), every family carries the approval-workflow fields plus the gap-register rule_provenance fields. Counts, evidence splits and corpus hashes are computed from the shipped files.
+- Added `data/rule_approvals.json`: human-owned approval overlay, empty by design (no appointed clinical reviewer; T6 = 0).
+- Added `tools/rule_registry.py` (identity law, corpus reader, `--lookup`), `tools/build_rule_registry.py` (`--check` fails on drift) and `tools/check_rule_registry.py` (structural CI gate; commercial release gate that fails today: 23 unapproved families, 7 uncleared datasets).
+- Added `tests/test_rule_registry.py` (34 tests) — API suite 600 -> 634; wired the structural gate into `make data-check` and a named CI step.
+- Added `docs/CLINICAL_RULE_REGISTRY.md`. No rule is approved; the engine does not yet consume `approval_state` at runtime.
+
+### Gates
+`pytest apps/api -q` **634 passed**; `tools/check_rule_registry.py --structural-only` PASS, commercial mode FAIL by design; `tools/build_rule_registry.py --check` OK. Web tier unchanged by this change.
+
 ## [Unreleased] - organisation branch registry foundation (P5-1/P5-9)
 
 Enterprise workspace, 2026-12-30:

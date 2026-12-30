@@ -116,6 +116,8 @@ No rule carries: reviewer identity, review date, approval state, effective-from 
 4. Surface provenance in the API response so a reviewing clinician sees the citation beside the finding.
 **Dependencies:** Reviewer identity requires SEC-001 (there is no principal to attribute a review to).
 **Acceptance criteria:** A test proving an unapproved or expired rule blocks a `pass`. A test proving every loaded rule row resolves to a provenance record. `make data-check` fails when a rule has no citation.
+
+**Status 2026-12-30 — schema half implemented.** `data/rule_registry.json` gives every rule a stable id (`CR-<FAMILY>-<10 hex>`) and each family the `rule_provenance` fields (state, reviewer, credential, reviewed/approved/effective/expiry dates, supersedes, rationale); `tools/check_rule_registry.py` refuses an approved state without a named reviewer. **Not implemented:** the fail-closed runtime half (item 2), the explicit required `basis` (item 3) and provenance in the API response (item 4) — see `docs/CLINICAL_RULE_REGISTRY.md` §9. T6 still 0.
 **Human approval required:** Yes — and this is the mechanism by which all later clinical approvals are recorded.
 
 ### 2.2 No reviewer identity anywhere in the confirmation loop

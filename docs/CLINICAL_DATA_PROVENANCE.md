@@ -44,6 +44,9 @@ closed.
 
 Row counts below were measured from the shipped files on 2026-12-27.
 
+Each rule family below now has a stable per-rule identifier and an approval state in
+`docs/CLINICAL_RULE_REGISTRY.md` (`data/rule_registry.json`). Every rule is `draft`: **T6 = 0**.
+
 ### 2.1 Interaction rules — 9,660 pairs
 
 | Field | Value |

@@ -34,7 +34,7 @@
 | Interactions / contraindications / duplicates / dose limits are screened deterministically | Engine + tests + parity corpus 164/164 (law v13) | **Supported by tests, not clinical validation** |
 | Rules rest on traceable evidence | `docs/CLINICAL_DATA_PROVENANCE.md` — tiers T1–T6; **T6 = 0 approved rules**; 571 of 1,267 contraindication rows uncited; 7 of 8 clinical datasets licence-blocked | **Not supported** — provenance gaps |
 | A pair not in the corpus is not presented as clean | explicitly `UNKNOWN` for unresolvable identity; **UI coverage disclosure absent** | **Partial** — HRD-11 |
-| All clinical rules are reviewed and approved | no rule registry, no reviewer appointed | **Unsupported** — HRD-12 |
+| All clinical rules are reviewed and approved | registry exists (`docs/CLINICAL_RULE_REGISTRY.md` — 23 families, 17,300 rules, all `draft`, T6 = 0), no reviewer appointed | **Unsupported** — HRD-12 |
 | Data / models are lawfully usable in the intended market | 7 of 8 clinical datasets blocked or pending; no legal review | **Unsupported** — HRD-01…09 |
 | The software behaves safely under adversarial/edge input | red-team, property tests, parity, population gate boundary tests | **Supported at engineering level** |
 | Clinical performance is acceptable | **No clinical study exists** | **Unsupported / unknown** |

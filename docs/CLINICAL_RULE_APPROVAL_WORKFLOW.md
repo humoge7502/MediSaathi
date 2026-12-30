@@ -62,7 +62,7 @@ correct.
 
 ## 4. Current state (measured)
 
-- Rule registry: **absent** (no per-rule approval records).
+- Rule registry: **exists** — `data/rule_registry.json`: 23 families, 17,300 per-rule ids, every rule `draft`; the human-owned approval overlay `data/rule_approvals.json` is empty (`docs/CLINICAL_RULE_REGISTRY.md`). `approval_state` per family is validated by `tools/check_rule_registry.py` (no approved state without a named reviewer, credential and dates).
 - Clinician-approved rules: **0** (T6 = 0).
 - Qualified reviewer appointed: **no**.
 - `docs/clinical/CLINICAL_EVIDENCE_REGISTER.md` lists the evidence that exists;
