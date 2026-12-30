@@ -3,6 +3,29 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - block implicit legacy prescription adoption (P3-15)
+
+Security, 2026-12-30:
+
+- `prescriptionClaimable` now allows only claim-stamp repair on a row that
+  already names the caller's patient. A NULL-owner legacy row (`patientId=null`,
+  `claimedAt=null`) is never claimable by any patient or tenant scope.
+- `/api/plans` no longer contains the NULL-owner adoption branch. Its repair
+  transaction matches only `id`, `patientId=patient.id` and `claimedAt=null`, and
+  stamps only `claimedAt`; unowned, foreign and missing ids share the same 404
+  with no ownership or plan write.
+- `tests/ownership.test.ts` now proves served, foreign and arbitrary scopes
+  reject an unowned prescription and that the route returns the same 404 as a
+  missing id. Same-patient legacy claim-stamp repair remains a control.
+- Existing unclaimed rows are quarantined and require operator-led attribution;
+  no relocation workflow is built. Focused ownership/tenancy/api/limits suites
+  pass 69/69 tests (209 assertions). Full web **810 tests / 52 files / 12 693
+  assertions**, 0 fail; API 642 passed. Typecheck, lint and build pass.
+
+### Gates
+`bun run test` **810 tests / 52 files / 12 693 assertions, 0 fail**. API 642
+passed. `bun run typecheck`, `bun run lint` and `bun run build` pass.
+
 ## [Unreleased] - escalated review case list (P5-11)
 
 Pharmacist review workflow, 2026-12-30:
