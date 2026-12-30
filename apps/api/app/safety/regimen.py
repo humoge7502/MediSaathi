@@ -49,6 +49,7 @@ from .engine import (
     _split_atc,
     _split_molecules,
 )
+from .population import REASON_TOKEN, gating_contexts, refusal_detail
 
 #: verdict severity used to compare dispositions (harm order, not prevalence).
 VERDICT_HARM = {"pass": 0, "duplicate_atc": 1, "interaction": 2, "contraindication": 3}
@@ -505,6 +506,35 @@ def screen_regimen(engine: SafetyEngine, fields: list[ExtractionField],
     """
     thresholds = get_threshold_set(threshold_set_id)
     context = {k: bool(v) for k, v in (context or {}).items()}
+
+    # H-09: the same population gate the single-prescription verdict applies must
+    # precede every finding rule here too. A child, pregnant or organ-impaired
+    # patient must never receive a composed interaction/contraindication verdict
+    # merely because the regimen engine was called directly from an evaluation
+    # or another safety surface. No rule assessment is presented.
+    gated = gating_contexts(context)
+    if gated:
+        return RegimenScreen(
+            verdict="refused",
+            nominal_verdict="refused",
+            worst_verdict="refused",
+            fragility=0.0,
+            worst_mass=1.0,
+            queued=False,
+            verdict_mass={"refused": 1.0},
+            findings=[],
+            worlds=0,
+            gate_band="refused",
+            provenance={
+                "mode": "population-gated",
+                "threshold_set_id": thresholds.set_id,
+                "population_gate": gated,
+                "refusal_reason": REASON_TOKEN,
+                "detail": refusal_detail(gated),
+                "active_count": len(active),
+                "as_of_day": as_of_day,
+            },
+        )
 
     # The field gate runs first and unchanged: refusal/queue semantics on the
     # incoming prescription are preserved bit-for-bit from the single-Rx law.

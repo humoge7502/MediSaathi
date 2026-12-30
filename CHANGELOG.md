@@ -3,6 +3,27 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - apply the population gate to the longitudinal regimen screens (P2-14 partial)
+
+Clinical safety, 2026-12-30:
+
+- `screen_regimen` (Python) and `screenRegimen` (web) now apply the existing
+  population gate before any field or finding rule. A gated patient receives
+  `verdict: "refused"`, no interaction/contraindication findings and explicit
+  provenance instead of a pass or composed harm. `ml/regimen.py` now passes
+  declared contexts into `assemble` for the single-prescription evaluation arm.
+- Tests loop every `POPULATION_GATE_CODES` entry over a clean read and a
+  would-be combination contraindication; combination-contraindication coverage
+  is preserved with the non-gated `long_qt_history` context.
+- This is engineering evidence only. The population boundary and wording
+  remain HRD-10; the broader missing-input, coverage, contradiction and
+  unknown-product controls remain HUMAN_REVIEW_REQUIRED in P2-14.
+
+### Gates
+`bun run test` **835 tests / 54 files / 13 106 assertions, 0 fail**. API 646
+passed. Python lint, regimen-corpus rebuild, corpus verify, rule-registry
+checks, web typecheck and lint pass.
+
 ## [Unreleased] - SQLite restore drill and Prisma-schema recovery proof (P7-5)
 
 Operations, 2026-12-30:

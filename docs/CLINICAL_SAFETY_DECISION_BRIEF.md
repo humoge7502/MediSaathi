@@ -1,7 +1,7 @@
 # Decision brief: fail closed when required safety inputs are missing
 
 **To:** CTO / Head of Product · **From:** Clinical Safety Review · **Date:** 30 December 2026
-**Source:** clinical-safety review memo; commit `48fc55a`. **Status:** decision requested for the full input-completeness programme; the server-authoritative patient-context subset is implemented and tested after this review (see update at end). No clinical rule, threshold, or population boundary has been changed.
+**Source:** clinical-safety review memo; commit `48fc55a`. **Status:** decision requested for the full input-completeness programme; the server-authoritative patient-context subset and the regimen population gate are implemented and tested after this review (see update at end). No clinical rule, threshold, or population boundary has been changed.
 
 ## Decision requested
 
@@ -14,7 +14,7 @@ Confirmed at `48fc55a` by source inspection and, for Python, in-process probes:
 - **Patient context is not carried.** The verify screen starts with `contexts=[]`; `/api/verify` uses only the request body. Stored age and contexts never merge. A registered child or pregnant patient can receive adult-ceiling results.
 - **Absence reads as clean.** Empty context is treated as in-population; clean medicines pass with age, renal, hepatic and pregnancy status unknown. 286 of 583 formulary molecules lack a dose-cap row and are classified clean. Missing frequency suppresses dose-cap and interval checks: `Folitrax 10` and `Doxy-1 100 mg` passed without a queue item or hazard.
 - **Contradictions and unknown products are absorbed.** `Cetzine 10 OD BD` reduces to OD; `Dolo 650 Extra OD` resolves to Dolo 650 and passes.
-- **One safety surface lacks the population gate.** A clean regimen with a declared pregnancy context returned `pass` and can appear beside a refused base verdict.
+- **One safety surface lacks the population gate.** A clean regimen with a declared pregnancy context returned `pass` and could appear beside a refused base verdict (fixed 2026-12-30 — see implementation update).
 
 A popup or banner behind a definitive verdict leaves the unsafe pathway intact.
 
@@ -35,7 +35,7 @@ A popup or banner behind a definitive verdict leaves the unsafe pathway intact.
 
 ## Evidence status and sign-off
 
-The findings are code- and probe-level engineering evidence, not clinical validation. At review time Python behaviours were executed; TypeScript mirrors were source-confirmed, not executed, and no end-to-end web profile-propagation test had been run. The server-authoritative patient-context subset and refused-base regimen suppression are now implemented and tested (update below); the remaining controls are not implemented and their proposed tests are not yet written.
+The findings are code- and probe-level engineering evidence, not clinical validation. At review time Python behaviours were executed; TypeScript mirrors were source-confirmed, not executed, and no end-to-end web profile-propagation test had been run. The server-authoritative patient-context subset and the regimen population gate in both mirrors are now implemented and tested (update below); the remaining completeness controls are not implemented and their proposed tests are not yet written.
 
 Still requiring human sign-off: **HRD-10** (clinical lead — population boundary and refusal wording remain unchanged and unapproved); **HRD-11 and HRD-12** (clinical governance — coverage-disclosure wording and any future clinical rule or threshold; none proposed here); **product/clinical operations** (making "missing input means not evaluated" the patient-facing policy and confirming the qualified-review route and ownership); and **risk acceptance** (none accepted by this brief; clinical validation and regulatory claims remain out of scope).
 
@@ -44,5 +44,6 @@ Still requiring human sign-off: **HRD-10** (clinical lead — population boundar
 ## Implementation update — 2026-12-30
 
 - **Control 2 implemented (web):** `src/lib/patient-contexts.ts` merges the selected patient's stored contexts and age-derived existing `age_under_*` band with additive visit declarations. `/api/verify` applies it before the safety plane and persists the merged provenance. `/api/plans` re-screens legacy pass records with the current patient profile and returns 409 if the screen refuses. The browser cannot remove stored context.
-- **Partial control 5:** `applyRegimenEscalation` now returns no regimen sub-verdict when the base report is refused, so the UI cannot announce a regimen pass beside a population refusal.
-- **Evidence:** `apps/web/tests/verify-patient-context.test.ts` — 8 tests / 45 assertions: age-band boundaries, merge order/dedup, child with empty toggles, stored pregnancy, additive visit context, clean adult control, legacy pass child plan blocked, refused-base regimen suppression. Verification/plan/population/regimen/ownership affected suites 100/100. The population boundary/wording remain HRD-10 decisions; missing age/context, dose-cap coverage, missing frequency/strength, unknown-brand containment and contradictory-token handling remain unimplemented.
+- **Partial control 5 (base suppression):** `applyRegimenEscalation` now returns no regimen sub-verdict when the base report is refused, so the UI cannot announce a regimen pass beside a population refusal.
+- **Regimen surface closed (2026-12-30):** both `screen_regimen` (Python) and `screenRegimen` (web) apply the existing population gate before any field or finding rule; an out-of-population read returns `refused` with no findings and explicit provenance. `ml/regimen.py` now passes declared contexts into `assemble` for the single-prescription evaluation arm as well. Tests loop every `POPULATION_GATE_CODES` entry over clean and would-be-contraindication reads; combination-contraindication coverage is preserved with the non-gated `long_qt_history` context.
+- **Evidence:** `apps/web/tests/verify-patient-context.test.ts` — 8 tests / 45 assertions: age-band boundaries, merge order/dedup, child with empty toggles, stored pregnancy, additive visit context, clean adult control, legacy pass child plan blocked, refused-base regimen suppression. Verification/plan/population/regimen/ownership affected suites 100/100. Regimen gate: `apps/api/tests/test_regimen.py` adds the every-code clean/harmful refusal test and checks both `ml/regimen.py` arms; `apps/web/tests/regimen-combination.test.ts` adds the web every-code gate loop; focused regimen/population suites 56 Python and 39 web tests pass. The population boundary/wording remain HRD-10 decisions; missing age/context, dose-cap coverage, missing frequency/strength, unknown-brand containment and contradictory-token handling remain unimplemented.

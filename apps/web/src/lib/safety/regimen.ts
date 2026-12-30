@@ -56,6 +56,11 @@ import { DEFAULT_THRESHOLD_SET_ID, getThresholdSet } from "./gate";
 // single-prescription screen must match a medication under the same names, or a
 // combination brand is adjudicated twice and answered differently (ADR-0012).
 import { moleculeIdentities } from "./engine";
+import {
+  POPULATION_REASON_TOKEN,
+  gatingContexts,
+  refusalDetail,
+} from "./population";
 
 // ---------------------------------------------------------------- constants
 
@@ -650,6 +655,34 @@ export function screenRegimen(input: RegimenScreenInput): RegimenScreen {
         ? (rawActive as ActiveMed[])
         : regimenState(rawActive as RegimenEntry[], asOfDay))
     : [];
+
+  // H-09: the population gate precedes every field/finding rule here too. The
+  // refusal is explicit and blocking, with no interaction or contraindication
+  // presented for a patient outside the engineering boundary.
+  const gated = gatingContexts(contexts);
+  if (gated.length > 0) {
+    return {
+      verdict: "refused",
+      nominalVerdict: "refused",
+      worstVerdict: "refused",
+      fragility: 0,
+      worstMass: 1,
+      queued: false,
+      verdictMass: { refused: 1 },
+      findings: [],
+      worlds: 0,
+      gateBand: "refused",
+      provenance: {
+        mode: "population-gated",
+        thresholdSetId: thresholds.setId,
+        populationGate: gated,
+        refusalReason: POPULATION_REASON_TOKEN,
+        detail: refusalDetail(gated),
+        activeCount: active.length,
+        asOfDay,
+      },
+    };
+  }
 
   // Field gate band over the incoming prescription (the same three bands the
   // single-Rx law uses: refusal below REFUSE_BELOW on reading confidence;

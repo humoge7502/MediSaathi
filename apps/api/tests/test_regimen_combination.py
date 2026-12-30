@@ -110,11 +110,13 @@ def test_a_combination_harm_crossing_two_visits_is_caught(
 def test_an_absolute_combination_contraindication_reaches_the_regimen_screen(
     engine: SafetyEngine
 ) -> None:
-    """artemether+lumefantrine is contraindicated in pregnancy — at combination
-    granularity. Walking components would look up "artemether" and "lumefantrine"
-    and find nothing, which is how a first-trimester course passes review."""
+    """artemether+lumefantrine is contraindicated in long-QT history — at
+    combination granularity. Walking components would look up "artemether" and
+    "lumefantrine" and find nothing, which is how a combination-only rule is
+    missed. The context is deliberately not a population-gate code: pregnancy
+    now refuses before any finding rule (see test_regimen.py)."""
     fields = _fields(("Lumether 80/480", 0.97))
-    screen = screen_regimen(engine, fields, [], {"pregnancy": True})
+    screen = screen_regimen(engine, fields, [], {"long_qt_history": True})
     assert screen.verdict == "contraindication"
     kinds = {(f.kind, f.molecules, f.severity) for f in screen.findings}
     assert ("contraindication", ("artemether+lumefantrine",), "severe") in kinds, kinds
