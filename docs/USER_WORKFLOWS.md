@@ -35,7 +35,7 @@
 - **Present (backend + review console UI):** confirm-queue assignment, reviewer
   comments, reviewer directory and principal-derived attribution/audit
   (`docs/REVIEW_WORKFLOW.md`) — the console can assign a pending field, add and
-  read comments. Escalation workflow and approval-record workflow are not built.
+  read comments. Escalation flags, the read-only escalated case list and optional routing to a senior reviewer exist (P5-15); a separate signed approval-record workflow is not built.
 - **Present (backend + UI, 2026-12-30):** branch registry with staff/patient
   assignment and per-branch counts (`docs/ORGANISATION_BRANCHES.md`);
   institutional analytics with CSV exports and reviewer workload
@@ -45,10 +45,17 @@
   **staff invitations** (Team tab + public `/invite/[token]`,
   `docs/STAFF_INVITATIONS.md`) and **staff lifecycle** (role change /
   deactivate, `docs/STAFF_MANAGEMENT.md`); read-only audit export
-  (`docs/SECURITY_ARCHITECTURE.md`).
-- **Absent:** organisation self-registration onboarding, email delivery,
-  role-based navigation, branch-scoped access, per-patient staff assignment,
-  consent records, patient delete. See tracker Phase Five.
+  (`docs/SECURITY_ARCHITECTURE.md`); **self-service organisation registration**
+  (public `/register` → `POST /api/auth/register`, P8-1,
+  `docs/ONBOARDING_PLAYBOOK.md`); **consent record register** (append-only
+  `ConsentRecord`, `GET/POST /api/consents`, API-only, not enforced and no
+  policy — P5-16, `docs/global-platform/PRIVACY_ARCHITECTURE.md` §6);
+  **escalation routing** to a same-organisation reviewer (P5-15,
+  `docs/REVIEW_WORKFLOW.md`).
+- **Absent:** email delivery and email verification, role-based navigation,
+  branch-scoped access, per-patient staff assignment, consent UI or consent
+  enforcement, patient delete, escalation notifications. See tracker Phase
+  Five.
 
 ## 3. Roles (implemented by capability gate, provisional policy HRD-18)
 
@@ -58,9 +65,10 @@ capabilities `read`, `care_write`, `clinical_write`, `admin`
 
 ## 4. Not implemented, stated
 
-Clinic onboarding and organisation/branch setup as a self-service product UI
-(no organisation registration flow); billing is foundation-only (models,
-service, disabled provider, admin read route — no payment collection); consent
-records beyond the API `consent` endpoints; per-patient staff assignment;
-branch-scoped access (branch assignment is a label); patient delete (edit
-exists in the Patients tab); email delivery.
+Guided onboarding wizard/checklist (organisation registration itself exists at
+`/register`); billing is foundation-only (models, service, disabled provider,
+admin read route — no payment collection); consent UI, consent enforcement and
+any consent policy/retention schedule (a consent record register exists in the
+API); per-patient staff assignment; branch-scoped access (branch assignment is
+a label); patient delete (edit exists in the Patients tab); email delivery or
+verification; escalation notifications.

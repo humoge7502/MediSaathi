@@ -3,6 +3,19 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - consent record register (P5-16)
+
+Patient workflows, 2026-12-30:
+
+- Added `ConsentRecord` (append-only; patient FK cascade; optional recorder FK SetNull; index on patient/type/createdAt) and the `Patient.consents` / `User.recordedConsents` relations.
+- Added `recordConsent` / `listConsents` in `src/lib/consents.ts`: clinical roles, organisation-scoped (one 404 for a foreign or missing patient), validated `type` (`care_management | caregiver_sharing | follow_up_contact`), `status` (`granted | withdrawn`), `policyVersion` (1..60 chars) and optional `note` (≤ 280 chars). `listConsents` returns newest-first history plus the current state per type and always `enforced: false` — no workflow consults these rows. Audit `consent.recorded` carries ids/type/status, never the note.
+- Added `GET/POST /api/consents`.
+- Added `tests/consents.test.ts` (5 tests / 53 assertions).
+- Not built: consent UI, consent enforcement, withdrawal sweep, retention schedule (consent policy is a human decision).
+
+### Gates
+`bun run test` **850 tests / 57 files / 13 262 assertions, 0 fail**; `bun run typecheck` and `bun run lint` clean; API 652.
+
 ## [Unreleased] - escalation routing to a senior reviewer (P5-2)
 
 Pharmacist review workflow, 2026-12-30:

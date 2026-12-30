@@ -159,10 +159,23 @@ patient's name, age and the prescriber's identity.
 | PDPA (Singapore) | Consent / notification obligation | **ABSENT** |
 | HIPAA (US) | Not a consent regime, but authorisation for non-treatment uses | **ABSENT** |
 
-**No consent artefact exists, and no lawful-basis register exists.** In a hospital
+**No consent policy and no lawful-basis register exist.** In a hospital
 deployment the clinician's care relationship may supply the basis; in a direct
 patient-facing mode it will not. That distinction (UD-07) determines whether consent is
 required at all, and it is unresolved.
+
+**What was added (P5-16, 2026-12-30):** the web tier now has an append-only
+**consent record register** — `ConsentRecord` (patient, type ∈
+`care_management | caregiver_sharing | follow_up_contact`, status ∈
+`granted | withdrawn`, a free-text policy label, recorder, note) with
+`recordConsent` / `listConsents` (`src/lib/consents.ts`) and `GET/POST
+/api/consents` (clinical roles, organisation-scoped). It records what a clinician
+says the patient decided; it **does not establish a lawful basis, is not
+consulted by any workflow** (`enforced: false` is returned by the list), the
+type vocabulary is provisional, and there is no retention schedule, withdrawal
+sweep or data-subject rights path. The API tier separately carries a pseudonymous
+ABDM-vocabulary `consent_artifacts` stub (`apps/api/app/consent.py`). Neither is
+a DPDP/GDPR compliance artefact.
 
 ---
 
