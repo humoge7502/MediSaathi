@@ -11,12 +11,14 @@
 
 import { useEffect, useState } from "react";
 import { api } from "@/lib/client";
-import type { OrgAnalytics } from "@/lib/org-analytics";
+import type { BranchAnalytics, OrgAnalytics } from "@/lib/org-analytics";
 import { Skeleton, SkeletonCard } from "@/components/ui/skeleton";
 
 export function OrgAnalyticsPanel({ refreshKey }: { refreshKey: number }) {
   const [data, setData] = useState<OrgAnalytics | null>(null);
   const [failed, setFailed] = useState(false);
+  const [branchData, setBranchData] = useState<BranchAnalytics | null>(null);
+  const [branchesFailed, setBranchesFailed] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -30,6 +32,24 @@ export function OrgAnalyticsPanel({ refreshKey }: { refreshKey: number }) {
         if (!alive) return;
         setData(null);
         setFailed(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [refreshKey]);
+
+  useEffect(() => {
+    let alive = true;
+    api<{ analytics: BranchAnalytics }>("/api/analytics/branches?days=30")
+      .then((payload) => {
+        if (!alive) return;
+        setBranchData(payload.analytics);
+        setBranchesFailed(false);
+      })
+      .catch(() => {
+        if (!alive) return;
+        setBranchData(null);
+        setBranchesFailed(true);
       });
     return () => {
       alive = false;
@@ -147,6 +167,63 @@ export function OrgAnalyticsPanel({ refreshKey }: { refreshKey: number }) {
             </ul>
           )}
         </div>
+      </div>
+      <div className="vy-hairline-card p-5">
+        <h3 className="vy-eyebrow">Branch operations</h3>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Patients, open reviews and resolved reviews by the branch a patient is assigned to. Aggregate
+          counts only — no patient identifiers.
+        </p>
+        {branchesFailed ? (
+          <p className="mt-3 text-sm text-muted-foreground">Branch analytics are unavailable right now.</p>
+        ) : branchData === null ? (
+          <div className="mt-3 space-y-2" aria-busy="true">
+            <Skeleton className="h-3 w-full" />
+            <Skeleton className="h-3 w-4/5" />
+          </div>
+        ) : (
+          <>
+            {branchData.branches.length === 0 && (
+              <p className="mt-3 text-sm text-muted-foreground">
+                No branches defined yet. Patients without a branch are counted as unassigned.
+              </p>
+            )}
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full text-left text-xs" aria-label="Branch operations counts">
+                <thead>
+                  <tr className="border-b">
+                    <th scope="col" className="py-1.5 pr-3 font-medium">Branch</th>
+                    <th scope="col" className="py-1.5 pr-3 font-medium">Patients</th>
+                    <th scope="col" className="py-1.5 pr-3 font-medium">Open reviews</th>
+                    <th scope="col" className="py-1.5 pr-3 font-medium">Escalated</th>
+                    <th scope="col" className="py-1.5 pr-3 font-medium">Resolved</th>
+                    <th scope="col" className="py-1.5 font-medium">Median turnaround</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {branchData.branches.map((branch) => (
+                    <tr key={branch.branchId} className="border-b last:border-0">
+                      <td className="py-1.5 pr-3">{branch.name}</td>
+                      <td className="vy-numeral py-1.5 pr-3">{branch.patients}</td>
+                      <td className="vy-numeral py-1.5 pr-3">{branch.openReviews}</td>
+                      <td className="vy-numeral py-1.5 pr-3">{branch.escalatedOpen}</td>
+                      <td className="vy-numeral py-1.5 pr-3">{branch.resolvedInWindow}</td>
+                      <td className="vy-numeral py-1.5">{formatDuration(branch.turnaround.medianMs)}</td>
+                    </tr>
+                  ))}
+                  <tr>
+                    <td className="py-1.5 pr-3">Unassigned</td>
+                    <td className="vy-numeral py-1.5 pr-3">{branchData.unassigned.patients}</td>
+                    <td className="vy-numeral py-1.5 pr-3">{branchData.unassigned.openReviews}</td>
+                    <td className="vy-numeral py-1.5 pr-3">{branchData.unassigned.escalatedOpen}</td>
+                    <td className="vy-numeral py-1.5 pr-3">{branchData.unassigned.resolvedInWindow}</td>
+                    <td className="vy-numeral py-1.5">—</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
       </div>
     </section>
   );

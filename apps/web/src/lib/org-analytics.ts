@@ -385,3 +385,175 @@ export function reviewerWorkloadCsv(workload: ReviewerWorkload): string {
   }
   return rows.map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
 }
+
+export interface BranchAnalyticsRow {
+  branchId: string;
+  name: string;
+  patients: number;
+  openReviews: number;
+  escalatedOpen: number;
+  resolvedInWindow: number;
+  turnaround: TurnaroundStats;
+}
+
+export interface BranchAnalyticsUnassigned {
+  patients: number;
+  openReviews: number;
+  escalatedOpen: number;
+  resolvedInWindow: number;
+}
+
+export interface BranchAnalytics {
+  organizationId: string;
+  generatedAt: string;
+  windowDays: number;
+  since: string;
+  branches: BranchAnalyticsRow[];
+  unassigned: BranchAnalyticsUnassigned;
+}
+
+/**
+ * Per-branch operational counts (P5-12): the same aggregate language as
+ * `getOrgAnalytics`, split by the branch a patient is assigned to
+ * (`Patient.branchId`). Patients with no branch, or with a branch id outside
+ * this organisation (a data anomaly) fall into the `unassigned` bucket rather
+ * than being dropped. Branch rows are always listed (alphabetical) even with
+ * zero counts. Aggregate counts only — no patient identifiers, no staff data.
+ */
+export async function getBranchAnalytics(
+  organizationId: string,
+  options: { days?: unknown; now?: Date } = {},
+): Promise<BranchAnalytics> {
+  if (!organizationId) throw new Error("organizationId is required");
+  const windowDays = normalizeWindowDays(options.days);
+  const now = options.now ?? new Date();
+  const since = new Date(now.getTime() - windowDays * 24 * 60 * 60 * 1000);
+  const orgFilter = { patient: { organizationId } };
+
+  const [branchRows, patientGroups, pendingItems, resolvedItems] = await Promise.all([
+    db.branch.findMany({
+      where: { organizationId },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true },
+    }),
+    db.patient.groupBy({
+      by: ["branchId"],
+      where: { organizationId },
+      _count: { _all: true },
+    }),
+    db.confirmQueueItem.findMany({
+      where: { state: "pending", prescription: orgFilter },
+      select: {
+        escalatedAt: true,
+        prescription: { select: { patient: { select: { branchId: true } } } },
+      },
+    }),
+    db.confirmQueueItem.findMany({
+      where: {
+        state: { in: ["confirmed", "rejected"] },
+        updatedAt: { gte: since },
+        prescription: orgFilter,
+      },
+      select: {
+        prescriptionId: true,
+        fieldIndex: true,
+        createdAt: true,
+        prescription: { select: { patient: { select: { branchId: true } } } },
+      },
+    }),
+  ]);
+
+  // Resolution timestamps come from the append-only transition rows, matched on
+  // (prescriptionId, fieldIndex) — the same law as getOrgAnalytics. A resolved
+  // row without a matching transition contributes no turnout sample.
+  const prescriptionIds = [...new Set(resolvedItems.map((i) => i.prescriptionId))];
+  const transitions = prescriptionIds.length
+    ? await db.queueTransition.findMany({
+        where: {
+          prescriptionId: { in: prescriptionIds },
+          toState: { in: ["confirmed", "rejected"] },
+          createdAt: { gte: since },
+        },
+        select: { prescriptionId: true, fieldIndex: true, toState: true, createdAt: true },
+      })
+    : [];
+  const transitionByKey = new Map<string, Date>();
+  for (const t of transitions) {
+    const key = `${t.prescriptionId}:${t.fieldIndex}`;
+    if (!transitionByKey.has(key)) transitionByKey.set(key, t.createdAt);
+  }
+
+  const known = new Set(branchRows.map((b) => b.id));
+  type Acc = {
+    patients: number;
+    openReviews: number;
+    escalatedOpen: number;
+    resolvedInWindow: number;
+    durations: number[];
+  };
+  const blank = (): Acc => ({
+    patients: 0,
+    openReviews: 0,
+    escalatedOpen: 0,
+    resolvedInWindow: 0,
+    durations: [],
+  });
+  const byBranch = new Map<string, Acc>();
+  const unassigned = blank();
+  const bucketFor = (branchId: string | null | undefined): Acc => {
+    if (branchId && known.has(branchId)) {
+      let acc = byBranch.get(branchId);
+      if (!acc) {
+        acc = blank();
+        byBranch.set(branchId, acc);
+      }
+      return acc;
+    }
+    return unassigned;
+  };
+
+  for (const group of patientGroups) {
+    bucketFor(group.branchId).patients += group._count._all;
+  }
+  for (const item of pendingItems) {
+    const acc = bucketFor(item.prescription.patient?.branchId ?? null);
+    acc.openReviews += 1;
+    if (item.escalatedAt) acc.escalatedOpen += 1;
+  }
+  for (const item of resolvedItems) {
+    const acc = bucketFor(item.prescription.patient?.branchId ?? null);
+    acc.resolvedInWindow += 1;
+    const resolvedAt = transitionByKey.get(`${item.prescriptionId}:${item.fieldIndex}`);
+    if (resolvedAt) {
+      const ms = resolvedAt.getTime() - item.createdAt.getTime();
+      if (ms >= 0) acc.durations.push(ms);
+    }
+  }
+
+  const branches: BranchAnalyticsRow[] = branchRows.map((branch) => {
+    const acc = byBranch.get(branch.id) ?? blank();
+    return {
+      branchId: branch.id,
+      name: branch.name,
+      patients: acc.patients,
+      openReviews: acc.openReviews,
+      escalatedOpen: acc.escalatedOpen,
+      resolvedInWindow: acc.resolvedInWindow,
+      turnaround: turnaroundStats(acc.durations),
+    };
+  });
+
+  return {
+    organizationId,
+    generatedAt: now.toISOString(),
+    windowDays,
+    since: since.toISOString(),
+    branches,
+    unassigned: {
+      patients: unassigned.patients,
+      openReviews: unassigned.openReviews,
+      escalatedOpen: unassigned.escalatedOpen,
+      resolvedInWindow: unassigned.resolvedInWindow,
+    },
+  };
+}

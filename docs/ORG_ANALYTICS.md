@@ -141,10 +141,43 @@ viewer/caregiver/clinician 403 and owner 200. The panel also renders a
 **Download reviewer CSV** link; Team e2e asserts the link and `text/csv` header
 row.
 
+## Per-branch analytics (P5-12, 2026-12-30)
+
+`getBranchAnalytics(organizationId, {days, now})` in `src/lib/org-analytics.ts`
+splits the same aggregate language by the branch a patient is assigned to
+(`Patient.branchId`, P5-10):
+
+- `branches[]` — every branch of the organisation, alphabetically (empty branches
+  included, zero counts), with `patients`, `openReviews`, `escalatedOpen`,
+  `resolvedInWindow` and `turnaround` (same median/mean/p90 law and
+  transition-derived samples as `getOrgAnalytics`; a resolved row without a
+  matching transition contributes no sample).
+- `unassigned` — patients with no branch **and** any patient whose `branchId`
+  is not a branch of this organisation (a data anomaly is counted, never
+  dropped and never shown under a foreign branch name).
+- Window: `days` defaults to 30, clamped 1..365 (non-numeric → default); open
+  counts and patient counts are not windowed, resolved/turnaround are.
+
+Route `GET /api/analytics/branches?days=N` (`read` capability, organisation from
+the principal, aggregate counts only — no patient identifiers). The Insights
+panel renders a **Branch operations** card (table: branch, patients, open
+reviews, escalated, resolved, median turnaround; an **Unassigned** row always
+present; `overflow-x-auto` wrapper for 320 px reflow; skeleton while loading,
+unavailable message on failure, "No branches defined yet." note when the org has
+no branches).
+
+Tests: `apps/web/tests/branch-analytics.test.ts` — 5 tests / 42 assertions:
+per-branch patient/open/escalated/resolved counts with the unassigned bucket
+(no-branch + foreign-branch anomaly), org isolation, window clamp and
+out-of-window exclusion at 30 vs 60 days, missing-transition turnaround, route
+envelope. No per-branch CSV export and no branch-scoped access (assignment is a
+label only).
+
 ## Not built / open
 
 - No PDF export; organisation and reviewer-workload CSV exports are implemented above.
-- No per-branch breakdown (no branches exist yet); per-reviewer operational
+- No **per-branch CSV export** and no **branch-scoped access** (branch assignment
+  is a label; per-branch counts exist above, P5-12); per-reviewer operational
   workload counts exist above, but no performance scoring/rank.
 - No scheduled reports, rollups or retention policy for analytics.
 - Turnaround is measured only over in-window resolutions of in-window-resolved
