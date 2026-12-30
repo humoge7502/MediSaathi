@@ -1,7 +1,7 @@
 # SECURITY_TEST_REPORT.md — what was tested, and what was not
 
 **Document ID:** SEC-REPORT-001
-**Version:** 1.7
+**Version:** 1.8
 **Date:** 2026-12-27 (updated 2026-12-30)
 **Companion docs:** `docs/ACCESS_CONTROL_MATRIX.md`, `docs/THREAT_MODEL.md`
 
@@ -17,7 +17,7 @@
 | Check | Command | Result |
 |---|---|---|
 | Python lint | `ruff check apps/api packages/contracts eval tools` | clean (last re-run 2026-12-27) |
-| Python tests | `pytest apps/api -q` | **646 passed** (was 584 before `test_rate_store.py` +16) |
+| Python tests | `pytest apps/api -q` | **652 passed** (was 584 before `test_rate_store.py` +16) |
 | Web typecheck | `bun run typecheck` | exit 0 |
 | Web lint | `bun run lint` | exit 0 |
 | Web tests | `bun run test` (`--isolate=global`) | **835 passed / 54 files** (13,106 assertions) |
@@ -38,6 +38,7 @@ accessibility re-audit by hand, a backup/restore drill, load/performance test.
 | Attack class (mandate) | Test file | Notes |
 |---|---|---|
 | Unauthenticated access to a patient-data route | `apps/web/tests/auth-gate.test.ts` (new) | pure policy + **static route coverage**: every `route.ts` under `src/app/api` must call `guard()` or be a named public/exception; allowlist entries must exist |
+| API-tier service authentication | `apps/api/tests/test_api_auth.py` (6 tests) | `/healthz` and `/readyz` public; every other route (including docs, metrics and a consent mutation) requires `Authorization: Bearer`; valid key opens; malformed/wrong key rejected without echoing secrets; unset/short key fails closed 503; explicit dev-open escape; CORS preflight allowed. One shared service key, not per-user identity/roles. |
 | Auth default inversion | `auth-gate.test.ts` | unset → enforce; only literal `"1"` opens |
 | Public-path prefix bypass | `auth-gate.test.ts` | `/api/evidence/private` is not public |
 | Cross-patient access (direct object reference) | `apps/web/tests/ownership.test.ts` | dose action, plans, queue read/work-list/history/resolve; foreign id → same 404 as missing. **2026-12-30 (P3-15)**: NULL-owner legacy prescriptions are never claimable by any patient/tenant scope; `/api/plans` returns the same 404 as missing, leaves `patientId`/`claimedAt` null and writes no plan; same-patient missing-stamp repair remains a control. Focused ownership/tenancy/api/limits suites 69/69 (209 assertions). |
@@ -218,3 +219,4 @@ accessibility re-audit by hand, a backup/restore drill, load/performance test.
 | 2026-12-30 | v1.32: P3-16 caregiver join-code hardening - 26-symbol CSPRNG codes (~128.9 bits), bearer-only GET transport (`?code` query refused), a per-code 20/60 s proxy budget with SHA-256 keys, and legacy six-symbol codes retired/hidden. Focused family/API/proxy/status 83/83 (579 assertions); full web 820 / 53 files / 12 760 assertions; API 642. P3-17 missing-Origin CSRF remains open. |
 | 2026-12-30 | v1.33: P3-17 CSRF hardening - `cookieMutationAllowed` rejects cross-origin, cross-site/first-party sibling and missing-metadata mutations that carry the session cookie; cookie-less non-browser calls stay allowed; auth E2E fixture supplies an explicit same-origin Origin. Six new proxy tests, proxy/auth-gate 63/63, auth HTTP/browser 18/18, full web 832 / 53 files / 12 838 assertions; API 642. No dedicated CSRF-token path. |
 | 2026-12-30 | v1.34: P7-5/P3-5 SQLite restore drill - `tools/backup_sqlite.py drill` performs throwaway backup → verify → restore, compares schema SHA-256, every table row count, order-independent per-row data digests and `PRAGMA foreign_key_check`, refuses report overwrite, logs no row contents and leaves the source untouched. 9 Python tests (healthy open-WAL schema/data and deliberate FK violation); `apps/web/tests/backup-restore.test.ts` 2 tests / 25 assertions on the real Prisma schema with synthetic records and a restored PrismaClient read. Full web 834 / 54 files / 12 864 assertions; API 644. No scheduled/off-host/encrypted backup, backup access control, retention/RPO/RTO or real-data drill. |
+| 2026-12-30 | v1.35: API service authentication - the FastAPI tier now requires `Authorization: Bearer <MEDISAATHI_API_KEY>` on every route except `/healthz`, `/readyz` and CORS preflight; bearer is compared in constant time, an unset/short key fails closed (503), and `MEDISAATHI_API_AUTH_DEV_OPEN=1` is the explicit local-test escape. Added 6 tests (`apps/api/tests/test_api_auth.py`): anonymous 401 with `WWW-Authenticate` and security headers, valid key, malformed/wrong key without secret echo, unconfigured/short key, dev-open and preflight. Shared service key only: no per-user API identity/roles, rotation/expiry, mTLS or TLS termination. Full API 652; web unchanged 835 / 54 files / 13 106 assertions. |

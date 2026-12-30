@@ -11,11 +11,15 @@ is not security certification, clinical validation or regulatory approval.
 - **`apps/web`** (Next.js) is the product tier. It stores patient names, ages,
   declared contexts, prescriptions, medication plans, dose events and caregiver
   links in the Prisma/SQLite database. Treat these as sensitive healthcare data.
-- **`apps/api`** (FastAPI) is a separate verification service. It has no
-  user-authentication layer in this repository. `docker-compose.yml` binds it
-  to loopback (`127.0.0.1:8000:8000`) and the web app does not call it; do not
-  expose it directly. A real deployment needs an authenticated proxy and its
-  own deployment review.
+- **`apps/api`** (FastAPI) is a separate verification service. Every route
+  except `/healthz` and `/readyz` (and CORS preflight) requires
+  `Authorization: Bearer <MEDISAATHI_API_KEY>`; the key is at least 32
+  characters and an unset or short key fails closed (503). This is one shared
+  service credential, not per-user identity or authorisation.
+  `MEDISAATHI_API_AUTH_DEV_OPEN=1` is only for local tests/tools. Compose still
+  binds it to loopback (`127.0.0.1:8000:8000`) and the web app does not call
+  it; do not expose it directly. A real deployment needs TLS termination and
+  its own deployment review.
 - Test fixtures use synthetic patients. Never commit real patient data, real
   credentials or production secrets.
 
@@ -24,6 +28,13 @@ is not security certification, clinical validation or regulatory approval.
 - The web tier enforces authentication by default (`SEC-001`). Non-public API
   routes call `guardWith(capability)`; the public-route allowlist is exact and
   static route-coverage tests fail if a new route is unguarded.
+- The FastAPI tier requires a shared bearer service key
+  (`MEDISAATHI_API_KEY`, at least 32 characters, constant-time comparison,
+  never logged) on every route except `/healthz` and `/readyz` (and CORS
+  preflight). Unset or short fails closed with 503.
+  `MEDISAATHI_API_AUTH_DEV_OPEN=1` is an explicit local/test escape and must
+  never be set in a deployment. This is service authentication, not per-user
+  API identity or roles.
 - Roles are **provisional** least-privilege capabilities (`read`,
   `care_write`, `clinical_write`, `admin`). Their professional-scope approval
   is open in `docs/HUMAN_REQUIRED_DECISIONS.md` (HRD-18).
@@ -82,6 +93,9 @@ is not security certification, clinical validation or regulatory approval.
   row-level security.
 - Existing legacy unclaimed prescriptions and retired short caregiver codes
   require operator-led attribution/reissue.
+- API service authentication is a single shared bearer key: there is no
+  per-user API identity or authorisation, key rotation/expiry, mTLS, or TLS
+  termination in the application.
 
 ## Security testing and reporting
 

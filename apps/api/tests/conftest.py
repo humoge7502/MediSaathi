@@ -27,7 +27,14 @@ exposes no clear() and a fresh object is the smallest thing that cannot leak.
 """
 from __future__ import annotations
 
+import os
+
 import pytest
+
+# The API tier requires a service bearer key by default. Unit tests exercise the
+# handlers, not the deployment credential; test_api_auth.py explicitly removes
+# this escape and tests the real gate. Local tools opt in for the same reason.
+os.environ.setdefault("MEDISAATHI_API_AUTH_DEV_OPEN", "1")
 
 
 @pytest.fixture(autouse=True)

@@ -11,6 +11,10 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.join(ROOT, "apps", "api"))
 sys.path.insert(0, os.path.join(ROOT, "packages", "contracts"))
 
+# This offline demo tool is not a deployment. It deliberately opts into the
+# API auth test escape so its sealed-case walkthrough remains runnable locally.
+os.environ.setdefault("MEDISAATHI_API_AUTH_DEV_OPEN", "1")
+
 from app.main import app  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 

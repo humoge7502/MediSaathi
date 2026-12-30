@@ -5,6 +5,10 @@ services:
       dockerfile: apps/api/Dockerfile
     environment:
       - MEDISAATHI_CORS=${MEDISAATHI_CORS:-http://localhost:3000}
+      # Service authentication for the FastAPI tier. Unset/short fails closed
+      # (503) except for /healthz and /readyz. This is not a per-user identity.
+      - MEDISAATHI_API_KEY=${MEDISAATHI_API_KEY:-}
+      - MEDISAATHI_API_AUTH_DEV_OPEN=${MEDISAATHI_API_AUTH_DEV_OPEN:-0}
       # SEC-005/TD-18: optional same-host shared limiter (API SQLite DB).
       - MEDISAATHI_RATE_STORE=${MEDISAATHI_RATE_STORE:-memory}
       - MEDISAATHI_RATE_KEY_SECRET=${MEDISAATHI_RATE_KEY_SECRET:-}
@@ -19,10 +23,10 @@ services:
     ports:
       # Loopback only. Verified: nothing under `apps/web/src` calls this tier — the
       # web app is self-contained — so :8000 has no in-compose consumer, and the API
-      # has no authentication layer to put in front of it. `8000:8000` would bind the
-      # unauthenticated verification engine to every interface on the host, which on
-      # a laptop means the café LAN. A judge or tunnel reaches it through
-      # `localhost:8000`; a real deployment puts its own authenticated proxy in front.
+      # now requires a service bearer key on every route except health/readiness.
+      # `8000:8000` would still expose the service beyond the laptop; keep loopback
+      # and put TLS plus a real proxy in front. A local caller reaches it through
+      # `localhost:8000` with `Authorization: Bearer <MEDISAATHI_API_KEY>`.
       - "127.0.0.1:8000:8000"
     # A demo that has to be restarted by hand after a laptop reboot or an OOM is a
     # demo that is not running. `unless-stopped` (not `always`) so an intentional

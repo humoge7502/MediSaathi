@@ -48,6 +48,8 @@ sys.path.insert(0, os.path.join(ROOT, "packages", "contracts"))
 # Generous local rate limits so the benchmark measures latency, not the limiter.
 os.environ.setdefault("MEDISAATHI_RATE_WRITE", "100000")
 os.environ.setdefault("MEDISAATHI_RATE_READ", "100000")
+# Local benchmark: explicit API auth test escape (never a deployment setting).
+os.environ.setdefault("MEDISAATHI_API_AUTH_DEV_OPEN", "1")
 
 import uvicorn  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

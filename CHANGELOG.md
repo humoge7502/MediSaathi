@@ -3,6 +3,31 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - service authentication for the FastAPI tier (P3-3 partial)
+
+Security, 2026-12-30:
+
+- Added `ApiAuthMiddleware`: every FastAPI route except `/healthz`, `/readyz`
+  and CORS preflight requires `Authorization: Bearer <MEDISAATHI_API_KEY>`
+  (at least 32 characters, constant-time compare). An unset or short key fails
+  closed with 503. The key is never logged.
+- `MEDISAATHI_API_AUTH_DEV_OPEN=1` is the explicit local/test escape used by
+  the pytest harness and local demo, benchmark and cache-baking tools; it must
+  never be set in a deployment.
+- Compose passes the key through and defaults dev-open to 0; the API remains
+  loopback-bound and the web tier does not call it.
+- Tests: 6 new tests in `apps/api/tests/test_api_auth.py` cover public health,
+  anonymous 401 with `WWW-Authenticate` and security headers, valid key,
+  malformed/wrong credentials without secret echo, unset/short key 503, explicit
+  dev-open and CORS preflight. Full API **652 passed**; offline demo-check
+  passes. Web code is unchanged at **835 tests / 54 files / 13 106 assertions**.
+- Residual: one shared service key only; no per-user API identity or
+  authorisation, key rotation/expiry, mTLS or TLS termination.
+
+### Gates
+`bun run test` **835 tests / 54 files / 13 106 assertions, 0 fail**. API 652
+passed. Python Ruff, the full API suite and the offline demo check pass.
+
 ## [Unreleased] - apply the population gate to the longitudinal regimen screens (P2-14 partial)
 
 Clinical safety, 2026-12-30:

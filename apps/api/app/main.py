@@ -11,6 +11,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from medisaathi_contracts import Envelope
 
+from .api_auth import ApiAuthMiddleware
 from .bounded_body import MAX_BODY_BYTES, MaxBodySizeMiddleware
 from .middleware_security import SecurityHeadersMiddleware
 from .obs import configure_logging, log_event, render_prometheus, tracker
@@ -32,6 +33,10 @@ app.add_middleware(
 )
 # Body cap before the app (TD-9: JSON endpoints previously had no size limit).
 app.add_middleware(MaxBodySizeMiddleware, max_bytes=MAX_BODY_BYTES)
+# Service authentication on every route except /healthz, /readyz and CORS
+# preflight. Added before SecurityHeaders so rate limiting/request ids/security
+# headers still cover 401/503 responses.
+app.add_middleware(ApiAuthMiddleware)
 # Security pass: request id + headers + per-client rate limit (added last =
 # outermost, so every response including 413s is stamped).
 app.add_middleware(SecurityHeadersMiddleware)

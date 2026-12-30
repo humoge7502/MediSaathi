@@ -1,15 +1,30 @@
 # ACCESS_CONTROL_MATRIX.md — who can reach what, as implemented
 
 **Document ID:** SEC-ACL-001
-**Version:** 1.0
-**Date:** 2026-12-27
-**Scope:** `apps/web` (the product tier). The FastAPI tier has no end-user auth of
-its own and is a service component behind the product app.
+**Version:** 1.1
+**Date:** 2026-12-27 (updated 2026-12-30)
+**Scope:** `apps/web` (the product tier) and the FastAPI service boundary. The
+FastAPI tier has no end-user identity; every route except `/healthz`, `/readyz`
+and CORS preflight requires the shared service bearer key.
 **Long-form context:** `docs/global-platform/SECURITY_ARCHITECTURE.md`
 
 > **Read this first.** Every row below was read from the code on 2026-12-27.
 > "Guard" means `guard()` in `src/lib/auth-gate.ts` ran and its `Response`
 > branch was honoured. This matrix is a description, not a certification.
+
+---
+
+## 0. FastAPI tier service boundary
+
+`apps/api` has no end-user identity or roles. Every route except `/healthz`,
+`/readyz` and CORS preflight requires
+`Authorization: Bearer <MEDISAATHI_API_KEY>`; the key must be at least 32
+characters and an unset or short key fails closed with 503.
+`MEDISAATHI_API_AUTH_DEV_OPEN=1` is an explicit local test/tool escape and must
+never be set in a deployment. Compose still binds the API to loopback and the
+web app does not call it. This is one shared service key, not per-user
+authorisation; `apps/api/tests/test_api_auth.py` adds six tests. See
+`docs/global-platform/SECURITY_ARCHITECTURE.md` §3.
 
 ---
 

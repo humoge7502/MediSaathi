@@ -42,7 +42,7 @@ test or a named mechanism. "We intend to" is recorded as `ABSENT`.
 
 | Adversary | Capability | Primary mitigation | Status |
 |---|---|---|---|
-| **Unauthenticated network attacker** | Reaches any endpoint | `guard()` default-deny | **Mitigated** |
+| **Unauthenticated network attacker** | Reaches any endpoint | `guard()` default-deny on web; shared bearer service key on the FastAPI tier (health/readiness public) | **Mitigated** |
 | **Authenticated cross-tenant user** | Valid session, wrong organisation | Required-`Principal` scoping; tenancy tests | **Mitigated** |
 | **Malicious clinician insider** | Legitimate access | Audit log (partial), no read-access logging | **Partial** |
 | **Prompt-injection attacker** | Controls document content reaching the copilot | Retrieval restriction, scope refusal, 43-case red-team suite | **Mitigated in test** |
@@ -61,7 +61,7 @@ and social engineering of clinical staff. Recorded so the boundary is visible.
 
 | Control | Status | Mechanism | Evidence |
 |---|---|---|---|
-| Authentication on patient-data routes | **IMPLEMENTED** | `guard()`/`guardWith(capability)` in `auth-gate.ts`; default-deny unless `MEDISAATHI_AUTH_DEV_OPEN=1` | all guarded routes; web 720 tests (42 files) + API 600; `tsc --noEmit` exit 0; auth-enforced HTTP e2e 16 |
+| Authentication on patient-data routes | **IMPLEMENTED** | `guard()`/`guardWith(capability)` in `auth-gate.ts`; default-deny unless `MEDISAATHI_AUTH_DEV_OPEN=1`; FastAPI tier adds bearer service authentication (health/readiness public) | all guarded routes; web 835 tests (54 files) + API 652; `tsc --noEmit` exit 0; auth-enforced HTTP e2e 18 |
 | Fail-closed on error | **IMPLEMENTED** | Database error during auth returns 401, never anonymous | Code review of `guard()` |
 | Password storage | **IMPLEMENTED** | scrypt N=2^15, r=8, p=1; parameters encoded in the hash; timing-safe compare | `password.ts`; password tests |
 | Session tokens | **IMPLEMENTED** | 32-byte opaque token; **SHA-256 hash stored**, never the token | `session.ts`; session tests |
@@ -74,7 +74,7 @@ and social engineering of clinical staff. Recorded so the boundary is visible.
 | **OIDC / SSO** | **ABSENT** | Session-based only | — |
 | Password reset / account recovery | **IMPLEMENTED (backend + UI)** | Self-service change-password + admin-issued hashed 30-minute single-use reset tokens; `/login`, `/reset/[token]`, Account tab, Team Password reset section; no email delivery yet | `account-security.test.ts` (10), auth e2e 18, affected main browser suites 43, `docs/PASSWORD_MANAGEMENT.md` |
 | User invitation flow | **IMPLEMENTED** | Staff invitations + public accept page; admin Team tab | `staff-invitation.test.ts` (18), auth e2e 16 |
-| **API keys / service accounts** | **ABSENT** | — | — |
+| **API keys / service accounts** | **PARTIAL** | One shared service bearer key for the FastAPI tier (`MEDISAATHI_API_KEY`, ≥32 characters, constant-time; `/healthz` and `/readyz` public); no per-user service accounts | `apps/api/tests/test_api_auth.py` (6) |
 | **Privileged-action logging** | **PARTIAL** | Audit log records actor + action; no elevated-privilege distinction | — |
 
 ---
@@ -176,12 +176,12 @@ is the resilience claim with the most substance.
 
 | Domain | Implemented | Partial | Absent | Completeness |
 |---|---|---|---|---|
-| Identity and access | 8 | 1 | 7 | 50% |
+| Identity and access | 8 | 2 | 6 | 50% |
 | Multi-tenancy | 4 | 0 | 3 | 57% |
 | Data protection | 0 | 3 | 11 | 0% |
 | Application security | 7 | 1 | 6 | 50% |
 | Operational resilience | 2 | 3 | 7 | 17% |
-| **Total** | **21** | **8** | **34** | **33%** |
+| **Total** | **21** | **9** | **33** | **33%** |
 
 ### 8.1 Reading the pattern honestly
 

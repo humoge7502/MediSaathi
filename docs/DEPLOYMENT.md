@@ -76,11 +76,13 @@ because a fix nobody re-runs is a fix that can regress silently):
   container environment sets. `apps/web/Dockerfile` takes it as an ARG and
   `docker-compose.yml` passes it through `build.args`, so a hosted launch is
   `NEXT_PUBLIC_SITE_URL=https://your.origin docker compose up -d --build`.
-- **`:8000` is published on loopback only** (`127.0.0.1:8000:8000`). Nothing in
-  `apps/web/src` calls the API tier — the web app is self-contained — so that port
-  has no in-compose consumer, and the API has no authentication layer. A published
-  `8000:8000` binds an unauthenticated verification engine to every interface of
-  the host machine.
+- **`:8000` is published on loopback only and the API requires a service key.**
+  Every FastAPI route except `/healthz` and `/readyz` (and CORS preflight)
+  requires `Authorization: Bearer <MEDISAATHI_API_KEY>`; an unset or
+  shorter-than-32-character key fails closed (503). Nothing in `apps/web/src`
+  calls the API tier — the web app is self-contained — so that port has no
+  in-compose consumer. The loopback binding remains; keeping it prevents the
+  service from reaching a LAN even if an operator misconfigures the key.
 - **Both host ports must be free, and `make docker` fails out loud if they are not.**
   On the machine this was re-verified on, `3000` and `8000` were already held by other
   projects' containers, so `docker compose up` died with `Bind for 127.0.0.1:8000 failed:
@@ -156,6 +158,8 @@ Both tiers read `.env` (gitignored). The complete, documented set is in
 | `MEDISAATHI_VISION_MODEL/BASE_URL/TIMEOUT_S` | api | Any OpenAI-compatible vision endpoint | gemini-2.0-flash via Google |
 | `MEDISAATHI_AI_MODEL` | web | **Required** model identifier for copilot, extraction and eval chat calls. Sent as the explicit request `model`; unset or malformed fails closed (deterministic extraction fallback, copilot unavailable, judge unavailable), never the SDK/provider default. `docker-compose.yml` passes it through; the identifier is not a secret | unset ⇒ LLM path unavailable |
 | `MEDISAATHI_CORS` | api | Allowed web origin | `http://localhost:3000` |
+| `MEDISAATHI_API_KEY` | api | Shared service bearer key (minimum 32 characters) required on every route except `/healthz`, `/readyz`, and CORS preflight; unset or short fails closed with 503. This is service authentication, not per-user identity or authorisation. Generate with `python -c "import secrets; print(secrets.token_urlsafe(32))"` | unset ⇒ protected routes 503 |
+| `MEDISAATHI_API_AUTH_DEV_OPEN` | api | `1` bypasses the API key for the local test harness and local tools only; never set in a deployment | 0 |
 | `MEDISAATHI_RATE_WRITE/READ` (+ `_WINDOW`s) | both | Per-client sliding-window limits. The web tier reads those names in `src/proxy.ts` through `envPositiveNumber`: a set-but-empty or non-numeric value falls back to the default instead of becoming `0`, which would deny every write | 60/300 per 60 s |
 | `MEDISAATHI_RATE_LOGIN` / `MEDISAATHI_RATE_LOGIN_WINDOW` | web | Dedicated budget for `POST /api/auth/login` (all attempts, not only failures), separate from the generic write/read buckets. Read through `envPositiveNumber`; blank/non-numeric falls back rather than zero. Not an account lockout — the proxy does not read the email. Per-client keys require `MEDISAATHI_TRUST_PROXY=1` | 10 per 60 s |
 | `MEDISAATHI_RATE_FAMILY` / `MEDISAATHI_RATE_FAMILY_WINDOW` | web | P3-16 per-code sliding budget for `GET /api/family` with `Authorization: Bearer <code>`, in addition to the per-client read budget. The bucket key is a SHA-256 hash of the valid-format token, so the raw credential is not stored in the limiter; blank/non-numeric falls back to the default. Legacy six-symbol codes are not bucketed and are rejected by the route | 20 per 60 s per code |
