@@ -1,11 +1,13 @@
 /**
- * Organisation branches (Phase Five A, tracker P5-1) — registry foundation.
+ * Organisation branches (Phase Five A, tracker P5-1) — registry + assignment.
  *
  * Admin-only, always scoped to the principal's organisation. Branches are
- * labels for a future branch-aware workspace; staff/patient assignment,
- * branch-scoped access and per-branch analytics are deliberately not modelled
- * here. Mutations require a real authenticated actor so demo/dev-open can list
- * but cannot write; create/rename are audited with old/new names.
+ * labels a workspace can group staff and patients by; `User.branchId` and
+ * `Patient.branchId` are nullable keys set only through this module, and a
+ * branch must belong to the same organisation. Branch-scoped access and
+ * per-branch analytics are deliberately not modelled here yet. Mutations
+ * require a real authenticated actor so demo/dev-open can list but cannot
+ * write; create/rename/assign/unassign are audited.
  */
 import { db } from "@/lib/db";
 import { audit } from "@/lib/api-helpers";
@@ -19,6 +21,13 @@ export interface OrgBranchView {
   name: string;
   createdAt: string;
   updatedAt: string;
+  staffCount: number;
+  patientCount: number;
+}
+
+export interface BranchAssignment {
+  targetId: string;
+  branchId: string | null;
 }
 
 export class OrgBranchError extends Error {
@@ -61,14 +70,25 @@ function serializeBranch(branch: {
   name: string;
   createdAt: Date;
   updatedAt: Date;
+  _count?: { users?: number; patients?: number };
 }): OrgBranchView {
   return {
     id: branch.id,
     name: branch.name,
     createdAt: branch.createdAt.toISOString(),
     updatedAt: branch.updatedAt.toISOString(),
+    staffCount: branch._count?.users ?? 0,
+    patientCount: branch._count?.patients ?? 0,
   };
 }
+
+const BRANCH_SELECT = {
+  id: true,
+  name: true,
+  createdAt: true,
+  updatedAt: true,
+  _count: { select: { users: true, patients: true } },
+} as const;
 
 async function requireOrganisation(principal: Principal): Promise<void> {
   const org = await db.organization.findUnique({
@@ -84,7 +104,7 @@ export async function listOrgBranches(principal: Principal): Promise<OrgBranchVi
   const rows = await db.branch.findMany({
     where: { organizationId: principal.organizationId },
     orderBy: { name: "asc" },
-    select: { id: true, name: true, createdAt: true, updatedAt: true },
+    select: BRANCH_SELECT,
   });
   return rows.map(serializeBranch);
 }
@@ -104,7 +124,7 @@ export async function createOrgBranch(
   if (existing) throw new OrgBranchError("A branch with that name already exists", 409);
   const created = await db.branch.create({
     data: { organizationId: principal.organizationId, name },
-    select: { id: true, name: true, createdAt: true, updatedAt: true },
+    select: BRANCH_SELECT,
   });
   await audit(
     "org.branch_created",
@@ -126,7 +146,7 @@ export async function renameOrgBranch(
   const name = validateName(input.name);
   const existing = await db.branch.findFirst({
     where: { id: input.branchId, organizationId: principal.organizationId },
-    select: { id: true, name: true, createdAt: true, updatedAt: true },
+    select: BRANCH_SELECT,
   });
   if (!existing) throw new OrgBranchError("Branch not found", 404);
   if (existing.name === name) return serializeBranch(existing);
@@ -140,7 +160,7 @@ export async function renameOrgBranch(
   const updated = await db.branch.update({
     where: { id: existing.id },
     data: { name },
-    select: { id: true, name: true, createdAt: true, updatedAt: true },
+    select: BRANCH_SELECT,
   });
   await audit(
     "org.branch_renamed",
@@ -148,4 +168,99 @@ export async function renameOrgBranch(
     { organizationId: principal.organizationId, actorId },
   );
   return serializeBranch(updated);
+}
+
+// ---------------------------------------------------------------- assignment
+
+function requireTargetId(raw: unknown, field: string): string {
+  if (typeof raw !== "string" || raw.length === 0 || raw.length > 64) {
+    throw new OrgBranchError(`${field} is required`, 400);
+  }
+  return raw;
+}
+
+/** `null`/`undefined` unassigns; anything else must be a branch id string. */
+function readBranchId(raw: unknown): string | null {
+  if (raw === null || raw === undefined) return null;
+  if (typeof raw !== "string" || raw.length === 0 || raw.length > 64) {
+    throw new OrgBranchError("branchId must be a branch id or null", 400);
+  }
+  return raw;
+}
+
+async function requireBranchInOrg(principal: Principal, branchId: string): Promise<void> {
+  const branch = await db.branch.findFirst({
+    where: { id: branchId, organizationId: principal.organizationId },
+    select: { id: true },
+  });
+  if (!branch) throw new OrgBranchError("Not found", 404);
+}
+
+/**
+ * Set or clear a staff member's branch (admin, authenticated actor).
+ * The target user and the branch must both belong to the caller's organisation;
+ * foreign or missing ids share one 404 (no existence oracle). An unchanged
+ * assignment is a no-op with no audit row.
+ */
+export async function assignStaffToBranch(
+  principal: Principal,
+  input: { userId: unknown; branchId?: unknown },
+): Promise<BranchAssignment> {
+  requireAdmin(principal);
+  const actorId = requireAuthenticated(principal);
+  const userId = requireTargetId(input.userId, "userId");
+  const branchId = readBranchId(input.branchId);
+  await requireOrganisation(principal);
+  const target = await db.user.findFirst({
+    where: { id: userId, organizationId: principal.organizationId },
+    select: { id: true, branchId: true },
+  });
+  if (!target) throw new OrgBranchError("Not found", 404);
+  if (branchId !== null) await requireBranchInOrg(principal, branchId);
+  if ((target.branchId ?? null) === branchId) return { targetId: target.id, branchId };
+  const result = await db.user.updateMany({
+    where: { id: target.id, organizationId: principal.organizationId },
+    data: { branchId },
+  });
+  if (result.count === 0) throw new OrgBranchError("Not found", 404);
+  await audit(
+    branchId ? "org.branch_staff_assigned" : "org.branch_staff_unassigned",
+    { userId: target.id, branchId },
+    { organizationId: principal.organizationId, actorId },
+  );
+  return { targetId: target.id, branchId };
+}
+
+/**
+ * Set or clear a patient's branch (admin, authenticated actor). Same scoping
+ * and anti-oracle law as staff assignment; audit carries ids only, no patient
+ * name or clinical data.
+ */
+export async function assignPatientToBranch(
+  principal: Principal,
+  input: { patientId: unknown; branchId?: unknown },
+): Promise<BranchAssignment> {
+  requireAdmin(principal);
+  const actorId = requireAuthenticated(principal);
+  const patientId = requireTargetId(input.patientId, "patientId");
+  const branchId = readBranchId(input.branchId);
+  await requireOrganisation(principal);
+  const target = await db.patient.findFirst({
+    where: { id: patientId, organizationId: principal.organizationId },
+    select: { id: true, branchId: true },
+  });
+  if (!target) throw new OrgBranchError("Not found", 404);
+  if (branchId !== null) await requireBranchInOrg(principal, branchId);
+  if ((target.branchId ?? null) === branchId) return { targetId: target.id, branchId };
+  const result = await db.patient.updateMany({
+    where: { id: target.id, organizationId: principal.organizationId },
+    data: { branchId },
+  });
+  if (result.count === 0) throw new OrgBranchError("Not found", 404);
+  await audit(
+    branchId ? "org.branch_patient_assigned" : "org.branch_patient_unassigned",
+    { patientId: target.id, branchId },
+    { organizationId: principal.organizationId, actorId },
+  );
+  return { targetId: target.id, branchId };
 }

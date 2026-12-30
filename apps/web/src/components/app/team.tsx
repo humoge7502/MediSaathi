@@ -59,6 +59,8 @@ interface StaffMember {
   role: string;
   disabledAt: string | null;
   isSelf: boolean;
+  branchId: string | null;
+  branchName: string | null;
 }
 
 interface OrgBranch {
@@ -66,6 +68,8 @@ interface OrgBranch {
   name: string;
   createdAt: string;
   updatedAt: string;
+  staffCount: number;
+  patientCount: number;
 }
 
 async function fetchTeamData() {
@@ -261,6 +265,21 @@ export function TeamPanel() {
     }
   }
 
+  async function changeStaffBranch(userId: string, branchId: string) {
+    setStaffBusy(true);
+    setNotice(null);
+    setError(null);
+    try {
+      await post("/api/org/branches/staff", { userId, branchId: branchId || null });
+      setNotice(branchId ? "Staff branch updated." : "Staff member unassigned from a branch.");
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update the staff member's branch");
+    } finally {
+      setStaffBusy(false);
+    }
+  }
+
   async function toggleStaffDisabled(member: StaffMember) {
     const disable = member.disabledAt === null;
     setStaffBusy(true);
@@ -358,8 +377,8 @@ export function TeamPanel() {
             Branches
           </h2>
           <p className="mt-1 max-w-3xl text-xs text-muted-foreground">
-            Organisation branch registry (admin-only). Branches are a foundation for future staff/patient assignment;
-            assignment and per-branch access are not built yet.
+            Organisation branch registry (admin-only). Assign a staff member to a branch from the Staff members
+            list; patient assignment is API-only for now, and branch-scoped access is not built yet.
           </p>
         </div>
         {(branches ?? []).length === 0 ? (
@@ -369,6 +388,9 @@ export function TeamPanel() {
             {(branches ?? []).map((branch) => (
               <li key={branch.id} className="border-b py-1.5 text-xs last:border-0">
                 {branch.name}
+                <span className="ml-2 text-muted-foreground">
+                  {branch.staffCount} staff · {branch.patientCount} patients
+                </span>
               </li>
             ))}
           </ul>
@@ -578,6 +600,22 @@ export function TeamPanel() {
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      aria-label={`Branch for ${member.email}`}
+                      value={member.branchId ?? ""}
+                      disabled={!canManageStaff || staffBusy || (branches ?? []).length === 0}
+                      onChange={(e) => {
+                        void changeStaffBranch(member.id, e.target.value);
+                      }}
+                      className="rounded-full border bg-background px-3 py-1.5 text-xs outline-none focus:ring-2 focus:ring-[color:var(--ring)] disabled:opacity-40"
+                    >
+                      <option value="">No branch</option>
+                      {(branches ?? []).map((branch) => (
+                        <option key={branch.id} value={branch.id}>
+                          {branch.name}
+                        </option>
+                      ))}
+                    </select>
                     <select
                       aria-label={`Role for ${member.email}`}
                       value={member.role}

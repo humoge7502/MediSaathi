@@ -99,7 +99,17 @@ describe("staff directory", () => {
     expect(rows.find((r) => r.id === adminA.id)?.isSelf).toBe(true);
     expect(rows.find((r) => r.id === ownerA.id)?.isSelf).toBe(false);
     for (const row of rows) {
-      expect(Object.keys(row).sort()).toEqual(["disabledAt", "email", "id", "isSelf", "role"]);
+      // Branch assignment fields are additive (P5-1/P5-10); no credential
+      // material may ever appear in the directory view.
+      expect(Object.keys(row).sort()).toEqual([
+        "branchId",
+        "branchName",
+        "disabledAt",
+        "email",
+        "id",
+        "isSelf",
+        "role",
+      ]);
     }
     expect(JSON.stringify(rows)).not.toContain("passwordHash");
   });

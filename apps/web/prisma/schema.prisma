@@ -46,10 +46,11 @@ model Organization {
   branches      Branch[]
 }
 
-// Organisation branches (Phase Five A). Registry foundation only: staff and
-// patient assignment, branch-scoped access and per-branch analytics are not
-// modelled here yet. Names are unique within an organisation and deletion of
-// the organisation removes its branch registry.
+// Organisation branches (Phase Five A). Registry + staff/patient assignment:
+// `User.branchId` and `Patient.branchId` are additive nullable keys that name a
+// branch; branch-scoped access and per-branch analytics are not modelled yet.
+// Names are unique within an organisation and deletion of the organisation
+// removes its branch registry.
 model Branch {
   id             String       @id @default(cuid())
   organizationId String
@@ -57,6 +58,8 @@ model Branch {
   name           String
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
+  users          User[]
+  patients       Patient[]
 
   @@unique([organizationId, name])
   @@index([organizationId])
@@ -76,6 +79,10 @@ model Patient {
   sex       String?
   // comma-separated context codes (pregnancy, renal_severe, peptic_ulcer, ...)
   contexts  String            @default("")
+  // Branch assignment (P5-1/P5-10): null = unassigned. Set only through
+  // src/lib/org-branches.ts; a branch must belong to the same organisation.
+  branchId  String?
+  branch    Branch?           @relation(fields: [branchId], references: [id], onDelete: SetNull)
   createdAt DateTime          @default(now())
   plans     TherapyPlan[]
   alerts    EscalationEvent[]
@@ -84,6 +91,7 @@ model Patient {
   reminders ReminderSetting?
 
   @@index([organizationId])
+  @@index([branchId])
 }
 
 // A verified prescription record — provenance is never discarded.
@@ -377,6 +385,11 @@ model User {
   // src/lib/staff-management.ts; a non-null value blocks login and is checked
   // on every session lookup. Additive nullable column (no data rewrite).
   disabledAt     DateTime?
+  // Branch assignment (P5-1/P5-10): null = unassigned. Set only through
+  // src/lib/org-branches.ts; a branch must belong to the same organisation.
+  // Additive nullable column — no branch-scoped access is derived from it yet.
+  branchId       String?
+  branch         Branch?   @relation(fields: [branchId], references: [id], onDelete: SetNull)
   createdAt      DateTime  @default(now())
   sessions       Session[]
   passwordResetTokens PasswordResetToken[]
@@ -385,6 +398,7 @@ model User {
   queueComments  QueueComment[]
 
   @@index([organizationId])
+  @@index([branchId])
 }
 
 // A server-side session (SEC-001). The cookie carries the RAW token; this table

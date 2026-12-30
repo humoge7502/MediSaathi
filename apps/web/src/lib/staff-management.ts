@@ -32,6 +32,9 @@ export interface StaffMemberSummary {
   role: string;
   disabledAt: string | null;
   isSelf: boolean;
+  /** Branch assignment (P5-1/P5-10); null when unassigned. */
+  branchId: string | null;
+  branchName: string | null;
 }
 
 export class StaffManagementError extends Error {
@@ -64,7 +67,14 @@ function requireUserId(raw: unknown): string {
 }
 
 function summarize(
-  row: { id: string; email: string; role: string; disabledAt: Date | null },
+  row: {
+    id: string;
+    email: string;
+    role: string;
+    disabledAt: Date | null;
+    branchId?: string | null;
+    branch?: { name: string } | null;
+  },
   principal: Principal,
 ): StaffMemberSummary {
   return {
@@ -73,6 +83,8 @@ function summarize(
     role: row.role,
     disabledAt: row.disabledAt?.toISOString() ?? null,
     isSelf: row.id === principal.userId,
+    branchId: row.branchId ?? null,
+    branchName: row.branch?.name ?? null,
   };
 }
 
@@ -81,7 +93,7 @@ export async function listOrgStaff(principal: Principal): Promise<StaffMemberSum
   requireAdmin(principal);
   const rows = await db.user.findMany({
     where: { organizationId: principal.organizationId },
-    select: { id: true, email: true, role: true, disabledAt: true },
+    select: { id: true, email: true, role: true, disabledAt: true, branchId: true, branch: { select: { name: true } } },
     orderBy: { email: "asc" },
     take: 500,
   });
@@ -105,7 +117,7 @@ export async function changeStaffRole(
   const result = await db.$transaction(async (tx) => {
     const target = await tx.user.findFirst({
       where: { id: userId, organizationId: principal.organizationId },
-      select: { id: true, email: true, role: true, disabledAt: true },
+      select: { id: true, email: true, role: true, disabledAt: true, branchId: true, branch: { select: { name: true } } },
     });
     if (!target) throw new StaffManagementError("Staff member not found", 404);
     if (target.id === actorId) {
@@ -137,7 +149,7 @@ export async function changeStaffRole(
     const updated = await tx.user.update({
       where: { id: target.id },
       data: { role },
-      select: { id: true, email: true, role: true, disabledAt: true },
+      select: { id: true, email: true, role: true, disabledAt: true, branchId: true, branch: { select: { name: true } } },
     });
     await tx.session.updateMany({
       where: { userId: target.id, revokedAt: null },
@@ -173,7 +185,7 @@ export async function setStaffDisabled(
   const result = await db.$transaction(async (tx) => {
     const target = await tx.user.findFirst({
       where: { id: userId, organizationId: principal.organizationId },
-      select: { id: true, email: true, role: true, disabledAt: true },
+      select: { id: true, email: true, role: true, disabledAt: true, branchId: true, branch: { select: { name: true } } },
     });
     if (!target) throw new StaffManagementError("Staff member not found", 404);
     if (disabled && target.id === actorId) {
@@ -202,7 +214,7 @@ export async function setStaffDisabled(
     const updated = await tx.user.update({
       where: { id: target.id },
       data: { disabledAt: disabled ? now : null },
-      select: { id: true, email: true, role: true, disabledAt: true },
+      select: { id: true, email: true, role: true, disabledAt: true, branchId: true, branch: { select: { name: true } } },
     });
     if (disabled) {
       await tx.passwordResetToken.updateMany({
