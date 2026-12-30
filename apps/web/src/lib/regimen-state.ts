@@ -114,6 +114,18 @@ export async function applyRegimenEscalation(
   thresholdSetId?: string,
   opts: { zeroResolved?: boolean } = {}
 ): Promise<RegimenEscalationResult> {
+  // H-09: a refused base verdict must not carry a definitive regimen
+  // sub-verdict (the UI announces it beside the refusal). Nothing downstream
+  // may reinterpret a population refusal as a "pass".
+  if (report.verdict === "refused") {
+    return {
+      regimen: null,
+      finalVerdict: report.verdict,
+      finalHeadline: report.headline,
+      confirmQueue: [...report.confirmQueue],
+      escalated: false,
+    };
+  }
   let regimen: RegimenScreen | null = null;
   try {
     const activeEntries = await activeRegimenEntries(principal);

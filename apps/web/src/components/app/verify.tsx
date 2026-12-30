@@ -122,8 +122,11 @@ export function VerifyPanel({ onPlanStarted }: { onPlanStarted: () => void }) {
         </div>
 
         <div className="vy-hairline-card p-5">
-          <p className="vy-eyebrow">Declared context</p>
-          <p className="mt-1 text-xs text-muted-foreground">Contraindications are checked against these.</p>
+          <p className="vy-eyebrow">Additional visit context</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            The selected patient profile&apos;s age and stored contexts are applied automatically.
+            Add any visit-specific context here.
+          </p>
           <div className="mt-3 flex flex-wrap gap-2">
             {CONTEXT_LABELS.map((c) => (
               <button

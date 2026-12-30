@@ -31,13 +31,26 @@ process.env.DATABASE_URL = dbUrl;
 // the same cold-start reason the `prisma db push` hook below gets 120 s.
 setDefaultTimeout(20_000);
 
-beforeAll(() => {
+beforeAll(async () => {
   // 120s hook budget: `bunx` resolution plus a cold Prisma start can exceed
   // bun's 5s default on Windows (see the same fix in api.test.ts).
   execSync("bunx prisma db push --skip-generate", {
     cwd: join(__dirname, ".."),
     env: { ...process.env, DATABASE_URL: dbUrl },
     stdio: "pipe",
+  });
+  // A clean adult profile for the regimen scenarios. The bootstrap demo
+  // patient's stored heart-failure context is now applied (H-09) and triggers
+  // its own contraindications, which these tests are not about.
+  await db.organization.create({ data: { id: "org_demo", name: "Regimen test clinic" } });
+  await db.patient.create({
+    data: {
+      organizationId: "org_demo",
+      name: "Regimen clean adult",
+      ageYears: 30,
+      sex: "female",
+      contexts: "",
+    },
   });
 }, 120_000);
 
@@ -65,6 +78,7 @@ mock.module("@/lib/ai/extraction", () => ({
   modelEgressDisabled: () => false,
 }));
 
+const { db } = await import("@/lib/db");
 const verifyPOST = (await import("@/app/api/verify/route")).POST;
 const plansPOST = (await import("@/app/api/plans/route")).POST;
 const plansGET = (await import("@/app/api/plans/route")).GET;

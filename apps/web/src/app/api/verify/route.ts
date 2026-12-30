@@ -7,6 +7,11 @@ import { DEFAULT_THRESHOLD_SET_ID } from "@/lib/safety/gate";
 import { applyRegimenEscalation } from "@/lib/regimen-state";
 import { syncQueue } from "@/lib/queue";
 import { extractPrescriptionLines } from "@/lib/ai/extraction";
+import { mergeVerificationContexts } from "@/lib/patient-contexts";
+import {
+  gatingContexts,
+  POPULATION_REASON_TOKEN,
+} from "@/lib/safety/population";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -38,7 +43,7 @@ export async function POST(req: Request) {
   // signal ("… and I take warfarin"), and truncating it could drop the very
   // word that raises a contraindication. The count is capped and the whole
   // body is now bounded at the edge instead.
-  const contexts = Array.isArray(body.contexts) ? body.contexts.slice(0, 20).map(String) : [];
+  const declaredContexts = Array.isArray(body.contexts) ? body.contexts.slice(0, 20) : [];
   if (text.length < 3) return fail("Prescription text is too short to verify");
   if (text.length > 4000) return fail("Prescription text is too long (max 4000 chars)");
 
@@ -54,6 +59,13 @@ export async function POST(req: Request) {
   // The claim path in /api/plans remains for rows written before SEC-003.
   const principal = gate;
   const scope = await ensureScopePatient(principal);
+  // H-09: the selected patient's stored contexts and age are authoritative.
+  // Per-visit request contexts are additive and can never remove them.
+  const contexts = mergeVerificationContexts(
+    scope.contexts,
+    scope.ageYears,
+    declaredContexts,
+  );
   let extraction;
   try {
     extraction = await extractPrescriptionLines(text, principal.organizationId);
@@ -156,7 +168,15 @@ export async function POST(req: Request) {
     ...(finalVerdict === "refused" ? [bumpMetric(principal.organizationId, "refusals")] : []),
     ...(report.findings.length > 0 ? [bumpMetric(principal.organizationId, "findings_raised", report.findings.length)] : []),
     ...(regimenEscalated ? [bumpMetric(principal.organizationId, "regimen_escalations")] : []),
-    audit("verify.run", { verdict: finalVerdict, engine: extraction.engine, findings: report.findings.length, engineMs: report.engineMs, regimenEscalated }, { organizationId: principal.organizationId, actorId: principal.userId }),
+    audit("verify.run", {
+      verdict: finalVerdict,
+      engine: extraction.engine,
+      findings: report.findings.length,
+      engineMs: report.engineMs,
+      regimenEscalated,
+      populationReason:
+        gatingContexts(contexts).length > 0 ? POPULATION_REASON_TOKEN : null,
+    }, { organizationId: principal.organizationId, actorId: principal.userId }),
   ]);
 
   return ok({

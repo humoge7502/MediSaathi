@@ -283,7 +283,14 @@ export async function scopeFor(
  */
 export async function ensureScopePatient(
   principal: Principal,
-): Promise<{ id: string; organizationId: string }> {
+): Promise<{
+  id: string;
+  organizationId: string;
+  name: string;
+  contexts: string;
+  ageYears: number | null;
+  sex: string | null;
+}> {
   const existing = await scopeFor(principal);
   if (existing) return existing;
 
@@ -299,7 +306,14 @@ export async function ensureScopePatient(
       sex: "female",
       contexts: "heart_failure",
     },
-    select: { id: true, organizationId: true },
+    select: {
+      id: true,
+      organizationId: true,
+      name: true,
+      contexts: true,
+      ageYears: true,
+      sex: true,
+    },
   });
 }
 

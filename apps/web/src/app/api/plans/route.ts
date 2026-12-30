@@ -7,6 +7,11 @@ import { scopeFor } from "@/lib/session";
 import { guardWith, isRefusal } from "@/lib/auth-gate";
 import { scheduleFor, slotDates } from "@/lib/safety/adherence";
 import { PlanBlockedError, assertPlanAllowed, blockedReason } from "@/lib/queue";
+import { mergeVerificationContexts } from "@/lib/patient-contexts";
+import {
+  gatingContexts,
+  POPULATION_REASON_TOKEN,
+} from "@/lib/safety/population";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -82,10 +87,30 @@ export async function POST(req: Request) {
 
   // Re-run the deterministic plane to reconstruct confirmed meds (provenance-safe)
   const { runSafetyPlane } = await import("@/lib/safety/engine");
+  // H-09 defense in depth: a legacy prescription may have been verified before
+  // stored patient context was applied. Re-screen with the current selected
+  // patient's profile as well as the contexts recorded with the prescription.
+  const effectiveContexts = mergeVerificationContexts(
+    scope?.contexts ?? null,
+    scope?.ageYears ?? null,
+    contexts,
+  );
   const report = runSafetyPlane({
     rawLines: (extraction.lines ?? []).map((l) => l.raw),
-    contexts,
+    contexts: effectiveContexts,
   });
+  if (report.verdict === "refused") {
+    await audit(
+      "plan.screen_refused",
+      {
+        prescriptionId,
+        populationReason:
+          gatingContexts(effectiveContexts).length > 0 ? POPULATION_REASON_TOKEN : null,
+      },
+      { organizationId: principal.organizationId, actorId: principal.userId },
+    );
+    return fail(report.headline, 409);
+  }
 
   if (report.confirmed.length === 0) {
     return fail("No confirmed medications available to schedule. Resolve the confirm queue first.");

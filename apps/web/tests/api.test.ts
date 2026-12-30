@@ -21,7 +21,7 @@ const dbDir = mkdtempSync(join(tmpdir(), "medisaathi-test-"));
 const dbUrl = `file:${join(dbDir, "test.db")}`;
 process.env.DATABASE_URL = dbUrl;
 
-beforeAll(() => {
+beforeAll(async () => {
   // Test-isolation bootstrapping only: a throwaway tmpdir DB. Production
   // schema changes go through `prisma migrate` (audit MS-05).
   // 120s hook budget: `bunx` binary resolution plus a cold Prisma start can
@@ -31,6 +31,20 @@ beforeAll(() => {
     cwd: join(__dirname, ".."),
     env: { ...process.env, DATABASE_URL: dbUrl },
     stdio: "pipe",
+  });
+  // These route scenarios are about a clean adult. The production bootstrap
+  // patient carries a stored heart-failure context, which is now correctly
+  // applied to verification; do not rely on an undeclared/empty fixture by
+  // accident. Other suites create their own profiles as needed.
+  await db.organization.create({ data: { id: "org_demo", name: "API test clinic" } });
+  await db.patient.create({
+    data: {
+      organizationId: "org_demo",
+      name: "API clean adult",
+      ageYears: 30,
+      sex: "female",
+      contexts: "",
+    },
   });
 }, 120_000);
 
@@ -56,6 +70,7 @@ mock.module("@/lib/ai/extraction", () => ({
 }));
 
 // bun's mock.module is hoisted; route modules must be imported AFTER it.
+const { db } = await import("@/lib/db");
 const verifyPOST = (await import("@/app/api/verify/route")).POST;
 const plansPOST = (await import("@/app/api/plans/route")).POST;
 const plansGET = (await import("@/app/api/plans/route")).GET;
