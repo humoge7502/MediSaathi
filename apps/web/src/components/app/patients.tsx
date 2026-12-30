@@ -5,11 +5,12 @@
  *
  * Lists the organisation's patients, lets clinical roles switch the active
  * patient (an HttpOnly cookie re-verified against the organisation by scopeFor),
- * and creates a new operational patient record. Consent records and per-patient
- * staff assignment are not yet implemented.
+ * create a new operational patient record, and correct an existing profile in
+ * place through the organisation-scoped `PATCH /api/patients` (P5-13).
+ * Consent records and per-patient staff assignment are not yet implemented.
  */
 import { useEffect, useState } from "react";
-import { api, post, CONTEXT_LABELS } from "@/lib/client";
+import { api, patch, post, CONTEXT_LABELS } from "@/lib/client";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton, SkeletonCard, SkeletonHeading, SkeletonRows } from "@/components/ui/skeleton";
 import { AlertLine, StatusLine } from "@/components/ui/status-line";
@@ -47,6 +48,12 @@ export function PatientsPanel() {
   const [age, setAge] = useState("");
   const [sex, setSex] = useState("");
   const [contexts, setContexts] = useState<string[]>([]);
+  // P5-13 edit state: one patient row at a time is being corrected in place.
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editAge, setEditAge] = useState("");
+  const [editSex, setEditSex] = useState("");
+  const [editContexts, setEditContexts] = useState<string[]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -67,6 +74,53 @@ export function PatientsPanel() {
 
   function toggleContext(code: string) {
     setContexts((prev) => (prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]));
+  }
+
+  function toggleEditContext(code: string) {
+    setEditContexts((prev) => (prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]));
+  }
+
+  function startEdit(p: Patient) {
+    setEditingId(p.id);
+    setEditName(p.name);
+    setEditAge(p.ageYears !== null ? String(p.ageYears) : "");
+    setEditSex(p.sex ?? "");
+    setEditContexts(p.contexts);
+    setNotice(null);
+    setError(null);
+  }
+
+  function cancelEdit() {
+    setEditingId(null);
+    setEditName("");
+    setEditAge("");
+    setEditSex("");
+    setEditContexts([]);
+  }
+
+  async function saveEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingId) return;
+    setBusy(true);
+    setNotice(null);
+    setError(null);
+    try {
+      const body: Record<string, unknown> = {
+        patientId: editingId,
+        name: editName.trim(),
+        ageYears: editAge.trim() === "" ? null : Number(editAge),
+        sex: editSex,
+        contexts: editContexts,
+      };
+      const r = await patch<{ patient: Patient }>("/api/patients", body);
+      setNotice(`Patient ${r.patient.name} updated.`);
+      cancelEdit();
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update the patient");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function reload() {
@@ -138,7 +192,8 @@ export function PatientsPanel() {
           Choose the patient this workspace is acting for. Listing and switching are limited to owner, admin, clinician
           and reviewer accounts, and the selected patient is re-verified against your organisation on every request.
           The verify screen still asks for visit contexts explicitly; profile contexts here are stored for the patient
-          record and family view. Consent records and per-patient staff assignment are not yet implemented.
+          record and family view. Each patient row can be corrected with <strong>Edit</strong>; the audit records the
+          changed field names only. Consent records and per-patient staff assignment are not yet implemented.
         </p>
         <div className="mt-3 flex flex-col">
           <StatusLine text={notice} />
@@ -177,22 +232,121 @@ export function PatientsPanel() {
                       : ""}
                   </p>
                 </div>
-                {!p.active && (
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => void selectPatient(p.id, p.name)}
-                    aria-label={`Switch to ${p.name}`}
+                    onClick={() => startEdit(p)}
+                    aria-label={`Edit ${p.name}`}
                     className="rounded-full border px-4 py-1.5 text-xs font-semibold transition-colors hover:bg-secondary disabled:opacity-40"
                   >
-                    Switch
+                    Edit
                   </button>
-                )}
+                  {!p.active && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void selectPatient(p.id, p.name)}
+                      aria-label={`Switch to ${p.name}`}
+                      className="rounded-full border px-4 py-1.5 text-xs font-semibold transition-colors hover:bg-secondary disabled:opacity-40"
+                    >
+                      Switch
+                    </button>
+                  )}
+                </div>
               </li>
             ))}
           </ul>
         )}
       </section>
+
+      {editingId !== null && (
+        <form onSubmit={saveEdit} aria-label="Edit patient" className="vy-hairline-card space-y-4 p-5">
+          <h3 className="vy-serif text-lg">Edit patient</h3>
+          <p className="text-xs text-muted-foreground">
+            Corrects the organisation-scoped patient record in place. The audit records the changed field names only.
+          </p>
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="min-w-[14rem] flex-1">
+              <label htmlFor="patient-edit-name" className="text-xs font-medium">
+                Edit patient name
+              </label>
+              <input
+                id="patient-edit-name"
+                required
+                maxLength={120}
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                className="mt-1 w-full rounded-full border bg-background px-3 py-1.5 text-xs outline-none focus:ring-2 focus:ring-[color:var(--ring)]"
+              />
+            </div>
+            <div>
+              <label htmlFor="patient-edit-age" className="text-xs font-medium">
+                Edit age (years)
+              </label>
+              <input
+                id="patient-edit-age"
+                type="number"
+                min={0}
+                max={120}
+                value={editAge}
+                onChange={(e) => setEditAge(e.target.value)}
+                className="mt-1 w-28 rounded-full border bg-background px-3 py-1.5 text-xs outline-none focus:ring-2 focus:ring-[color:var(--ring)]"
+              />
+            </div>
+            <div>
+              <label htmlFor="patient-edit-sex" className="text-xs font-medium">
+                Edit sex
+              </label>
+              <select
+                id="patient-edit-sex"
+                value={editSex}
+                onChange={(e) => setEditSex(e.target.value)}
+                className="mt-1 rounded-full border bg-background px-3 py-1.5 text-xs outline-none focus:ring-2 focus:ring-[color:var(--ring)]"
+              >
+                <option value="">Not specified</option>
+                <option value="female">Female</option>
+                <option value="male">Male</option>
+                <option value="other">Other</option>
+              </select>
+            </div>
+          </div>
+          <fieldset>
+            <legend className="text-xs font-medium">Edit declared contexts</legend>
+            <div className="mt-2 flex flex-wrap gap-3">
+              {CONTEXT_LABELS.map((c) => (
+                <label key={c.code} className="flex items-center gap-1.5 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={editContexts.includes(c.code)}
+                    onChange={() => toggleEditContext(c.code)}
+                    className="h-4 w-4"
+                  />
+                  {c.label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="submit"
+              disabled={busy || !editName.trim()}
+              className="rounded-full px-5 py-2 text-sm font-semibold text-white transition-transform hover:scale-[1.02] disabled:opacity-40"
+              style={{ background: "var(--vy-pine)" }}
+            >
+              {busy ? "Saving…" : "Save changes"}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={cancelEdit}
+              className="rounded-full border px-4 py-2 text-xs font-semibold transition-colors hover:bg-secondary disabled:opacity-40"
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
 
       <form onSubmit={create} className="vy-hairline-card space-y-4 p-5">
         <h3 className="vy-serif text-lg">Add patient</h3>

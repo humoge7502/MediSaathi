@@ -3,6 +3,61 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - SQLite restore drill and Prisma-schema recovery proof (P7-5)
+
+Operations, 2026-12-30:
+
+- Added `drill` to `tools/backup_sqlite.py`: it takes a throwaway online
+  backup, verifies it, restores it to a second temporary file, checks SQLite
+  integrity, compares the schema SHA-256, every table's row count and an
+  order-independent digest of every row, and runs `PRAGMA foreign_key_check`.
+  It returns non-zero and writes `"ok": false` on a mismatch or foreign-key
+  violation, refuses to overwrite a report, logs no row contents and leaves the
+  source untouched.
+- Python tests grow from 7 to 9: a healthy open-WAL relational round trip and a
+  deliberate foreign-key violation that the drill must report as failed.
+- Added `apps/web/tests/backup-restore.test.ts` (2 tests / 25 assertions):
+  bootstraps the real Prisma web schema, seeds synthetic patient,
+  prescription and audit-chain rows, runs the drill, then reads the restored
+  copy through the Prisma client.
+- Residual: this is a local synthetic drill only. There is still no scheduled
+  or off-host backup, encryption at rest, backup access control, retention
+  policy, RPO/RTO decision or drill against real production data.
+
+### Gates
+`bun run test` **834 tests / 54 files / 12 864 assertions, 0 fail**. API 644
+passed. `bun run typecheck` and full lint pass. No production build claim is
+made for this tooling/docs-only change.
+
+## [Unreleased] - patient profile edit from the Patients tab (P5-13 UI)
+
+Patient workflow, 2026-12-30:
+
+- Added an **Edit** action to each patient row in the Patients tab. It opens an
+  "Edit patient" form prefilled with the stored name, age, sex and declared
+  contexts and saves through the existing organisation-scoped
+  `PATCH /api/patients` (`src/lib/client.ts` gains a `patch()` helper; the
+  route/service are unchanged).
+- Validation matches the create form (name 1-120 chars, whole age 0-120 or
+  blank to clear, sex female/male/other/blank, recognised contexts). A no-op
+  save sends identical values and the server writes no audit row; a real change
+  audits `patient.updated` with the changed field NAMES only. Inputs have
+  distinct labels (`Edit patient name`, `Edit age (years)`, `Edit sex`), the
+  form has Cancel, and results are announced through the existing
+  StatusLine/AlertLine primitives. No clinical rule, threshold or population
+  boundary changed.
+- Tests: the existing product e2e patient journey was extended in place to
+  edit the created patient's name and age and assert the updated registry row
+  (17/17 product journeys); accessibility + WCAG 2.2 geometry suites 24/24;
+  typecheck, lint and build pass; the unit/route suite count is unchanged.
+- Residual: no patient delete/archive, consent records or per-patient staff
+  assignment; edit remains clinical-role only (server-enforced `clinical_write`).
+
+### Gates
+`bun run test` **832 tests / 53 files / 12 838 assertions, 0 fail**. API 642
+passed. Product e2e 17/17, accessibility + WCAG 2.2 24/24. `bun run typecheck`,
+`bun run lint` and `bun run build` pass.
+
 ## [Unreleased] - require browser CSRF evidence on cookie-authenticated mutations (P3-17)
 
 Security, 2026-12-30:

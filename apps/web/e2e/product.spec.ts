@@ -72,6 +72,20 @@ test("workspace opens with all ten sections and can create/select a patient", as
   const patientRow = page.getByRole("listitem").filter({ hasText: patientName });
   await expect(patientRow).toBeVisible();
   await expect(patientRow).toContainText("Active");
+  // P5-13: correct the same profile in place through the organisation-scoped PATCH.
+  await page.getByRole("button", { name: `Edit ${patientName}` }).click();
+  const editForm = page.getByRole("form", { name: "Edit patient" });
+  await expect(editForm).toBeVisible();
+  const editedName = `${patientName} edited`;
+  await editForm.getByLabel("Edit patient name").fill(editedName);
+  await editForm.getByLabel("Edit age (years)").fill("46");
+  await editForm.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText(`Patient ${editedName} updated.`)).toBeVisible();
+  const editedRow = page.getByRole("listitem").filter({ hasText: editedName });
+  await expect(editedRow).toBeVisible();
+  await expect(editedRow).toContainText("46 yrs");
+  await expect(editedRow).toContainText("Active");
+  await expect(editForm).toBeHidden();
   // The Insights tab carries both the patient adherence view and the read-only
   // organisation operations panel. The panel still renders when the newly
   // selected patient has no adherence data yet.

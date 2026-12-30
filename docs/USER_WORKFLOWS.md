@@ -40,7 +40,8 @@
   assignment and per-branch counts (`docs/ORGANISATION_BRANCHES.md`);
   institutional analytics with CSV exports and reviewer workload
   (`docs/ORG_ANALYTICS.md`); multi-patient registry — list, create, select and
-  **edit** (`/api/patients`, Patients tab; edit is API-only, P5-13);
+  **edit** (`/api/patients`, Patients tab — the row Edit action opens an
+  "Edit patient" form, P5-13);
   **staff invitations** (Team tab + public `/invite/[token]`,
   `docs/STAFF_INVITATIONS.md`) and **staff lifecycle** (role change /
   deactivate, `docs/STAFF_MANAGEMENT.md`); read-only audit export
@@ -62,4 +63,4 @@ Clinic onboarding and organisation/branch setup as a self-service product UI
 service, disabled provider, admin read route — no payment collection); consent
 records beyond the API `consent` endpoints; per-patient staff assignment;
 branch-scoped access (branch assignment is a label); patient delete (edit
-exists, API-only); email delivery.
+exists in the Patients tab); email delivery.

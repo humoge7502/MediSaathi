@@ -138,13 +138,15 @@ thing to be implemented twice; its boundary sets are asserted equal by a test.
   and deactivation) implemented** — `docs/STAFF_INVITATIONS.md`,
   `docs/STAFF_MANAGEMENT.md`. The organisation name setting is implemented
   (P5-7). A **branch registry foundation** (admin-only create/list/rename,
-  Team tab) is implemented (P5-9); staff/patient branch assignment,
-  branch-scoped access, per-branch analytics, organisation registration UI,
-  per-patient staff assignment, consent records and patient edit/delete are not
-  built. **Multi-patient selection is implemented
+  Team tab) is implemented (P5-9); staff/patient branch assignment and
+  per-branch analytics are implemented (P5-10/P5-12); branch-scoped access,
+  organisation registration UI, per-patient staff assignment, consent records
+  and patient delete are not built. **Multi-patient selection is implemented
   (2026-12-28)**: `src/lib/patients.ts`, `GET/POST /api/patients`,
   `POST /api/patients/select`, active-patient HttpOnly cookie re-verified in
-  `scopeFor()`, workspace Patients tab (clinical roles only).
+  `scopeFor()`, workspace Patients tab (clinical roles only); **patient profile
+  edit (P5-13)** — `PATCH /api/patients` plus the Patients-tab "Edit patient"
+  form.
 - Pharmacist review queue: **assignment, comments, escalation flag,
   resolved-review records and attribution backend, plus review-console UI for
   assignment/comments/escalation/resolved records** (`docs/REVIEW_WORKFLOW.md`,
