@@ -151,3 +151,103 @@ describe("patient registry service", () => {
     expect(denied.status).toBe(403);
   });
 });
+
+describe("patient edit (updatePatient)", () => {
+  test("updates a same-organisation patient, audits field names only, and reflects the change", async () => {
+    const before = await db.patient.findUnique({ where: { id: a2Id } });
+    expect(before?.name).toBe("Beta");
+    const updated = await patients.updatePatient(A, {
+      patientId: a2Id,
+      name: "  Beta Two  ",
+      ageYears: 33,
+      sex: "other",
+      contexts: ["pregnancy"],
+    });
+    expect(updated.name).toBe("Beta Two");
+    expect(updated.ageYears).toBe(33);
+    expect(updated.sex).toBe("other");
+    expect(updated.contexts).toEqual(["pregnancy"]);
+    expect(updated.active).toBe(false); // active patient is still a1
+
+    const row = await db.patient.findUnique({ where: { id: a2Id } });
+    expect(row?.name).toBe("Beta Two");
+    expect(row?.ageYears).toBe(33);
+    expect(row?.sex).toBe("other");
+    expect(row?.contexts).toBe("pregnancy");
+
+    const auditRow = await db.auditLog.findFirst({
+      where: { action: "patient.updated", organizationId: ORG_A },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    });
+    expect(auditRow?.actorId).toBe(A.userId);
+    expect(JSON.parse(auditRow!.metaJson)).toEqual({
+      patientId: a2Id,
+      fields: ["name", "ageYears", "sex", "contexts"],
+    });
+    // Field names only — no patient values in the audit metadata.
+    expect(auditRow!.metaJson).not.toContain("Beta Two");
+    expect(auditRow!.metaJson).not.toContain("pregnancy");
+  });
+
+  test("a partial edit leaves other fields unchanged; identical values are a no-op with no audit row", async () => {
+    const partial = await patients.updatePatient(Clin, { patientId: a2Id, ageYears: 34 });
+    expect(partial.ageYears).toBe(34);
+    expect(partial.name).toBe("Beta Two");
+    expect(partial.contexts).toEqual(["pregnancy"]);
+
+    const before = await db.auditLog.count({ where: { action: "patient.updated", organizationId: ORG_A } });
+    const noop = await patients.updatePatient(A, { patientId: a2Id, name: "Beta Two", ageYears: 34 });
+    expect(noop.name).toBe("Beta Two");
+    const after = await db.auditLog.count({ where: { action: "patient.updated", organizationId: ORG_A } });
+    expect(after).toBe(before);
+  });
+
+  test("refuses empty patches, invalid fields, non-clinical roles and foreign or missing patients", async () => {
+    const before = await db.patient.findUnique({ where: { id: a1Id } });
+    for (const input of [
+      { patientId: a1Id },
+      { patientId: a1Id, name: "" },
+      { patientId: a1Id, name: "x".repeat(121) },
+      { patientId: a1Id, ageYears: -1 },
+      { patientId: a1Id, ageYears: 121 },
+      { patientId: a1Id, ageYears: 2.5 },
+      { patientId: a1Id, sex: "unknown" },
+      { patientId: a1Id, contexts: "pregnancy" },
+      { patientId: a1Id, contexts: ["not_a_context"] },
+    ]) {
+      const err = await patients.updatePatient(A, input).catch((e) => e);
+      expect(err).toBeInstanceOf(patients.PatientError);
+      expect(err.status).toBe(400);
+    }
+    const malformed = await patients.updatePatient(A, { patientId: "bad", name: "X" }).catch((e) => e);
+    expect(malformed.status).toBe(400);
+    const missing = await patients.updatePatient(A, {
+      patientId: "aaaaaaaaaaaaaaaaaaaaaaaa",
+      name: "X",
+    }).catch((e) => e);
+    expect(missing.status).toBe(404);
+    const foreign = await patients.updatePatient(A, { patientId: b1Id, name: "Hijack" }).catch((e) => e);
+    expect(foreign.status).toBe(404);
+    const viewer = await patients.updatePatient(Viewer, { patientId: a1Id, name: "X" }).catch((e) => e);
+    expect(viewer.status).toBe(403);
+    const after = await db.patient.findUnique({ where: { id: a1Id } });
+    expect(after?.name).toBe(before?.name);
+    expect(after?.ageYears).toBe(before?.ageYears);
+    expect(after?.sex).toBe(before?.sex);
+    expect(after?.contexts).toBe(before?.contexts);
+    const foreignRow = await db.patient.findUnique({ where: { id: b1Id } });
+    expect(foreignRow?.name).toBe("Gamma");
+  });
+
+  test("PATCH /api/patients answers with an envelope after the gate (dev-open owner)", async () => {
+    const { PATCH } = await import("@/app/api/patients/route");
+    const res = await PATCH(
+      new Request("http://localhost/api/patients", {
+        method: "PATCH",
+        body: "{}",
+        headers: { "content-type": "application/json" },
+      }) as never,
+    );
+    expect(res.status).toBe(400);
+  });
+});
