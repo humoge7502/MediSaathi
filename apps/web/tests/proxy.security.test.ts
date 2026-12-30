@@ -145,7 +145,7 @@ describe("envPositiveNumber (a deploy typo must not become a total outage)", () 
     expect(allow(ok, envPositiveNumber("", 60), MINUTE, 1_000)).toBe(true);
   });
 
-  test("proxy.ts reads all eight budgets through the guard", () => {
+  test("proxy.ts reads all ten budgets through the guard", () => {
     // The guard only helps if the constants use it. Structural assertion, because
     // the module froze its budgets at import and a test cannot re-read them.
     const src = readFileSync(new URL("../src/proxy.ts", import.meta.url), "utf8");
@@ -153,7 +153,7 @@ describe("envPositiveNumber (a deploy typo must not become a total outage)", () 
     // keeps `envPositiveNumber(process.env.MEDISAATHI_RATE_…` from matching itself.
     expect(src).not.toMatch(/(?<![\w$])Number\(process\.env\.MEDISAATHI_RATE/);
     const guarded = src.match(/envPositiveNumber\(process\.env\.MEDISAATHI_RATE\w+/g) ?? [];
-    expect(guarded).toHaveLength(8);
+    expect(guarded).toHaveLength(10);
     for (const name of [
       "MEDISAATHI_RATE_WRITE",
       "MEDISAATHI_RATE_WRITE_WINDOW",
@@ -163,6 +163,8 @@ describe("envPositiveNumber (a deploy typo must not become a total outage)", () 
       "MEDISAATHI_RATE_LOGIN_WINDOW",
       "MEDISAATHI_RATE_FAMILY",
       "MEDISAATHI_RATE_FAMILY_WINDOW",
+      "MEDISAATHI_RATE_REGISTER",
+      "MEDISAATHI_RATE_REGISTER_WINDOW",
     ]) {
       expect(src, `${name} no longer goes through envPositiveNumber`).toContain(`envPositiveNumber(process.env.${name}`);
     }
@@ -411,5 +413,67 @@ describe("family code GET has its own per-code budget (P3-16)", () => {
     const src = readFileSync(new URL("../src/proxy.ts", import.meta.url), "utf8");
     expect(src).toContain("envPositiveNumber(process.env.MEDISAATHI_RATE_FAMILY, 20)");
     expect(src).toContain("envPositiveNumber(process.env.MEDISAATHI_RATE_FAMILY_WINDOW, 60)");
+  });
+});
+
+// ------------------------------------------- register-specific budget (P8-1)
+
+describe("organisation registration POST has its own budget (P8-1)", () => {
+  test("a fresh proxy admits 2 register POSTs, refuses the 3rd, and keeps login and the generic bucket separate", async () => {
+    const previous = {
+      register: process.env.MEDISAATHI_RATE_REGISTER,
+      window: process.env.MEDISAATHI_RATE_REGISTER_WINDOW,
+      store: process.env.MEDISAATHI_RATE_STORE,
+    };
+    process.env.MEDISAATHI_RATE_REGISTER = "2";
+    process.env.MEDISAATHI_RATE_REGISTER_WINDOW = "60";
+    process.env.MEDISAATHI_RATE_STORE = "memory";
+    try {
+      const mod = await import(`${"../src/proxy"}?register=1`);
+      const freshProxy = (mod as typeof import("../src/proxy")).proxy;
+      const registerReq = () =>
+        ({
+          method: "POST",
+          headers: new Headers(),
+          nextUrl: new URL("http://localhost:3000/api/auth/register"),
+        }) as Parameters<typeof proxyFn>[0];
+
+      for (let i = 0; i < 2; i++) {
+        expect((await freshProxy(registerReq())).status).not.toBe(429);
+      }
+      const blocked = await freshProxy(registerReq());
+      expect(blocked.status).toBe(429);
+      expect(await blocked.json()).toEqual({
+        ok: false,
+        error: "rate limit exceeded; slow down and retry",
+      });
+
+      // The login bucket and the generic write bucket are unaffected.
+      const login = await freshProxy({
+        method: "POST",
+        headers: new Headers(),
+        nextUrl: new URL("http://localhost:3000/api/auth/login"),
+      } as Parameters<typeof proxyFn>[0]);
+      expect(login.status).not.toBe(429);
+      const other = await freshProxy({
+        method: "POST",
+        headers: new Headers(),
+        nextUrl: new URL("http://localhost:3000/api/patients"),
+      } as Parameters<typeof proxyFn>[0]);
+      expect(other.status).not.toBe(429);
+    } finally {
+      if (previous.register === undefined) delete process.env.MEDISAATHI_RATE_REGISTER;
+      else process.env.MEDISAATHI_RATE_REGISTER = previous.register;
+      if (previous.window === undefined) delete process.env.MEDISAATHI_RATE_REGISTER_WINDOW;
+      else process.env.MEDISAATHI_RATE_REGISTER_WINDOW = previous.window;
+      if (previous.store === undefined) delete process.env.MEDISAATHI_RATE_STORE;
+      else process.env.MEDISAATHI_RATE_STORE = previous.store;
+    }
+  });
+
+  test("the production default is 5 registrations per hour per client", () => {
+    const src = readFileSync(new URL("../src/proxy.ts", import.meta.url), "utf8");
+    expect(src).toContain("envPositiveNumber(process.env.MEDISAATHI_RATE_REGISTER, 5)");
+    expect(src).toContain("envPositiveNumber(process.env.MEDISAATHI_RATE_REGISTER_WINDOW, 3600)");
   });
 });

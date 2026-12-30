@@ -96,6 +96,10 @@ export function LoginForm({ next }: { next: string }) {
         Forgot your password? Ask a clinic administrator to issue a one-time reset link.{" "}
         <Link href="/" className="underline underline-offset-4 hover:text-foreground">
           Back to home
+        </Link>{" "}
+        ·{" "}
+        <Link href="/register" className="underline underline-offset-4 hover:text-foreground">
+          Create an organisation
         </Link>
       </p>
     </section>

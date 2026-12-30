@@ -76,6 +76,11 @@ const READ_LIMIT = envPositiveNumber(process.env.MEDISAATHI_RATE_READ, 300);
 const READ_WINDOW_MS = envPositiveNumber(process.env.MEDISAATHI_RATE_READ_WINDOW, 60) * 1000;
 const LOGIN_LIMIT = envPositiveNumber(process.env.MEDISAATHI_RATE_LOGIN, 10);
 const LOGIN_WINDOW_MS = envPositiveNumber(process.env.MEDISAATHI_RATE_LOGIN_WINDOW, 60) * 1000;
+// P8-1: self-service organisation registration inserts an organisation and an
+// owner account from an unauthenticated caller, so it has its own tight bucket
+// (default 5 per hour per client key), separate from login and the write budget.
+const REGISTER_LIMIT = envPositiveNumber(process.env.MEDISAATHI_RATE_REGISTER, 5);
+const REGISTER_WINDOW_MS = envPositiveNumber(process.env.MEDISAATHI_RATE_REGISTER_WINDOW, 3600) * 1000;
 const FAMILY_LIMIT = envPositiveNumber(process.env.MEDISAATHI_RATE_FAMILY, 20);
 const FAMILY_WINDOW_MS = envPositiveNumber(process.env.MEDISAATHI_RATE_FAMILY_WINDOW, 60) * 1000;
 const TRUST_PROXY = process.env.MEDISAATHI_TRUST_PROXY === "1";
@@ -242,13 +247,14 @@ export async function proxy(req: NextRequest) {
     }
 
     const isLogin = req.method === "POST" && req.nextUrl.pathname === "/api/auth/login";
-    const limit = isLogin ? LOGIN_LIMIT : isWrite ? WRITE_LIMIT : READ_LIMIT;
-    const window = isLogin ? LOGIN_WINDOW_MS : isWrite ? WRITE_WINDOW_MS : READ_WINDOW_MS;
+    const isRegister = req.method === "POST" && req.nextUrl.pathname === "/api/auth/register";
+    const limit = isLogin ? LOGIN_LIMIT : isRegister ? REGISTER_LIMIT : isWrite ? WRITE_LIMIT : READ_LIMIT;
+    const window = isLogin ? LOGIN_WINDOW_MS : isRegister ? REGISTER_WINDOW_MS : isWrite ? WRITE_WINDOW_MS : READ_WINDOW_MS;
     // Separate window per (class, client) — mirroring the FastAPI tier's distinct
     // _WRITES/_READS limiters. A single shared bucket would let read traffic
     // consume the write budget (and vice versa): a read-heavy browser session
     // would 429 its first POST after ~60 combined hits, which is wrong.
-    const key = `${isLogin ? "l" : isWrite ? "w" : "r"}:${clientKey(req.headers)}`;
+    const key = `${isLogin ? "l" : isRegister ? "g" : isWrite ? "w" : "r"}:${clientKey(req.headers)}`;
 
     const now = Date.now();
     if (!(await allowRequest(key, limit, window, now))) {

@@ -377,6 +377,41 @@ test.describe("authentication enforced over HTTP", () => {
     expect(restoredOrg.status()).toBe(200);
   });
 
+  test("self-service organisation registration creates an owner session scoped to the new organisation", async ({ request }) => {
+    const email = `founder.${Date.now()}@e2e.invalid`;
+    const res = await request.post("/api/auth/register", {
+      data: { organizationName: "Register e2e clinic", email, password: PASSWORD },
+    });
+    expect(res.status()).toBe(200);
+    const body = (await res.json()) as {
+      ok: boolean;
+      data: { user: { email: string; role: string }; organizationId: string };
+    };
+    expect(body.ok).toBe(true);
+    expect(body.data.user.email).toBe(email);
+    expect(body.data.user.role).toBe("owner");
+    expect(body.data.organizationId).not.toBe("org_e2e_auth");
+    expect(await sessionCookie(request)).toBeTruthy();
+
+    // The new session belongs to the new organisation only: the staff directory
+    // lists exactly the new owner, not the fixture organisation's accounts.
+    const staff = await request.get("/api/staff/users");
+    expect(staff.status()).toBe(200);
+    const staffBody = (await staff.json()) as {
+      ok: boolean;
+      data: { staff: { email: string; role: string }[] };
+    };
+    expect(staffBody.data.staff).toHaveLength(1);
+    expect(staffBody.data.staff[0].email).toBe(email);
+    expect(staffBody.data.staff[0].role).toBe("owner");
+
+    // A second registration with the same email is refused.
+    const again = await request.post("/api/auth/register", {
+      data: { organizationName: "Register e2e clinic two", email, password: PASSWORD },
+    });
+    expect(again.status()).toBe(409);
+  });
+
   test("logout revokes the session server-side (old cookie refused)", async ({ request }) => {
     await login(request, "owner@e2e.invalid");
     const token = await sessionCookie(request);
