@@ -3,6 +3,18 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - per-branch analytics CSV export (P5-14)
+
+Organisation reporting, 2026-12-30:
+
+- Added `branchAnalyticsCsv` in `src/lib/org-analytics.ts`: the same four-column CSV (`section,metric,key,value`) as the organisation export — meta rows, per-branch rows (name, patients, open reviews, escalated, resolved, turnaround samples/median/mean/p90) and unassigned rows — with RFC-4180 quoting and formula-prefix neutralisation.
+- Added `GET /api/analytics/branches/export` (`read`, organisation from the principal): `text/csv; charset=utf-8`, `attachment; filename="branch-analytics-<org>.csv"`, `cache-control: no-store`, `x-content-type-options: nosniff`, audit `analytics.branch_exported` (`{windowDays, format}`).
+- Insights **Branch operations** card carries a **Download branch CSV** link.
+- Added 2 tests in `tests/branch-analytics.test.ts` (file 7 tests / 59 assertions).
+
+### Gates
+`bun run test` **832 tests / 53 files / 12 838 assertions, 0 fail**; `bun run typecheck` and `bun run lint` clean; API unchanged at 642.
+
 ## [Unreleased] - organisation-scoped patient profile edit (P5-13)
 
 Patient registry, 2026-12-30:

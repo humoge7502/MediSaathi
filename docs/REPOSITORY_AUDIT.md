@@ -50,7 +50,7 @@
 
 ## Release implication
 
-The software gates pass (API 642, web 824 / 53 files / 12 807 assertions, parity 164/164 v13, typecheck/lint, eval gate, claims gates) and several critical engineering controls were added. **That does not move the release status** — it remains
+The software gates pass (API 642, web 832 / 53 files / 12 838 assertions, parity 164/164 v13, typecheck/lint, eval gate, claims gates) and several critical engineering controls were added. **That does not move the release status** — it remains
 **NOT READY FOR EXTERNAL PILOT** (`docs/RELEASE_READINESS.md`) because data rights, clinical approval and regulatory classification remain unresolved, and there are no customers or revenue.
 
 ## What this audit is not
