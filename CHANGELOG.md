@@ -3,6 +3,14 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - accessibility and performance re-run (P7-5)
+
+Verification, 2026-12-31:
+
+- Re-ran the browser accessibility tier after the P5-19 change: `product + accessibility + wcag22 + theme` **50/50 passed** (51/51 with `team.spec.ts`) — 5 light axe scans, 3 dark axe scans over 8 surfaces, 6 theme-rendering gates, 14 WCAG 2.2 geometry gates, no serious/critical violations.
+- Re-ran the API bench on both transports: `tools/bench.py --requests 400 --transport both` (asgi p50 `/healthz` 0.998 ms, POST RX 2.4–4.3 ms; live p50 2.219 ms / 3.5–5.9 ms; socket floor ~1.22 ms, framework ~0.8–1.0 ms). Table recorded in `docs/PERFORMANCE.md` with the run's caveats (local API-auth escape, store growth, quiet host).
+- No code change and no test-count change: web 858 tests / 59 files / 13 334 assertions; API 665 passed.
+
 ## [Unreleased] - investor data-room index gate (P10-4)
 
 Investor readiness, 2026-12-30:
