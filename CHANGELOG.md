@@ -3,6 +3,18 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - Prisma migration baseline (P5-24)
+
+Database migrations, 2026-12-31:
+
+- Added the baseline migration `prisma/migrations/20261231000000_init/migration.sql` (568 lines: every table, index and foreign key for the committed `schema.prisma`; additive, no `DROP`/`DELETE`) and `migration_lock.toml` (`sqlite`). Verified: `migrate deploy` on a fresh file + `migrate diff --exit-code` → *No difference detected*.
+- CI web job now applies `migrate deploy` to a fresh SQLite file and runs `migrate diff --exit-code`, so drift fails the build.
+- `tests/migrations-baseline.test.ts` (3 tests / 7 assertions): lock pinned, every schema model has a `CREATE TABLE` in the migrations, the init migration creates exactly the schema's tables and is non-destructive.
+- `docs/DATABASE_MIGRATIONS.md` documents fresh-DB deploy, baselining a `db push` database (`migrate resolve --applied`), and adding the next migration. `bun run db:push` unchanged.
+
+### Gates
+`bun run test` **871 tests / 62 files / 13 447 assertions, 0 fail**; `bun run typecheck`, `bun run lint` clean; API 673.
+
 ## [Unreleased] - read-only data-age inventory (P3-18)
 
 Privacy foundation, 2026-12-31:
