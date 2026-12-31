@@ -86,6 +86,15 @@ test("workspace opens with all ten sections and can create/select a patient", as
   await expect(editedRow).toContainText("46 yrs");
   await expect(editedRow).toContainText("Active");
   await expect(editForm).toBeHidden();
+  // P5-16: consent decisions for the active patient are recorded from the
+  // Patients panel; the summary shows the newest decision per type.
+  const consentSection = page.getByRole("region", { name: "Consent records" });
+  await expect(consentSection).toBeVisible();
+  await expect(consentSection.getByText("Not recorded").first()).toBeVisible();
+  await consentSection.getByLabel("Policy version").fill("clinic-consent-e2e");
+  await consentSection.getByRole("button", { name: "Record consent" }).click();
+  await expect(page.getByText("Consent recorded: care management — granted.")).toBeVisible();
+  await expect(consentSection.getByText("Granted · clinic-consent-e2e")).toBeVisible();
   // The Insights tab carries both the patient adherence view and the read-only
   // organisation operations panel. The panel still renders when the newly
   // selected patient has no adherence data yet.
