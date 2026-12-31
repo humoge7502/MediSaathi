@@ -3,6 +3,17 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - repository governance files (P11-3/P11-4)
+
+Governance, 2026-12-31:
+
+- Added `.github/CODEOWNERS` (default code owner `@humoge7502`) and `.github/dependabot.yml` (weekly Dependabot PRs for github-actions, pip `apps/api`, bun `apps/web` and both Dockerfiles; Dependabot opens PRs and cannot merge).
+- Added `docs/GITHUB_GOVERNANCE.md`: the in-repo governance files, the recommended GitHub settings that are **not applied** (branch protection, required checks, secret scanning, Dependabot alerts — P11-3 needs repository authorisation), the release-tagging/changelog process (no release tags exist yet; `tools/release_gate.py` is the precondition) and what a human still has to do.
+- Added `apps/api/tests/test_governance_files.py` (5 tests) pinning the files, the four Dependabot ecosystems, the CODEOWNERS owner and the required-check names against `ci.yml`.
+
+### Gates
+`pytest` **670 passed** (+5); `bun run test` unchanged at 858 tests / 59 files / 13 334 assertions, 0 fail.
+
 ## [Unreleased] - accessibility and performance re-run (P7-5)
 
 Verification, 2026-12-31:

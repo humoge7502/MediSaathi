@@ -161,7 +161,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 
 | ID | Task | Status | Evidence |
 |---|---|---|---|
-| P7-1 | Full suite green | **TESTED** | API 665; web **858 tests / 59 files / 13 334 assertions**; test runner uses `--isolate=global` (RES-67); tsc + eslint; parity 164/164 v13; selftest 18/18; eval gate passed |
+| P7-1 | Full suite green | **TESTED** | API 670; web **858 tests / 59 files / 13 334 assertions**; test runner uses `--isolate=global` (RES-67); tsc + eslint; parity 164/164 v13; selftest 18/18; eval gate passed |
 | P7-2 | Process-global rate limiter test isolation | **TESTED** | `apps/api/tests/conftest.py` autouse fixture; full suite 577 in one run (`7527104`) |
 | P7-3 | Documented counts derived, not hand-typed | **TESTED** | `tools/check_claims.py --tier api|web` both OK after each count move |
 | P7-4 | CI green on PR #1 | **TESTED** | PR #1 head `37c7ee1`: run `52105902594` **success** after one rerun — the first attempt failed only `e2e/pwa-delivery.spec.ts` ("a reminder … is not announced again on reopen"), a time-window-dependent headed test documented as needing a dose 2–180 min ahead of the real clock; it passed on rerun with no code change (a flake, recorded). Earlier head `9ddc5c2` was green too (run `52104855337`). `mergeable: MERGEABLE`, `mergeStateStatus: CLEAN`. Resolved by merging origin/master (LF dataset hashing, licence detection), fixing demo-check for the H-09 gate, and regenerating the manifest (`59d936cad6bacd07`). |
@@ -206,8 +206,8 @@ row is `VERIFIED` for anything that depends on a human decision.
 |---|---|---|---|
 | P11-1 | README / CONTRIBUTING / SECURITY / CHANGELOG accurate | **IN_PROGRESS** | counts re-derived; docs reconciled where measured |
 | P11-2 | PR #1 finding-by-finding remediation report | **IMPLEMENTED** | `docs/PR1_REMEDIATION_REPORT.md` (2026-12-27): F1 licensing — detected/enforced, NOT resolved (HRD-01..09); F2 H-09 — control implemented+tested both tiers, boundary unapproved (HRD-10); F3 templated rules — characterised, UI tier-label still absent (HRD-03/11); PR #1 conflicts/CI resolved (mergeable/CLEAN, green); owner actions listed; PR not merged. |
-| P11-3 | GitHub governance settings | **NOT_STARTED** | explicitly out of scope without repository-authorisation; do not change settings |
-| P11-4 | CODE_OF_CONDUCT / CODEOWNERS / templates | **IMPLEMENTED (CODE_OF_CONDUCT) / NOT_STARTED (CODEOWNERS)** | `CODE_OF_CONDUCT.md` added 2026-12-27 (short project-specific statement; not claimed to be a published model text); PR/issue templates exist under `.github/`; CODEOWNERS absent (needs a named owner — human decision) |
+| P11-3 | GitHub governance settings | **NOT_STARTED** | explicitly out of scope without repository-authorisation; do not change settings. 2026-12-31: the recommended settings (branch protection on `main`, required checks by `ci.yml` job name, code-owner review, secret scanning + push protection, Dependabot alerts, private vulnerability reporting, squash-merge policy) are written down in `docs/GITHUB_GOVERNANCE.md` §2 — applying them is the human step. |
+| P11-4 | CODE_OF_CONDUCT / CODEOWNERS / templates | **TESTED** | 2026-12-31: `.github/CODEOWNERS` added (default owner `@humoge7502`), `.github/dependabot.yml` (weekly Dependabot PRs for github-actions, pip `apps/api`, bun `apps/web` and both Dockerfiles), existing PR template + issue templates (bug_report, safety_security), SECURITY.md / CODE_OF_CONDUCT / CONTRIBUTING pinned by `apps/api/tests/test_governance_files.py` (5 tests); `docs/GITHUB_GOVERNANCE.md` documents the in-repo files, the recommended GitHub settings that are NOT applied (P11-3), the release-tagging/changelog process and what a human still has to do. **Not applied**: branch protection/required checks/secret scanning/Dependabot alert settings (P11-3, needs repository authorisation); no release tags exist. |
 
 ---
 
@@ -215,7 +215,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 
 | Question | Answer, 2026-12-30 |
 |---|---|
-| Do the software gates pass on this branch? | **Yes** — API 665, web 858 / 59 files / 13 334 assertions, parity 164/164, eval gate, claims gates, lint, typecheck, next build |
+| Do the software gates pass on this branch? | **Yes** — API 670, web 858 / 59 files / 13 334 assertions, parity 164/164, eval gate, claims gates, lint, typecheck, next build |
 | Is the branch mergeable into master? | **Yes** — PR #1 `MERGEABLE`/`CLEAN`, CI run `52763588084` **success** on head `bb57bf4` (master was merged in, not force-pushed; the PR itself has **not** been merged) |
 | Can the product be sold? | **No** — 7 of 8 clinical datasets blocked by licence; HRD-01..09 unresolved |
 | Is a child still screened against adult maxima? | **No** (both tiers refuse since `6acaed9`/`b105d74`) — but the boundary is not clinically approved (HRD-10) |
