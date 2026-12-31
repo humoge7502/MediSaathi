@@ -91,6 +91,7 @@ model Patient {
   reminders ReminderSetting?
   consents  ConsentRecord[]
   careTeam  PatientCareAssignment[]
+  followUps FollowUp[]
 
   @@index([organizationId])
   @@index([branchId])
@@ -406,6 +407,8 @@ model User {
   assignedQueueItems ConfirmQueueItem[] @relation("QueueAssignee")
   escalatedQueueItems ConfirmQueueItem[] @relation("QueueEscalator")
   routedEscalations   ConfirmQueueItem[] @relation("QueueEscalationRoute")
+  followUpsCreated   FollowUp[] @relation("FollowUpCreator")
+  followUpsCompleted FollowUp[] @relation("FollowUpCompleter")
   queueComments  QueueComment[]
   recordedConsents ConsentRecord[] @relation("ConsentRecorder")
   careAssignments PatientCareAssignment[] @relation("PatientCareAssignment")
@@ -654,4 +657,28 @@ model PatientCareAssignment {
   @@unique([patientId, userId])
   @@index([organizationId])
   @@index([userId])
+}
+
+// Phase Five E follow-up workflow (P5-20): a clinician's follow-up task for a
+// patient (reason, optional due date) and its resolution. Organisation-scoped;
+// coordination record only — no notification is sent and no workflow is gated.
+model FollowUp {
+  id             String    @id @default(cuid())
+  organizationId String
+  patientId      String
+  patient        Patient   @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  reason         String
+  dueAt          DateTime?
+  status         String    @default("open") // open | done | cancelled
+  createdById    String?
+  createdBy      User?     @relation("FollowUpCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  completedAt    DateTime?
+  completedById  String?
+  completedBy    User?     @relation("FollowUpCompleter", fields: [completedById], references: [id], onDelete: SetNull)
+  outcomeNote    String    @default("")
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([patientId, status])
+  @@index([organizationId, status])
 }
