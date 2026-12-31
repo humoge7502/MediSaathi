@@ -56,8 +56,8 @@
   same-organisation clinical reviewer per patient (API + **Care team** card in
   the Patients panel, coordination label, no access derived — P5-18/P5-19);
   **patient follow-ups** — create/list/resolve a clinician's follow-up task per
-  patient (API-only, no notification, no workflow gated — P5-20,
-  `docs/FOLLOW_UPS.md`).
+  patient (API + **Follow-ups** card in the Patients panel, no notification, no
+  workflow gated — P5-20/P5-21, `docs/FOLLOW_UPS.md`).
 - **Absent:** email delivery and email verification, role-based navigation,
   branch-scoped access, access derived from the care team, consent enforcement
   or a consent policy, patient delete, escalation notifications. See tracker
