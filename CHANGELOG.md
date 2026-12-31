@@ -3,6 +3,17 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - medication history endpoint (P5-29)
+
+Patient workflows, 2026-12-31:
+
+- Added `src/lib/medication-history.ts`: `medicationHistory(principal, { patientId })` returns the patient's therapy plans newest first (max 100) with each plan's medicines (brand, molecule, atcClass, doseMg, frequencyCode, parsed `times[]`, durationDays, instructions) and per-medicine `doseCounts` from a `Dose` groupBy plus `totals`. Clinical roles, organisation-scoped 404, missing patientId 400, a patient with no plans returns zeros.
+- Added `GET /api/patients/history?patientId=`.
+- Added `tests/medication-history.test.ts` (5 tests) and `docs/MEDICATION_HISTORY.md`.
+
+### Gates
+`bun run test` **889 tests / 65 files / 13 577 assertions, 0 fail**; `bun run typecheck`, `bun run lint` clean; API 682.
+
 ## [Unreleased] - reconciliation activity in organisation analytics (P5-28)
 
 Institutional analytics, 2026-12-31:
