@@ -44,6 +44,9 @@ app.include_router(v1_router)
 app.include_router(judge_router)
 
 
+API_VERSION = "1"
+
+
 @app.middleware("http")
 async def add_latency(request: Request, call_next):
     t0 = time.perf_counter()
@@ -53,6 +56,9 @@ async def add_latency(request: Request, call_next):
     route_path = getattr(route, "path", request.url.path)
     tracker.observe(request.method, route_path, latency_ms)
     response.headers["x-medisaathi-latency-ms"] = str(int(latency_ms))
+    # API version contract (P5-25): the v1 routers live under /api/v1 and every
+    # response (including errors) carries the version header; see docs/API_VERSIONING.md.
+    response.headers["x-medisaathi-api-version"] = API_VERSION
     if request.url.path not in ("/healthz", "/readyz", "/metrics", "/slo", "/metrics.prometheus"):
         log_event("http_request", route=str(route_path), method=request.method,
                   status=response.status_code, latency_ms=int(latency_ms),

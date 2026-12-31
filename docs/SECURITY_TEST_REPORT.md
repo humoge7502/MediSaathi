@@ -17,10 +17,10 @@
 | Check | Command | Result |
 |---|---|---|
 | Python lint | `ruff check apps/api packages/contracts eval tools` | clean (last re-run 2026-12-27) |
-| Python tests | `pytest apps/api -q` | **673 passed** (was 584 before `test_rate_store.py` +16; +6 strata register; +7 data-room index; +5 governance files; +3 retention report 2026-12-31) |
+| Python tests | `pytest apps/api -q` | **676 passed** (was 584 before `test_rate_store.py` +16; +6 strata register; +7 data-room index; +5 governance files; +3 retention report 2026-12-31) |
 | Web typecheck | `bun run typecheck` | exit 0 |
 | Web lint | `bun run lint` | exit 0 |
-| Web tests | `bun run test` (`--isolate=global`) | **876 passed / 62 files** (13,473 assertions) |
+| Web tests | `bun run test` (`--isolate=global`) | **878 passed / 63 files** (13,486 assertions) |
 | Cross-engine parity | `python eval/parity/parity.py`, `bun run parity` | 164/164, law v13 |
 | CI on PR #1 head `568a441` | GitHub Actions `52162131144` | success — all 6 jobs including `container` and `web-e2e` (Playwright + axe) |
 | Auth-enforced HTTP e2e | `bunx playwright test --config playwright.auth.config.ts` | **18 passed** (2026-12-28; 15 HTTP-only tests plus three browser flows: login page → Account tab, reset page → login → Account tab, and invitation) against the production standalone build on `:3458` with `MEDISAATHI_AUTH_DEV_OPEN` **unset**, throwaway DB `db/e2e-auth.db`; wired into the CI `web-e2e` job |

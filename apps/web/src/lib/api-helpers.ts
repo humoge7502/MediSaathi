@@ -7,12 +7,22 @@ export const dynamic = "force-dynamic";
 
 /** Shared helpers for Vaidya API routes. */
 
+/** Web API version contract (P5-25, docs/API_VERSIONING.md): every response built
+ *  through ok()/fail() carries the version header so a client can pin or detect a
+ *  change; the API tier sends the same header from its middleware. */
+export const WEB_API_VERSION = "1";
+export const API_VERSION_HEADER = "x-medisaathi-api-version";
+
 export function ok(data: unknown, init?: number) {
-  return NextResponse.json({ ok: true, data }, { status: init ?? 200 });
+  const res = NextResponse.json({ ok: true, data }, { status: init ?? 200 });
+  res.headers.set(API_VERSION_HEADER, WEB_API_VERSION);
+  return res;
 }
 
 export function fail(message: string, status = 400, extra?: Record<string, unknown>) {
-  return NextResponse.json({ ok: false, error: message, ...extra }, { status });
+  const res = NextResponse.json({ ok: false, error: message, ...extra }, { status });
+  res.headers.set(API_VERSION_HEADER, WEB_API_VERSION);
+  return res;
 }
 
 export async function bumpMetric(organizationId: string, key: string, by = 1) {

@@ -45,6 +45,8 @@ import { requirePrincipal, type Principal, type Role } from "@/lib/session";
  *   - `/api/formulary/search` answers from the public medicine catalogue, which
  *     is published data with no patient in it.
  *   - `/api/status` is the liveness surface a load balancer polls.
+ *   - `/api/version` names the API version contract (`docs/API_VERSIONING.md`)
+ *     — a constant, no data and no model.
  *
  *  Matching is exact, never a prefix. A prefix match on `/api/evidence` would
  *  also open `/api/evidence/private`, and the next person to add a subroute
@@ -54,6 +56,7 @@ const PUBLIC_PATHS: ReadonlySet<string> = new Set([
   "/api/evidence",
   "/api/formulary/search",
   "/api/status",
+  "/api/version",
 ]);
 
 /** The route prefix that authenticates: login, logout, session introspection.

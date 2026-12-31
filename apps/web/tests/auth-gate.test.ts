@@ -90,6 +90,7 @@ describe("isPublicPath — exact match, never a prefix", () => {
     expect(isPublicPath("/api/evidence")).toBe(true);
     expect(isPublicPath("/api/formulary/search")).toBe(true);
     expect(isPublicPath("/api/status")).toBe(true);
+    expect(isPublicPath("/api/version")).toBe(true);
   });
 
   test("a subroute under a public path is NOT public", () => {

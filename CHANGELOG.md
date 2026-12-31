@@ -3,6 +3,18 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - API version contract on both tiers (P5-25)
+
+Platform foundation, 2026-12-31:
+
+- Python API: `x-medisaathi-api-version: 1` on every response (including 401/404/429) from the latency middleware; `API_VERSION = "1"` constant; the versioned routers live under `/api/v1`.
+- Web API: the same header is stamped by `ok()`/`fail()` (`WEB_API_VERSION`, `API_VERSION_HEADER`), and public `GET /api/version` returns `{ apiVersion: "1", tier: "web" }` (`/api/version` added to `PUBLIC_PATHS`).
+- `docs/API_VERSIONING.md`: the contract table, the rules (additive does not bump; a breaking change moves to `/api/v2` and keeps the old surface documented for a release), and what is not built (no v2, no schema-diff additivity gate, web routes that build their own Response are not stamped).
+- Tests: `apps/api/tests/test_api_version.py` (3), `apps/web/tests/api-version.test.ts` (2) + one `isPublicPath("/api/version")` assertion in `auth-gate.test.ts`.
+
+### Gates
+`bun run test` **878 tests / 63 files / 13 486 assertions, 0 fail**; `ruff check` clean; `bun run typecheck`, `bun run lint` clean; API **676 passed**.
+
 ## [Unreleased] - admin security digest (P3-19)
 
 Security monitoring, 2026-12-31:
