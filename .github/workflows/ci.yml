@@ -130,6 +130,14 @@ jobs:
       - name: Prisma client
         working-directory: apps/web
         run: bunx prisma generate
+      - name: Prisma migration baseline applies to a fresh SQLite database
+        # prisma/migrations/20261231000000_init was generated from schema.prisma
+        # (P5-24). This proves `migrate deploy` recreates the whole schema on a
+        # fresh database and that the result has no drift against the schema.
+        working-directory: apps/web
+        run: |
+          DATABASE_URL="file:./migrate-check.db" bunx prisma migrate deploy
+          bunx prisma migrate diff --from-url "file:./migrate-check.db" --to-schema-datamodel prisma/schema.prisma --exit-code
       - name: Lint (eslint)
         working-directory: apps/web
         run: bun run lint
