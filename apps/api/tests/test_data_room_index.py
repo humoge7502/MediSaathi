@@ -54,7 +54,7 @@ def test_the_repository_index_passes_the_gate(gate, text):
 def test_summary_matches_the_recount(gate, text):
     parsed = gate.parse(text)
     counts = gate.recount(parsed)
-    for stated, actual in zip(parsed["summary"], counts):
+    for stated, actual in zip(parsed["summary"], counts, strict=False):
         assert (stated["present"], stated["absent"], stated["pct"]) == (
             actual["present"],
             actual["absent"],

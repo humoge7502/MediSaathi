@@ -96,7 +96,7 @@ def recount(parsed: dict) -> list[dict]:
         present = sum(1 for r in sec["rows"] if has_location(r["location"]))
         absent = len(sec["rows"]) - present
         total = present + absent
-        pct = int(round(100 * present / total)) if total else 0
+        pct = round(100 * present / total) if total else 0
         out.append(
             {
                 "number": sec["number"],
@@ -138,7 +138,7 @@ def check_text(text: str, exists=lambda p: (ROOT / p).exists()) -> list[str]:
         errors.append(
             f"summary has {len(parsed['summary'])} categories, recount has {len(counts)} sections"
         )
-    for stated, actual in zip(parsed["summary"], counts):
+    for stated, actual in zip(parsed["summary"], counts, strict=False):
         if (stated["present"], stated["absent"], stated["pct"]) != (
             actual["present"],
             actual["absent"],
@@ -152,7 +152,7 @@ def check_text(text: str, exists=lambda p: (ROOT / p).exists()) -> list[str]:
     if parsed["total"] is not None:
         tp = sum(c["present"] for c in counts)
         ta = sum(c["absent"] for c in counts)
-        tpct = int(round(100 * tp / (tp + ta))) if tp + ta else 0
+        tpct = round(100 * tp / (tp + ta)) if tp + ta else 0
         t = parsed["total"]
         if (t["present"], t["absent"], t["pct"]) != (tp, ta, tpct):
             errors.append(

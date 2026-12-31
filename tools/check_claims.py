@@ -77,9 +77,30 @@ def _run(cmd: list[str], cwd: Path) -> str:
     return out
 
 
+def _tracked_web_tests() -> list[str]:
+    """The committed test files, not whatever happens to be in the worktree.
+
+    `bun test tests/` also picks up untracked scratch test files a developer (or
+    another session sharing this worktree) has lying around, which makes the
+    local measurement disagree with CI — a clean checkout of the same commit.
+    Measuring `git ls-files` keeps both identical. Fallback: the directory.
+    """
+    proc = subprocess.run(
+        ["git", "ls-files", "tests/*.test.ts"],
+        cwd=REPO / "apps" / "web",
+        capture_output=True,
+        text=True,
+    )
+    files = [f for f in proc.stdout.splitlines() if f.endswith(".test.ts")]
+    return files or ["tests/"]
+
+
 def measure_web() -> dict[str, int]:
-    """`bun test`, parsed from its own summary block."""
-    out = _run(["bun", "test", "tests/", "--timeout=20000", "--isolate=global"], REPO / "apps" / "web")
+    """`bun test` over the tracked test files, parsed from its summary block."""
+    out = _run(
+        ["bun", "test", *_tracked_web_tests(), "--timeout=20000", "--isolate=global"],
+        REPO / "apps" / "web",
+    )
 
     def grab(pattern: str) -> int:
         m = re.search(pattern, out, re.M)

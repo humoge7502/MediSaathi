@@ -3,6 +3,17 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - CI repair: tracked-only web measurement, ruff fixes, migrate-diff path
+
+CI, 2026-12-31:
+
+- `tools/check_claims.py` measured the web suite with `bun test tests/`, which also picked up an untracked test file from a parallel session in the shared worktree — so the documented counts were one file too high for CI, which checks out only tracked files. It now runs `bun test` over `git ls-files tests/*.test.ts` (fallback: `tests/`), so the local measurement equals CI's. Documented counts corrected to the tracked-tree measurement: **870 tests / 61 files / 13 437 assertions**.
+- Fixed 7 ruff findings in `tools/check_data_room_index.py` (RUF046 x2, B905) and `apps/api/tests/{test_data_room_index,test_governance_files}.py` (B905, unused import, E741 x2).
+- The migration-baseline CI step used a relative `file:./migrate-check.db` for `migrate diff --from-url`, which resolves from the working directory (P1003 after `migrate deploy` created the file next to the schema); it now uses an absolute `$RUNNER_TEMP` path.
+
+### Gates
+`bun run test` (tracked files) **870 tests / 61 files / 13 437 assertions, 0 fail**; `ruff check` clean; API 673.
+
 ## [Unreleased] - Prisma migration baseline (P5-24)
 
 Database migrations, 2026-12-31:
@@ -13,7 +24,7 @@ Database migrations, 2026-12-31:
 - `docs/DATABASE_MIGRATIONS.md` documents fresh-DB deploy, baselining a `db push` database (`migrate resolve --applied`), and adding the next migration. `bun run db:push` unchanged.
 
 ### Gates
-`bun run test` **871 tests / 62 files / 13 447 assertions, 0 fail**; `bun run typecheck`, `bun run lint` clean; API 673.
+`bun run test` **870 tests / 61 files / 13 437 assertions, 0 fail**; `bun run typecheck`, `bun run lint` clean; API 673.
 
 ## [Unreleased] - read-only data-age inventory (P3-18)
 

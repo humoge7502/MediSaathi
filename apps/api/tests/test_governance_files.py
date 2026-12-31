@@ -8,7 +8,6 @@ P11-3) and no test pretends otherwise.
 """
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
@@ -32,9 +31,9 @@ def test_dependabot_covers_the_four_ecosystems():
 
 def test_codeowners_exists_and_names_the_owner():
     text = (REPO / ".github" / "CODEOWNERS").read_text(encoding="utf-8")
-    lines = [l.strip() for l in text.splitlines() if l.strip() and not l.strip().startswith("#")]
+    lines = [line.strip() for line in text.splitlines() if line.strip() and not line.strip().startswith("#")]
     assert lines, "CODEOWNERS has no rule"
-    assert any(l.startswith("* @") for l in lines), lines
+    assert any(line.startswith("* @") for line in lines), lines
 
 
 def test_templates_and_policy_documents_exist_and_are_not_empty():

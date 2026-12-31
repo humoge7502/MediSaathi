@@ -136,8 +136,9 @@ jobs:
         # fresh database and that the result has no drift against the schema.
         working-directory: apps/web
         run: |
-          DATABASE_URL="file:./migrate-check.db" bunx prisma migrate deploy
-          bunx prisma migrate diff --from-url "file:./migrate-check.db" --to-schema-datamodel prisma/schema.prisma --exit-code
+          DB="$RUNNER_TEMP/migrate-check.db"
+          DATABASE_URL="file:$DB" bunx prisma migrate deploy
+          bunx prisma migrate diff --from-url "file:$DB" --to-schema-datamodel prisma/schema.prisma --exit-code
       - name: Lint (eslint)
         working-directory: apps/web
         run: bun run lint
