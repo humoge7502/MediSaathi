@@ -53,6 +53,12 @@ export default defineConfig({
       // explicitly here; production defaults in src/proxy.ts are
       // untouched and remain covered by the contract tests.
       MEDISAATHI_RATE_WRITE: "600",
+      // Same reasoning for the read bucket: the specs read the full surface
+      // (plans, evidence, status, queue …) through the shared "anon" read
+      // bucket (300/min default), and the pwa-delivery journey's GET /api/plans
+      // once 429'd late in the run. Raised for this local test server only;
+      // production defaults in src/proxy.ts are untouched.
+      MEDISAATHI_RATE_READ: "600",
     },
     url: "http://localhost:3457/api/evidence",
     reuseExistingServer: true,
