@@ -3,6 +3,17 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - medication reconciliation (P5-27)
+
+Patient workflows, 2026-12-31:
+
+- Added `ReportedMedication` (org-scoped; patient FK cascade; soft `removedAt`; optional recorder FK SetNull) with `Patient.reportedMedications` / `User.reportedMedicationsRecorded`, plus the additive migration `20261231000001_reported_medication` (CREATE TABLE + 2 indexes).
+- Added `src/lib/reconciliation.ts`: `addReportedMedication` (clinical roles, name 1..120, dose/frequency ≤ 60, source patient_report | caregiver_report | clinician_note), `reconciliationSummary` (text match by brand or molecule ≥ 3 chars against ACTIVE plan medicines → `matchedMedicationId`, `onPlanNotReported`, counts), `removeReportedMedication` (soft, 409 on repeat). Audit rows carry ids only. Routes `GET/POST /api/reconciliation`, `POST /api/reconciliation/remove`.
+- `tests/reconciliation.test.ts` (6 tests / 60 assertions); `tests/migrations-baseline.test.ts` now checks the union of all migrations equals the schema's models and that no migration drops or deletes. `docs/MEDICATION_RECONCILIATION.md`. Not built: Patients-panel card, interaction screening, analytics, fuzzy matching.
+
+### Gates
+`bun run test` **884 tests / 64 files / 13 547 assertions, 0 fail**; `bun run typecheck`, `bun run lint` clean; API 682.
+
 ## [Unreleased] - environment-reference register (P5-26)
 
 Configuration management, 2026-12-31:
