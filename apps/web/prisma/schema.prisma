@@ -90,6 +90,7 @@ model Patient {
   prescriptions Prescription[]
   reminders ReminderSetting?
   consents  ConsentRecord[]
+  careTeam  PatientCareAssignment[]
 
   @@index([organizationId])
   @@index([branchId])
@@ -407,6 +408,8 @@ model User {
   routedEscalations   ConfirmQueueItem[] @relation("QueueEscalationRoute")
   queueComments  QueueComment[]
   recordedConsents ConsentRecord[] @relation("ConsentRecorder")
+  careAssignments PatientCareAssignment[] @relation("PatientCareAssignment")
+  careAssignmentsMade PatientCareAssignment[] @relation("CareAssignmentActor")
 
   @@index([organizationId])
   @@index([branchId])
@@ -631,4 +634,24 @@ model ConsentRecord {
 
   @@index([patientId, type, createdAt])
   @@index([organizationId])
+}
+
+// Phase Five C/D per-patient care team (P5-18): a clinical staff member assigned
+// to a patient's care team inside one organisation. A coordination label only —
+// no access is derived from it and no workflow consults it; validated like a
+// queue assignee (same organisation, clinical_write, not disabled).
+model PatientCareAssignment {
+  id             String   @id @default(cuid())
+  organizationId String
+  patientId      String
+  patient        Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User     @relation("PatientCareAssignment", fields: [userId], references: [id], onDelete: Cascade)
+  assignedById   String?
+  assignedBy     User?    @relation("CareAssignmentActor", fields: [assignedById], references: [id], onDelete: SetNull)
+  createdAt      DateTime @default(now())
+
+  @@unique([patientId, userId])
+  @@index([organizationId])
+  @@index([userId])
 }
