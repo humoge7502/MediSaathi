@@ -3,6 +3,16 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - release gate: migrations and route-guard gates (P7-6)
+
+Release engineering, 2026-12-31:
+
+- `tools/release_gate.py` composes two more static gates into the one verdict: `migrations_safe` (no `DROP TABLE`/`DELETE FROM`/`TRUNCATE`/`DROP COLUMN` in any Prisma migration; a `CREATE TABLE` for every schema model — 33 models / 3 migrations) and `route_guards` (every non-public `/api/**` route calls `guard()`/`guardWith()` and honours the refusal — 56 routes). Both PASS today; the two human gates still FAIL by design (HRD list).
+- `apps/api/tests/test_release_gate.py` 8 → 12 tests (gate table, repository pass, missing table, destructive statement, unguarded route, public/auth exemptions).
+
+### Gates
+`pytest` **686 passed**; `ruff check` clean; `bun run test` unchanged at 895 tests / 66 files / 13 609 assertions, 0 fail.
+
 ## [Unreleased] - approval receipts per resolved review field (P5-30)
 
 Pharmacist workflows, 2026-12-31:

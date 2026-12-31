@@ -21,6 +21,12 @@ WHAT IT FAILS ON (today)
   the bytes on disk.
 * **Rule registry** — `data/rule_registry.json` stale against the shipped
   corpora or code.
+* **Migrations** — a Prisma migration that drops/deletes, or a schema model no
+  migration creates (the additive-only rule, checked statically here as well as
+  by the bun baseline test).
+* **Route guards** — a non-public `/api/**` route that does not call
+  `guard()`/`guardWith()` and honour its refusal (the "forbidden patient-data
+  route" question, mirrored from `tests/auth-gate.test.ts`).
 
 WHAT IT DOES NOT REPLACE
 ------------------------
@@ -46,6 +52,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -127,11 +134,75 @@ def check_rule_registry_derived() -> GateResult:
                       not problems, detail, blockers)
 
 
+def check_migrations_safe(root: Path | None = None) -> GateResult:
+    """Additive-only migrations: every schema model created, nothing destructive."""
+    base = root or ROOT
+    schema = (base / "apps" / "web" / "prisma" / "schema.prisma").read_text(encoding="utf-8")
+    models = sorted(re.findall(r"^model\s+(\w+)\s*\{", schema, re.M))
+    sql_files = sorted((base / "apps" / "web" / "prisma" / "migrations").glob("*/migration.sql"))
+    blockers: list[Blocking] = []
+    if not sql_files:
+        blockers.append(Blocking("apps/web/prisma/migrations", "no migration.sql found"))
+    union = ""
+    for f in sql_files:
+        text = f.read_text(encoding="utf-8")
+        union += text + "\n"
+        for bad in ("DROP TABLE", "DELETE FROM", "TRUNCATE", "DROP COLUMN"):
+            if bad.lower() in text.lower():
+                blockers.append(Blocking(str(f.relative_to(base)).replace("\\", "/"),
+                                         f"destructive statement: {bad}"))
+    for model in models:
+        if f'CREATE TABLE "{model}"' not in union:
+            blockers.append(Blocking("apps/web/prisma/migrations",
+                                     f"no CREATE TABLE for schema model {model}"))
+    ok = not blockers
+    detail = (f"{len(models)} model(s) covered by {len(sql_files)} additive migration(s)" if ok
+              else f"{len(blockers)} migration problem(s)")
+    return GateResult("migrations_safe",
+                      "Are the Prisma migrations additive and do they create every model?",
+                      ok, detail, blockers)
+
+
+def check_route_guards(root: Path | None = None) -> GateResult:
+    """Every non-public /api route calls guard()/guardWith() and narrows the Response."""
+    base = root or ROOT
+    auth_gate = (base / "apps" / "web" / "src" / "lib" / "auth-gate.ts").read_text(encoding="utf-8")
+    m = re.search(r"const PUBLIC_PATHS[^=]*=\s*new Set\(\[(.*?)\]\)", auth_gate, re.S)
+    public = set(re.findall(r'"([^"]+)"', m.group(1))) if m else set()
+    pm = re.search(r'const AUTH_PREFIX\s*=\s*"([^"]+)"', auth_gate)
+    auth_prefix = pm.group(1) if pm else "/api/auth/"
+    api_dir = base / "apps" / "web" / "src" / "app" / "api"
+    blockers: list[Blocking] = []
+    checked = 0
+    for route in sorted(api_dir.rglob("route.ts")):
+        segments = list(route.relative_to(api_dir).parts[:-1])
+        path = "/api" + ("/" + "/".join(segments) if segments else "")
+        if path in public or path.startswith(auth_prefix) or path == "/api":
+            continue
+        checked += 1
+        src = route.read_text(encoding="utf-8")
+        calls = re.search(r"await\s+guard(?:With)?\s*\(|<guard>|\bguard\s*\(", src)
+        narrows = re.search(r"isRefusal\s*\(|instanceof\s+Response", src)
+        rel = str(route.relative_to(base)).replace("\\", "/")
+        if not calls:
+            blockers.append(Blocking(rel, f"{path}: does not call guard()"))
+        elif not narrows:
+            blockers.append(Blocking(rel, f"{path}: calls guard() but never narrows the Response"))
+    ok = not blockers
+    detail = (f"{checked} non-public route(s) guard and narrow" if ok
+              else f"{len(blockers)} unguarded route(s)")
+    return GateResult("route_guards",
+                      "Does every non-public /api route call the guard and honour its refusal?",
+                      ok, detail, blockers)
+
+
 GATES = (
     ("dataset_rights", check_dataset_rights),
     ("rule_approval", check_rule_approval),
     ("data_manifest", check_data_manifest),
     ("rule_registry_derived", check_rule_registry_derived),
+    ("migrations_safe", check_migrations_safe),
+    ("route_guards", check_route_guards),
 )
 
 

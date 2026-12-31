@@ -123,3 +123,75 @@ def test_rule_gate_blocks_on_unapproved_families(rg):
     assert res.blockers
     assert {b.ref for b in res.blockers} == {"HRD-12"}
     assert any("rule_not_approved" in b.message for b in res.blockers)
+
+
+# ---- static gates added for the Phase Seven list: migrations + route guards ----
+
+def test_migration_and_route_gates_pass_on_the_repository(rg):
+    out = rg.summarize(rg.evaluate())
+    by_id = {g["gate_id"]: g for g in out["gates"]}
+    assert by_id["migrations_safe"]["ok"] is True
+    assert by_id["route_guards"]["ok"] is True
+
+
+def test_migrations_gate_fails_on_a_missing_table_or_a_destructive_statement(rg, tmp_path):
+    schema = tmp_path / "apps" / "web" / "prisma" / "schema.prisma"
+    schema.parent.mkdir(parents=True)
+    schema.write_text("model Alpha {\n  id String @id\n}\n\nmodel Beta {\n  id String @id\n}\n", encoding="utf-8")
+    mig = tmp_path / "apps" / "web" / "prisma" / "migrations" / "0001_init" / "migration.sql"
+    mig.parent.mkdir(parents=True)
+
+    # Only Alpha created → Beta is missing.
+    mig.write_text('CREATE TABLE "Alpha" ("id" TEXT NOT NULL PRIMARY KEY);\n', encoding="utf-8")
+    res = rg.check_migrations_safe(tmp_path)
+    assert res.ok is False
+    assert any("Beta" in b.message for b in res.blockers)
+
+    # Both created, but the migration drops a table → destructive.
+    mig.write_text(
+        'CREATE TABLE "Alpha" ("id" TEXT NOT NULL PRIMARY KEY);\n'
+        'CREATE TABLE "Beta" ("id" TEXT NOT NULL PRIMARY KEY);\n'
+        'DROP TABLE "Beta";\n',
+        encoding="utf-8",
+    )
+    res = rg.check_migrations_safe(tmp_path)
+    assert res.ok is False
+    assert any("DROP TABLE" in b.message for b in res.blockers)
+
+
+def test_route_guard_gate_fails_on_an_unguarded_private_route(rg, tmp_path):
+    api = tmp_path / "apps" / "web" / "src"
+    (api / "lib").mkdir(parents=True)
+    (api / "lib" / "auth-gate.ts").write_text(
+        'const PUBLIC_PATHS: ReadonlySet<string> = new Set([\n  "/api/public",\n]);\n'
+        'const AUTH_PREFIX = "/api/auth/";\n',
+        encoding="utf-8",
+    )
+
+    def route(*parts: str):
+        d = api / "app" / "api"
+        for p in parts:
+            d = d / p
+        d.mkdir(parents=True, exist_ok=True)
+        return d / "route.ts"
+
+    route("public").write_text("export async function GET() {}\n", encoding="utf-8")
+    route("auth", "login").write_text("export async function POST() {}\n", encoding="utf-8")
+    route("patients").write_text(
+        'export async function GET() {\n  const g = await guardWith("read");\n'
+        "  if (isRefusal(g)) return g;\n}\n",
+        encoding="utf-8",
+    )
+    ok_res = rg.check_route_guards(tmp_path)
+    assert ok_res.ok is True, ok_res.blockers
+
+    route("evil").write_text("export async function GET() { return 'leak'; }\n", encoding="utf-8")
+    bad = rg.check_route_guards(tmp_path)
+    assert bad.ok is False
+    assert any("/api/evil" in b.message and "does not call guard()" in b.message for b in bad.blockers)
+
+
+def test_new_gates_are_listed_in_the_gate_table(rg):
+    ids = [gid for gid, _fn in rg.GATES]
+    assert ids == ["dataset_rights", "rule_approval", "data_manifest", "rule_registry_derived",
+                   "migrations_safe", "route_guards"]
