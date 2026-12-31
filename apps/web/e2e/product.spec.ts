@@ -95,6 +95,10 @@ test("workspace opens with all ten sections and can create/select a patient", as
   await consentSection.getByRole("button", { name: "Record consent" }).click();
   await expect(page.getByText("Consent recorded: care management — granted.")).toBeVisible();
   await expect(consentSection.getByText("Granted · clinic-consent-e2e")).toBeVisible();
+  // P5-19: the care team card renders for the active patient (no members yet).
+  const careSection = page.getByRole("region", { name: "Care team" });
+  await expect(careSection).toBeVisible();
+  await expect(careSection.getByText("No care-team members assigned yet.")).toBeVisible();
   // The Insights tab carries both the patient adherence view and the read-only
   // organisation operations panel. The panel still renders when the newly
   // selected patient has no adherence data yet.

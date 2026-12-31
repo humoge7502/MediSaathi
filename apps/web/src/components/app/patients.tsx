@@ -47,6 +47,26 @@ interface ConsentListResult {
   enforced: boolean;
 }
 
+interface CareTeamMember {
+  userId: string;
+  role: string | null;
+  assignedAt: string;
+  assignedById: string | null;
+  assignedByRole: string | null;
+}
+
+interface CareTeamResult {
+  patientId: string;
+  members: CareTeamMember[];
+  count: number;
+}
+
+interface ReviewerOption {
+  id: string;
+  email: string;
+  role: string;
+}
+
 const CONSENT_TYPES = ["care_management", "caregiver_sharing", "follow_up_contact"] as const;
 
 function consentTypeLabel(type: string): string {
@@ -84,8 +104,45 @@ export function PatientsPanel() {
   const [consentStatus, setConsentStatus] = useState<"granted" | "withdrawn">("granted");
   const [consentPolicy, setConsentPolicy] = useState("");
   const [consentNote, setConsentNote] = useState("");
+  // P5-19 per-patient care team for the active patient.
+  const [careTeam, setCareTeam] = useState<CareTeamResult | null>(null);
+  const [careTeamFailed, setCareTeamFailed] = useState(false);
+  const [reviewers, setReviewers] = useState<ReviewerOption[]>([]);
+  const [careMemberId, setCareMemberId] = useState("");
 
   const activePatientId = data?.activePatientId ?? null;
+
+  useEffect(() => {
+    let cancelled = false;
+    api<{ reviewers: ReviewerOption[] }>("/api/queue/reviewers")
+      .then((r) => {
+        if (!cancelled) setReviewers(r.reviewers);
+      })
+      .catch(() => {
+        // The picker simply stays empty; recording consent is unaffected.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!activePatientId) return;
+    api<CareTeamResult>(`/api/patients/care-team?patientId=${encodeURIComponent(activePatientId)}`)
+      .then((r) => {
+        if (!cancelled) {
+          setCareTeam(r);
+          setCareTeamFailed(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setCareTeamFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activePatientId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -216,6 +273,35 @@ export function PatientsPanel() {
     }
   }
 
+  async function updateCareTeam(userId: string, assigned: boolean) {
+    if (!activePatientId) return;
+    setBusy(true);
+    setNotice(null);
+    setError(null);
+    try {
+      const r = await post<{ assigned: boolean; changed: boolean; userId: string }>(
+        "/api/patients/care-team",
+        { patientId: activePatientId, userId, assigned },
+      );
+      setNotice(
+        r.changed
+          ? assigned
+            ? "Care-team member assigned."
+            : "Care-team member removed."
+          : "Care team unchanged.",
+      );
+      if (assigned) setCareMemberId("");
+      const fresh = await api<CareTeamResult>(
+        `/api/patients/care-team?patientId=${encodeURIComponent(activePatientId)}`,
+      );
+      setCareTeam(fresh);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update the care team");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function recordConsent(e: React.FormEvent) {
     e.preventDefault();
     if (!activePatientId) return;
@@ -263,6 +349,7 @@ export function PatientsPanel() {
   // Consents belong to whichever patient they were fetched for: a stale result
   // from the previous active patient is treated as "not loaded yet".
   const currentConsents = consents && consents.patientId === activePatientId ? consents : null;
+  const currentCareTeam = careTeam && careTeam.patientId === activePatientId ? careTeam : null;
 
   return (
     <div className="space-y-6">
@@ -274,8 +361,7 @@ export function PatientsPanel() {
           and reviewer accounts, and the selected patient is re-verified against your organisation on every request.
           The verify screen still asks for visit contexts explicitly; profile contexts here are stored for the patient
           record and family view. Each patient row can be corrected with <strong>Edit</strong>; the audit records the
-          changed field names only. Consent decisions for the active patient are recorded below; per-patient staff
-          assignment is not yet implemented.
+          changed field names only. Consent decisions and the care team for the active patient are below.
         </p>
         <div className="mt-3 flex flex-col">
           <StatusLine text={notice} />
@@ -502,6 +588,89 @@ export function PatientsPanel() {
           {busy ? "Saving…" : "Add patient"}
         </button>
       </form>
+
+      <section aria-label="Care team" className="vy-hairline-card p-5">
+        <h3 className="vy-serif text-lg">Care team</h3>
+        <p className="mt-1 max-w-3xl text-xs text-muted-foreground">
+          Clinical reviewers responsible for the active patient's care inside your organisation. A coordination label
+          only — no access is derived from it.
+        </p>
+        {!activePatientId ? (
+          <p className="mt-3 text-xs text-muted-foreground">
+            Select or add a patient to see and assign the care team.
+          </p>
+        ) : careTeamFailed ? (
+          <p className="mt-3 text-xs text-muted-foreground">Care team is unavailable right now.</p>
+        ) : currentCareTeam === null ? (
+          <div className="mt-3 space-y-2" aria-busy="true">
+            <Skeleton className="h-3 w-full" />
+            <Skeleton className="h-3 w-4/5" />
+          </div>
+        ) : (
+          <>
+            {currentCareTeam.members.length === 0 ? (
+              <p className="mt-3 text-xs text-muted-foreground">No care-team members assigned yet.</p>
+            ) : (
+              <ul className="mt-3 space-y-1 text-xs">
+                {currentCareTeam.members.map((m) => {
+                  const match = reviewers.find((r) => r.id === m.userId);
+                  return (
+                    <li
+                      key={m.userId}
+                      className="flex flex-wrap items-center justify-between gap-2 border-b pb-1 last:border-0 last:pb-0"
+                    >
+                      <span>
+                        <span className="font-medium">{match ? match.email : `member ${m.userId.slice(0, 8)}…`}</span>{" "}
+                        <span className="text-muted-foreground">({m.role ?? "unknown role"})</span>
+                      </span>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void updateCareTeam(m.userId, false)}
+                        aria-label={`Remove ${match ? match.email : m.userId.slice(0, 8)} from care team`}
+                        className="rounded-full border px-4 py-1.5 text-xs font-semibold transition-colors hover:bg-secondary disabled:opacity-40"
+                      >
+                        Remove
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            <div className="mt-4 flex flex-wrap items-end gap-3">
+              <div className="min-w-[16rem] flex-1">
+                <label htmlFor="care-team-member" className="text-xs font-medium">
+                  Add care-team member
+                </label>
+                <select
+                  id="care-team-member"
+                  value={careMemberId}
+                  onChange={(e) => setCareMemberId(e.target.value)}
+                  className="mt-1 w-full rounded-full border bg-background px-3 py-1.5 text-xs outline-none focus:ring-2 focus:ring-[color:var(--ring)]"
+                >
+                  <option value="">Choose a clinical reviewer…</option>
+                  {reviewers
+                    .filter((r) => !currentCareTeam.members.some((m) => m.userId === r.id))
+                    .map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.email} ({r.role})
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <button
+                type="button"
+                disabled={busy || !careMemberId}
+                onClick={() => void updateCareTeam(careMemberId, true)}
+                className="rounded-full px-5 py-2 text-sm font-semibold text-white transition-transform hover:scale-[1.02] disabled:opacity-40"
+                style={{ background: "var(--vy-pine)" }}
+              >
+                Assign to care team
+              </button>
+            </div>
+          </>
+        )}
+      </section>
 
       <section aria-label="Consent records" className="vy-hairline-card p-5">
         <h3 className="vy-serif text-lg">Consent records</h3>
