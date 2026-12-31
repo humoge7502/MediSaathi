@@ -54,7 +54,10 @@
   **escalation routing** to a same-organisation reviewer (P5-15,
   `docs/REVIEW_WORKFLOW.md`); **per-patient care team** — assign/remove/list a
   same-organisation clinical reviewer per patient (API + **Care team** card in
-  the Patients panel, coordination label, no access derived — P5-18/P5-19).
+  the Patients panel, coordination label, no access derived — P5-18/P5-19);
+  **patient follow-ups** — create/list/resolve a clinician's follow-up task per
+  patient (API-only, no notification, no workflow gated — P5-20,
+  `docs/FOLLOW_UPS.md`).
 - **Absent:** email delivery and email verification, role-based navigation,
   branch-scoped access, access derived from the care team, consent enforcement
   or a consent policy, patient delete, escalation notifications. See tracker

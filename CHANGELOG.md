@@ -3,6 +3,18 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - patient follow-up workflow (P5-20)
+
+Patient workflows, 2026-12-31:
+
+- Added `FollowUp` (org-scoped; patient FK cascade; optional creator/completer FKs SetNull; `dueAt` nullable; status `open | done | cancelled`; `outcomeNote`) and the `Patient.followUps` relation.
+- Added `createFollowUp` / `listFollowUps` / `resolveFollowUp` in `src/lib/follow-ups.ts`: clinical roles, organisation-scoped (one 404 for a foreign/missing patient or follow-up), reason 1..200 chars, `dueAt` as `YYYY-MM-DD` (09:00 UTC) or ISO 2000..2100, newest-first list with per-status counts and an optional status filter, one-shot resolution (409 on repeat) with an optional outcome note. Audit rows `followup.created` / `followup.resolved` carry ids and status only — never the free text.
+- Added `GET/POST /api/follow-ups` and `POST /api/follow-ups/resolve`.
+- Added `tests/follow-ups.test.ts` (5 tests / 58 assertions); `docs/FOLLOW_UPS.md`; `docs/USER_WORKFLOWS.md` refreshed. Not built: Patients-panel card, reminders/notifications/overdue sweep, follow-up status in analytics.
+
+### Gates
+`bun run test` **863 tests / 60 files / 13 392 assertions, 0 fail**; `bun run typecheck` and `bun run lint` clean; API 670.
+
 ## [Unreleased] - repository governance files (P11-3/P11-4)
 
 Governance, 2026-12-31:
