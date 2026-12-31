@@ -3,6 +3,17 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - approval receipts per resolved review field (P5-30)
+
+Pharmacist workflows, 2026-12-31:
+
+- Added `ApprovalRecord` (org nullable, prescriptionId, fieldIndex, decision, actorId, actorLabel snapshot, note, decidedAt, recordHash) and additive migration `20261231000002_approval_record`. `resolveQueueField` writes the record inside the same `db.$transaction` as the item update and the `QueueTransition`; the hash is a SHA-256 receipt over the canonical decision tuple (v1) — tamper-evident, not a signature; a replay writes no second record.
+- Added `src/lib/approvals.ts` (`approvalRecordHash`, `receiptValid`, `listApprovalRecords` — org-scoped, `read`, oldest first, max 200, per-row `receiptValid`/`allValid`) and `GET /api/approvals?prescriptionId=`.
+- `tests/approval-records.test.ts` (6 tests) and `docs/APPROVAL_RECORDS.md`. Not built: no cryptographic signature, no UI, no export.
+
+### Gates
+`bun run test` **895 tests / 66 files / 13 609 assertions, 0 fail**; `bun run typecheck`, `bun run lint` clean; API 682.
+
 ## [Unreleased] - medication history endpoint (P5-29)
 
 Patient workflows, 2026-12-31:
