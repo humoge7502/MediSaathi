@@ -3,6 +3,17 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - per-organisation feature flags (P5-23)
+
+Platform foundation, 2026-12-31:
+
+- Added `FeatureFlag` (org-scoped, unique `[organizationId, key]`, optional updater FK SetNull) and `src/lib/feature-flags.ts`: a code catalogue (available `follow_ups.create` default on; planned `caregiver_notifications`, `consent_enforcement`, `branch_scoped_access` which are NOT BUILT and cannot be enabled), `isFeatureEnabled` (unknown/planned read false), `listFeatureFlags`, `setFeatureFlag` (admin only; unknown key 400; non-boolean 400; enabling a planned flag 422; audit `feature_flag.updated` with key and value only).
+- Consumer: `createFollowUp` refuses new tasks (403) while `follow_ups.create` is off; existing follow-ups stay readable and resolvable.
+- Routes `GET/POST /api/feature-flags`; `tests/feature-flags.test.ts` (5 tests / 41 assertions); `docs/FEATURE_FLAGS.md`. Not built: admin UI, percentage rollouts, caching.
+
+### Gates
+`bun run test` **868 tests / 61 files / 13 440 assertions, 0 fail**; `bun run typecheck`, `bun run lint` clean; API 670.
+
 ## [Unreleased] - follow-up status in institutional analytics (P5-22)
 
 Institutional analytics, 2026-12-31:
