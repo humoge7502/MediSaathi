@@ -44,12 +44,16 @@ describe("prisma migration baseline", () => {
     expect(missing).toEqual([]);
   });
 
-  test("the init migration creates exactly the schema's tables and is non-destructive", () => {
-    const init = readFileSync(INIT, "utf-8");
-    const created = [...init.matchAll(/CREATE TABLE "(\w+)"/g)].map((m) => m[1]).sort();
+  test("the migrations create exactly the schema's tables and are additive", () => {
+    // Each new model arrives in its own migration (the init plus the additive
+    // ones after it); the union must equal the schema's models and no migration
+    // may drop or delete data.
+    const sql = allSql();
+    const created = [...new Set([...sql.matchAll(/CREATE TABLE "(\w+)"/g)].map((m) => m[1]))].sort();
     expect(created).toEqual(models());
-    expect(init).not.toMatch(/DROP TABLE/i);
-    expect(init).not.toMatch(/DELETE FROM/i);
-    expect(init).not.toMatch(/TRUNCATE/i);
+    expect(sql).not.toMatch(/DROP TABLE/i);
+    expect(sql).not.toMatch(/DELETE FROM/i);
+    expect(sql).not.toMatch(/TRUNCATE/i);
+    expect(sql).not.toMatch(/DROP COLUMN/i);
   });
 });

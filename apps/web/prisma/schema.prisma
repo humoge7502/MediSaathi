@@ -92,6 +92,7 @@ model Patient {
   consents  ConsentRecord[]
   careTeam  PatientCareAssignment[]
   followUps FollowUp[]
+  reportedMedications ReportedMedication[]
 
   @@index([organizationId])
   @@index([branchId])
@@ -410,6 +411,7 @@ model User {
   followUpsCreated   FollowUp[] @relation("FollowUpCreator")
   followUpsCompleted FollowUp[] @relation("FollowUpCompleter")
   featureFlagsUpdated FeatureFlag[] @relation("FeatureFlagUpdater")
+  reportedMedicationsRecorded ReportedMedication[] @relation("ReportedMedRecorder")
   queueComments  QueueComment[]
   recordedConsents ConsentRecord[] @relation("ConsentRecorder")
   careAssignments PatientCareAssignment[] @relation("PatientCareAssignment")
@@ -698,5 +700,27 @@ model FeatureFlag {
   updatedAt      DateTime @updatedAt
 
   @@unique([organizationId, key])
+  @@index([organizationId])
+}
+
+// Phase Five C medication reconciliation (P5-27): what the patient (or their
+// caregiver / clinician) says they actually take. A report list only — the
+// reconciliation summary compares names with the active plan's medicines and
+// prints matches/omissions; it makes no clinical judgement and changes no plan.
+model ReportedMedication {
+  id             String    @id @default(cuid())
+  organizationId String
+  patientId      String
+  patient        Patient   @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  name           String
+  doseText       String    @default("")
+  frequencyText  String    @default("")
+  source         String    @default("patient_report") // patient_report | caregiver_report | clinician_note
+  recordedById   String?
+  recordedBy     User?     @relation("ReportedMedRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
+  createdAt      DateTime  @default(now())
+  removedAt      DateTime?
+
+  @@index([patientId, removedAt])
   @@index([organizationId])
 }
