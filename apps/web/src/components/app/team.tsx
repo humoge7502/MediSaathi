@@ -72,6 +72,22 @@ interface OrgBranch {
   patientCount: number;
 }
 
+interface OnboardingStep {
+  key: string;
+  label: string;
+  hint: string;
+  done: boolean;
+  count: number;
+}
+
+interface OnboardingStatus {
+  organizationId: string;
+  steps: OnboardingStep[];
+  doneCount: number;
+  total: number;
+  allDone: boolean;
+}
+
 async function fetchTeamData() {
   const [r, auditData, aiData, staffData, settingsData, branchesData] = await Promise.all([
     api<{ invitations: Invitation[] }>("/api/staff/invitations"),
@@ -114,6 +130,9 @@ export function TeamPanel() {
   const [branches, setBranches] = useState<OrgBranch[] | null>(null);
   const [branchName, setBranchName] = useState("");
   const [branchBusy, setBranchBusy] = useState(false);
+  // P8-2 getting-started checklist (derived from row counts, separate fetch).
+  const [onboarding, setOnboarding] = useState<OnboardingStatus | null>(null);
+  const [onboardingFailed, setOnboardingFailed] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -148,6 +167,20 @@ export function TeamPanel() {
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    api<OnboardingStatus>("/api/onboarding")
+      .then((r) => {
+        if (!cancelled) setOnboarding(r);
+      })
+      .catch(() => {
+        if (!cancelled) setOnboardingFailed(true);
       });
     return () => {
       cancelled = true;
@@ -332,6 +365,42 @@ export function TeamPanel() {
           <AlertLine text={error} />
         </div>
       </div>
+
+      <section aria-label="Getting started" className="vy-hairline-card p-5">
+        <h2 className="vy-serif text-lg">Getting started</h2>
+        <p className="mt-1 max-w-3xl text-xs text-muted-foreground">
+          The first setup steps for a new organisation, derived from your organisation&apos;s own records. Counts are
+          aggregate; nothing here is a clinical or compliance claim.
+        </p>
+        {onboardingFailed ? (
+          <p className="mt-3 text-xs text-muted-foreground">Checklist is unavailable right now.</p>
+        ) : onboarding === null ? (
+          <div className="mt-3 space-y-2" aria-busy="true">
+            <Skeleton className="h-3 w-full" />
+            <Skeleton className="h-3 w-4/5" />
+          </div>
+        ) : (
+          <>
+            <p className="mt-2 text-xs text-muted-foreground">
+              {onboarding.doneCount} of {onboarding.total} steps done
+              {onboarding.allDone ? " — your organisation is set up." : "."}
+            </p>
+            <ul className="mt-2 space-y-1 text-xs">
+              {onboarding.steps.map((step) => (
+                <li
+                  key={step.key}
+                  className="flex flex-wrap items-center justify-between gap-2 border-b pb-1 last:border-0 last:pb-0"
+                >
+                  <span className="font-medium">{step.label}</span>
+                  <span className="text-muted-foreground">
+                    {step.done ? `Done · ${step.count}` : `To do · ${step.hint}`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </section>
 
       <form onSubmit={saveOrgName} className="vy-hairline-card space-y-3 p-5">
         <div>

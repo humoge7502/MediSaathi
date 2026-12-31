@@ -64,6 +64,9 @@ test("team panel: create an invitation, see the one-time link, axe passes, revok
   await expect(page.getByRole("heading", { name: "Billing overview" })).toBeVisible();
   await expect(page.getByText(/Payment collection: disabled/)).toBeVisible();
   await expect(page.getByRole("heading", { name: "Branches" })).toBeVisible();
+  // P8-2: getting-started checklist card (derived from org row counts).
+  await expect(page.getByRole("heading", { name: "Getting started" })).toBeVisible();
+  await expect(page.getByText(/\d+ of 5 steps done/)).toBeVisible();
   // The branch name now also appears as an <option> in each staff branch select;
   // `.first()` keeps the row assertion unambiguous.
   await expect(page.getByText(branchName).first()).toBeVisible();
