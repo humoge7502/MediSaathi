@@ -161,7 +161,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 
 | ID | Task | Status | Evidence |
 |---|---|---|---|
-| P7-1 | Full suite green | **TESTED** | API 658; web **858 tests / 59 files / 13 334 assertions**; test runner uses `--isolate=global` (RES-67); tsc + eslint; parity 164/164 v13; selftest 18/18; eval gate passed |
+| P7-1 | Full suite green | **TESTED** | API 665; web **858 tests / 59 files / 13 334 assertions**; test runner uses `--isolate=global` (RES-67); tsc + eslint; parity 164/164 v13; selftest 18/18; eval gate passed |
 | P7-2 | Process-global rate limiter test isolation | **TESTED** | `apps/api/tests/conftest.py` autouse fixture; full suite 577 in one run (`7527104`) |
 | P7-3 | Documented counts derived, not hand-typed | **TESTED** | `tools/check_claims.py --tier api|web` both OK after each count move |
 | P7-4 | CI green on PR #1 | **TESTED** | PR #1 head `37c7ee1`: run `52105902594` **success** after one rerun — the first attempt failed only `e2e/pwa-delivery.spec.ts` ("a reminder … is not announced again on reopen"), a time-window-dependent headed test documented as needing a dose 2–180 min ahead of the real clock; it passed on rerun with no code change (a flake, recorded). Earlier head `9ddc5c2` was green too (run `52104855337`). `mergeable: MERGEABLE`, `mergeStateStatus: CLEAN`. Resolved by merging origin/master (LF dataset hashing, licence detection), fixing demo-check for the H-09 gate, and regenerating the manifest (`59d936cad6bacd07`). |
@@ -196,7 +196,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 | P10-1 | Investor docs (pitch, cap table, valuation scenarios) | **IMPLEMENTED (docs, illustrative only)** | `investor/` now carries the 8 mandated files as pointers to `docs/fundraising/*`; every valuation/cap-table figure is illustrative, not an established valuation (HRD-17) |
 | P10-2 | Confirm traction | **NONE** | zero customers, zero interviews, zero revenue — must not be invented |
 | P10-3 | Cap table / equity decisions | **HUMAN_REVIEW_REQUIRED** | HRD-17 — founder decision |
-| P10-4 | Investor data room | **NOT_STARTED** | `docs/fundraising/DATA_ROOM_INDEX.md` exists as a checklist |
+| P10-4 | Investor data room | **IN_PROGRESS** | 2026-12-30: `tools/check_data_room_index.py` gates `docs/fundraising/DATA_ROOM_INDEX.md` — every backticked location must exist, a no-path row must say ABSENT, a path row must not, and the completeness summary must equal a recount of its rows (`Repository` counts as a location); wired into `make data-room-check` and CI; 7 pytest tests (`apps/api/tests/test_data_room_index.py`). Index corrected: `NOTICE` present (was claimed absent), summary re-derived to **35 present / 30 absent (54%)** (Corporate 2/7, IP 4/3, Financial 2/5, Clinical 12/3, Technical 9/4, Commercial 5/4, Team 1/4). **Not built**: the data room itself is not open — corporate, financial-history, employment and customer documents are ABSENT as facts about the company (incorporation, cap table, contracts; HRD-17), not defects the gate can fix. |
 
 ---
 
@@ -215,7 +215,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 
 | Question | Answer, 2026-12-30 |
 |---|---|
-| Do the software gates pass on this branch? | **Yes** — API 658, web 858 / 59 files / 13 334 assertions, parity 164/164, eval gate, claims gates, lint, typecheck, next build |
+| Do the software gates pass on this branch? | **Yes** — API 665, web 858 / 59 files / 13 334 assertions, parity 164/164, eval gate, claims gates, lint, typecheck, next build |
 | Is the branch mergeable into master? | **Yes** — PR #1 `MERGEABLE`/`CLEAN`, CI run `52763588084` **success** on head `bb57bf4` (master was merged in, not force-pushed; the PR itself has **not** been merged) |
 | Can the product be sold? | **No** — 7 of 8 clinical datasets blocked by licence; HRD-01..09 unresolved |
 | Is a child still screened against adult maxima? | **No** (both tiers refuse since `6acaed9`/`b105d74`) — but the boundary is not clinically approved (HRD-10) |

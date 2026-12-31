@@ -3,12 +3,18 @@
 **Document ID:** FIN-009
 **Version:** 1.0
 **Status:** `DOCUMENTED_ONLY` — an index of documents that exist, with gaps named
-**Date:** 2026-12-26
+**Date:** 2026-12-26 (summary re-derived 2026-12-30, P10-4)
 
 > **This is an index, not a data room.** No diligence process is open. The documents
 > listed exist in this repository; the documents marked absent do not exist anywhere,
 > and their absence is stated rather than hidden. An investor reviewing this index
 > learns the truth in ten minutes rather than discovering it in week three.
+>
+> Since 2026-12-30 the index is machine-checked by `tools/check_data_room_index.py`
+> (CI): every backticked location must exist in the repository, a row without a
+> location must say **ABSENT**, and the completeness summary below must equal a
+> recount of the rows above it. The gate proves the index is true, not that the
+> company is investable.
 
 ---
 
@@ -34,7 +40,7 @@
 | IP assignment deeds | — | **ABSENT** — no employees or contractors yet |
 | Patent filings | `docs/patent/` | Materials exist; **filing status requires legal review** |
 | Trademark | — | **ABSENT** |
-| Open-source licence inventory | `LICENSE`, `NOTICE` | `LICENSE` present (MIT); **`NOTICE` absent** — a gap |
+| Open-source licence inventory | `LICENSE`, `NOTICE` | `LICENSE` present (MIT); `NOTICE` present (source attributions) |
 | Data licence register | `docs/data/DATA_LICENSING_REGISTER.md` | Present, and records a **blocking** finding |
 | Third-party dependency licences | — | **ABSENT** — no scan performed |
 
@@ -118,14 +124,14 @@
 
 | Category | Present | Absent | Completeness |
 |---|---|---|---|
-| Corporate | 2 | 8 | 20% |
-| IP | 3 | 4 | 43% |
+| Corporate | 2 | 7 | 22% |
+| IP | 4 | 3 | 57% |
 | Financial | 2 | 5 | 29% |
-| Clinical/regulatory | 13 | 3 | 81% |
+| Clinical/regulatory | 12 | 3 | 80% |
 | Technical | 9 | 4 | 69% |
 | Commercial | 5 | 4 | 56% |
 | Team | 1 | 4 | 20% |
-| **Total** | **35** | **32** | **52%** |
+| **Total** | **35** | **30** | **54%** |
 
 ### 8.1 Reading the completeness figure
 

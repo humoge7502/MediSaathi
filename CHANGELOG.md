@@ -3,6 +3,17 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - investor data-room index gate (P10-4)
+
+Investor readiness, 2026-12-30:
+
+- Added `tools/check_data_room_index.py`: parses `docs/fundraising/DATA_ROOM_INDEX.md` and fails when a backticked `Location` path does not exist, a row with no location does not say ABSENT, a row that lists a path says ABSENT, or the completeness summary differs from a recount of the rows above it (`Repository` counts as a location). Wired into `make data-room-check` and a named CI step.
+- Corrected the index: `NOTICE` is present (the index said absent); the summary is re-derived to **35 present / 30 absent (54%)** (Corporate 2/7, IP 4/3, Financial 2/5, Clinical 12/3, Technical 9/4, Commercial 5/4, Team 1/4); the header states the gate's scope. The data room itself is still closed — corporate, financial-history and customer documents are ABSENT as facts about the company.
+- Added `apps/api/tests/test_data_room_index.py` (7 tests).
+
+### Gates
+`pytest` **665 passed** (+7); `bun run test` unchanged at 858 tests / 59 files / 13 334 assertions, 0 fail.
+
 ## [Unreleased] - commingled strata register (P1-10)
 
 Data licensing, 2026-12-30:

@@ -106,6 +106,13 @@ jobs:
         # commercial build can filter a stratum out without a rebuild (tracker P1-10).
         # It decides no licence question: HRD-01 / HRD-08 stay open.
         run: python tools/build_strata_register.py --check
+      - name: Investor data-room index matches the repository
+        # docs/fundraising/DATA_ROOM_INDEX.md is a hand-written due-diligence index.
+        # This step proves every backticked location exists, a row with no location
+        # says ABSENT, and the completeness summary equals a recount of its rows
+        # (tracker P10-4). It proves the index is true, not that the company is
+        # investable: the corporate absences in the index are facts.
+        run: python tools/check_data_room_index.py
       - name: Experiments (E-A..E-H, quick) - evidence spine smoke
         run: python tools/run_experiments.py --all --quick --json > /dev/null
       - name: Regimen corpus (mechanism A+B) rebuilds and verifies
