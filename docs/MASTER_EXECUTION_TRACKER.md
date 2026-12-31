@@ -222,7 +222,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 | Question | Answer, 2026-12-31 |
 |---|---|
 | Do the software gates pass on this branch? | **Yes** — API 673, web 870 / 61 files / 13 436 assertions, parity 164/164, eval gate, claims gates, lint, typecheck, next build |
-| Is the branch mergeable into master? | **Yes** — PR #1 `MERGEABLE`/`CLEAN`, CI run `52763588084` **success** on head `bb57bf4` (master was merged in, not force-pushed; the PR itself has **not** been merged) |
+| Is the branch mergeable into master? | **Yes** — PR #1 `MERGEABLE`/`CLEAN`, CI run `52981819290` **success** on head `68a6bd1` (6/6 jobs, after the tracked-only measurement fix; the PR itself has **not** been merged) |
 | Can the product be sold? | **No** — 7 of 8 clinical datasets blocked by licence; HRD-01..09 unresolved |
 | Is a child still screened against adult maxima? | **No** (both tiers refuse since `6acaed9`/`b105d74`) — but the boundary is not clinically approved (HRD-10) |
 | Are any clinical rules clinician-approved? | **No** — T6 = 0 |
