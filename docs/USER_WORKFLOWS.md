@@ -35,7 +35,7 @@
 - **Present (backend + review console UI):** confirm-queue assignment, reviewer
   comments, reviewer directory and principal-derived attribution/audit
   (`docs/REVIEW_WORKFLOW.md`) — the console can assign a pending field, add and
-  read comments. Escalation flags, the read-only escalated case list and optional routing to a senior reviewer exist (P5-15); a separate signed approval-record workflow is not built.
+  read comments. Escalation flags, the read-only escalated case list and optional routing to a senior reviewer exist (P5-15); each resolved field writes an **approval receipt** (`ApprovalRecord` + sha256 receipt hash, `GET /api/approvals` — tamper-evident receipt, not a signature — P5-30, `docs/APPROVAL_RECORDS.md`).
 - **Present (backend + UI, 2026-12-30):** branch registry with staff/patient
   assignment and per-branch counts (`docs/ORGANISATION_BRANCHES.md`);
   institutional analytics with CSV exports and reviewer workload
@@ -57,11 +57,22 @@
   the Patients panel, coordination label, no access derived — P5-18/P5-19);
   **patient follow-ups** — create/list/resolve a clinician's follow-up task per
   patient (API + **Follow-ups** card in the Patients panel, no notification, no
-  workflow gated — P5-20/P5-21, `docs/FOLLOW_UPS.md`).
+  workflow gated — P5-20/P5-21, `docs/FOLLOW_UPS.md`);
+  **medication history** (`GET /api/patients/history` — plans newest first with
+  dose counts — P5-29, `docs/MEDICATION_HISTORY.md`); **medication
+  reconciliation** — reported medicines compared by name with the active plan
+  (API + **Medication reconciliation** card, P5-27/P5-32,
+  `docs/MEDICATION_RECONCILIATION.md`); **caregiver notification outbox** with a
+  consent gate (`GET/POST /api/notifications`, nothing is ever sent — P5-31,
+  `docs/NOTIFICATIONS.md`); **security digest** (`GET /api/audit/security`,
+  admin — P3-19, `docs/SECURITY_MONITORING.md`); **Getting started** checklist
+  in the Team tab (P8-2, `docs/ONBOARDING_PLAYBOOK.md`).
 - **Absent:** email delivery and email verification, role-based navigation,
   branch-scoped access, access derived from the care team, consent enforcement
-  or a consent policy, patient delete, escalation notifications. See tracker
-  Phase Five.
+  or a consent policy (the notification outbox reads the `caregiver_sharing`
+  consent and nothing else does), patient delete, any notification delivery
+  (outbox only), admin UI for feature flags / notification outbox / approval
+  receipts. See tracker Phase Five.
 
 ## 3. Roles (implemented by capability gate, provisional policy HRD-18)
 
@@ -71,8 +82,9 @@ capabilities `read`, `care_write`, `clinical_write`, `admin`
 
 ## 4. Not implemented, stated
 
-Guided onboarding wizard/checklist (organisation registration itself exists at
-`/register`); billing is foundation-only (models, service, disabled provider,
+Guided onboarding wizard (a derived **Getting started** checklist exists in the
+Team tab, P8-2; organisation registration exists at `/register`);
+billing is foundation-only (models, service, disabled provider,
 admin read route — no payment collection); consent enforcement and any consent
 policy/retention schedule (a consent record register and its Patients-panel
 card exist); access derived from the care team (assignment and its Patients
