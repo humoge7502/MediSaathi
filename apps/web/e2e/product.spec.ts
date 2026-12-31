@@ -109,6 +109,16 @@ test("workspace opens with all ten sections and can create/select a patient", as
   await followUpSection.getByRole("button", { name: "Mark done: Call about side effects" }).click();
   await expect(page.getByText("Follow-up marked done.")).toBeVisible();
   await expect(followUpSection.getByText("0 open · 1 done · 0 cancelled")).toBeVisible();
+  // P5-32: medication reconciliation card — report a medicine, see the text match, remove it.
+  const reconcilSection = page.getByRole("region", { name: "Medication reconciliation" });
+  await expect(reconcilSection).toBeVisible();
+  await reconcilSection.getByRole("textbox", { name: "Reported medicine", exact: true }).fill("Glycomet 500");
+  await reconcilSection.getByRole("button", { name: "Add reported medicine" }).click();
+  await expect(page.getByText("Reported medicine added.")).toBeVisible();
+  await expect(reconcilSection.getByText("1 reported · 0 matched · 1 unmatched")).toBeVisible();
+  await reconcilSection.getByRole("button", { name: "Remove: Glycomet 500" }).click();
+  await expect(page.getByText("Reported medicine removed.")).toBeVisible();
+  await expect(reconcilSection.getByText("0 reported · 0 matched")).toBeVisible();
   // The Insights tab carries both the patient adherence view and the read-only
   // organisation operations panel. The panel still renders when the newly
   // selected patient has no adherence data yet.

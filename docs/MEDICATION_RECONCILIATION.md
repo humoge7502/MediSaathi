@@ -2,7 +2,7 @@
 
 **Document ID:** WORK-REC-001
 **Date:** 2026-12-31
-**Status:** API implemented and tested; **no Patients-panel card** (API only).
+**Status:** API and the **Medication reconciliation card in the Patients panel** (P5-32) implemented and tested.
 
 > **What this is.** A patient's *reported* medicines — what the patient, a
 > caregiver or a clinician says they actually take — and a read-only summary
@@ -40,7 +40,7 @@ recordedByRole, createdAt, matchedMedicationId | null`.
 
 ## Not built
 
-- No Patients-panel card (API only).
+- The Patients-panel **Medication reconciliation** card (P5-32) lists reported medicines with their match state, offers Remove per item and an add form (name + optional dose); no dose-text editing and no `frequencyText`/`source` inputs in the card.
 - No interaction or safety screening of reported medicines — the reconciliation
   is a list comparison, not a second plan.
 - No reconciliation activity in the org analytics (`docs/ORG_ANALYTICS.md`), no

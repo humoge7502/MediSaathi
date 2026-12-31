@@ -83,6 +83,31 @@ interface FollowUpListResult {
   counts: { open: number; done: number; cancelled: number };
 }
 
+interface ReportedMedicationRow {
+  id: string;
+  name: string;
+  doseText: string;
+  frequencyText: string;
+  source: string;
+  recordedById: string | null;
+  recordedByRole: string | null;
+  createdAt: string;
+  matchedMedicationId: string | null;
+}
+
+interface ReconciliationSummary {
+  patientId: string;
+  reported: ReportedMedicationRow[];
+  onPlanNotReported: { medicationId: string; brand: string; molecule: string }[];
+  counts: {
+    reported: number;
+    matched: number;
+    unmatchedReported: number;
+    onPlanNotReported: number;
+    activePlanMedications: number;
+  };
+}
+
 const CONSENT_TYPES = ["care_management", "caregiver_sharing", "follow_up_contact"] as const;
 
 function consentTypeLabel(type: string): string {
@@ -130,6 +155,11 @@ export function PatientsPanel() {
   const [followUpsFailed, setFollowUpsFailed] = useState(false);
   const [followReason, setFollowReason] = useState("");
   const [followDue, setFollowDue] = useState("");
+  // P5-32 medication reconciliation card for the active patient.
+  const [reconcil, setReconcil] = useState<ReconciliationSummary | null>(null);
+  const [reconcilFailed, setReconcilFailed] = useState(false);
+  const [reportedName, setReportedName] = useState("");
+  const [reportedDose, setReportedDose] = useState("");
 
   const activePatientId = data?.activePatientId ?? null;
 
@@ -177,6 +207,24 @@ export function PatientsPanel() {
       })
       .catch(() => {
         if (!cancelled) setFollowUpsFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activePatientId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!activePatientId) return;
+    api<ReconciliationSummary>(`/api/reconciliation?patientId=${encodeURIComponent(activePatientId)}`)
+      .then((r) => {
+        if (!cancelled) {
+          setReconcil(r);
+          setReconcilFailed(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setReconcilFailed(true);
       });
     return () => {
       cancelled = true;
@@ -385,6 +433,47 @@ export function PatientsPanel() {
     }
   }
 
+  async function refreshReconciliation(patientId: string) {
+    setReconcil(await api<ReconciliationSummary>(`/api/reconciliation?patientId=${encodeURIComponent(patientId)}`));
+  }
+
+  async function addReportedMedicine(e: React.FormEvent) {
+    e.preventDefault();
+    if (!activePatientId) return;
+    setBusy(true);
+    setNotice(null);
+    setError(null);
+    try {
+      const body: Record<string, unknown> = { patientId: activePatientId, name: reportedName.trim() };
+      if (reportedDose.trim()) body.doseText = reportedDose.trim();
+      await post("/api/reconciliation", body);
+      setNotice("Reported medicine added.");
+      setReportedName("");
+      setReportedDose("");
+      await refreshReconciliation(activePatientId);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not add the reported medicine");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removeReportedMedicine(id: string) {
+    if (!activePatientId) return;
+    setBusy(true);
+    setNotice(null);
+    setError(null);
+    try {
+      await post("/api/reconciliation/remove", { id });
+      setNotice("Reported medicine removed.");
+      await refreshReconciliation(activePatientId);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not remove the reported medicine");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function recordConsent(e: React.FormEvent) {
     e.preventDefault();
     if (!activePatientId) return;
@@ -435,6 +524,8 @@ export function PatientsPanel() {
   const currentCareTeam = careTeam && careTeam.patientId === activePatientId ? careTeam : null;
   const currentFollowUps =
     followUps && followUps.patientId === activePatientId ? followUps : null;
+  const currentReconciliation =
+    reconcil && reconcil.patientId === activePatientId ? reconcil : null;
 
   return (
     <div className="space-y-6">
@@ -967,6 +1058,100 @@ export function PatientsPanel() {
                 style={{ background: "var(--vy-pine)" }}
               >
                 Add follow-up
+              </button>
+            </form>
+          </>
+        )}
+      </section>
+
+      <section aria-label="Medication reconciliation" className="vy-hairline-card p-5">
+        <h3 className="vy-serif text-lg">Medication reconciliation</h3>
+        <p className="mt-1 max-w-3xl text-xs text-muted-foreground">
+          What the patient reports taking, compared by name with the active plan. A text comparison only — no clinical
+          judgement, nothing is changed.
+        </p>
+        {!activePatientId ? (
+          <p className="mt-3 text-xs text-muted-foreground">
+            Select or add a patient to see and record reported medicines.
+          </p>
+        ) : reconcilFailed ? (
+          <p className="mt-3 text-xs text-muted-foreground">Medication reconciliation is unavailable right now.</p>
+        ) : currentReconciliation === null ? (
+          <div className="mt-3 space-y-2" aria-busy="true">
+            <Skeleton className="h-3 w-full" />
+            <Skeleton className="h-3 w-4/5" />
+          </div>
+        ) : (
+          <>
+            <p className="mt-2 text-xs text-muted-foreground">
+              {currentReconciliation.counts.reported} reported · {currentReconciliation.counts.matched} matched ·{" "}
+              {currentReconciliation.counts.unmatchedReported} unmatched · {currentReconciliation.counts.onPlanNotReported}{" "}
+              on the plan, not reported
+            </p>
+            {currentReconciliation.reported.length === 0 ? (
+              <p className="mt-2 text-xs text-muted-foreground">No reported medicines yet.</p>
+            ) : (
+              <ul className="mt-2 space-y-1 text-xs">
+                {currentReconciliation.reported.map((r) => (
+                  <li
+                    key={r.id}
+                    className="flex flex-wrap items-center justify-between gap-2 border-b pb-1 last:border-0 last:pb-0"
+                  >
+                    <span className="min-w-0">
+                      <span className="break-words font-medium">{r.name}</span>{" "}
+                      <span className="text-muted-foreground">
+                        · {r.matchedMedicationId ? "matches the active plan" : "no match on the active plan"}
+                        {r.doseText ? ` · ${r.doseText}` : ""}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void removeReportedMedicine(r.id)}
+                      aria-label={`Remove: ${r.name}`}
+                      className="rounded-full border px-4 py-1.5 text-xs font-semibold transition-colors hover:bg-secondary disabled:opacity-40"
+                    >
+                      Remove
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <form onSubmit={addReportedMedicine} aria-label="Add reported medicine" className="mt-4 space-y-3">
+              <div className="flex flex-wrap items-end gap-3">
+                <div className="min-w-[16rem] flex-1">
+                  <label htmlFor="reported-name" className="text-xs font-medium">
+                    Reported medicine
+                  </label>
+                  <input
+                    id="reported-name"
+                    required
+                    maxLength={120}
+                    value={reportedName}
+                    onChange={(e) => setReportedName(e.target.value)}
+                    className="mt-1 w-full rounded-full border bg-background px-3 py-1.5 text-xs outline-none focus:ring-2 focus:ring-[color:var(--ring)]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="reported-dose" className="text-xs font-medium">
+                    Dose (optional)
+                  </label>
+                  <input
+                    id="reported-dose"
+                    maxLength={60}
+                    value={reportedDose}
+                    onChange={(e) => setReportedDose(e.target.value)}
+                    className="mt-1 rounded-full border bg-background px-3 py-1.5 text-xs outline-none focus:ring-2 focus:ring-[color:var(--ring)]"
+                  />
+                </div>
+              </div>
+              <button
+                type="submit"
+                disabled={busy || !reportedName.trim()}
+                className="rounded-full px-5 py-2 text-sm font-semibold text-white transition-transform hover:scale-[1.02] disabled:opacity-40"
+                style={{ background: "var(--vy-pine)" }}
+              >
+                Add reported medicine
               </button>
             </form>
           </>
