@@ -56,6 +56,12 @@ export interface OrgAnalytics {
     alertsUnacknowledgedInWindow: number;
     dosesScheduledInWindow: { status: string; count: number }[];
   };
+  followUps: {
+    open: number;
+    overdueOpen: number;
+    doneInWindow: number;
+    cancelledInWindow: number;
+  };
 }
 
 export interface ReviewerWorkloadRow {
@@ -116,6 +122,10 @@ export async function getOrgAnalytics(
     alertsInWindow,
     alertsUnacknowledgedInWindow,
     doseGroups,
+    followUpsOpen,
+    followUpsOverdue,
+    followUpsDoneInWindow,
+    followUpsCancelledInWindow,
   ] = await Promise.all([
     db.confirmQueueItem.count({ where: { state: "pending", prescription: orgFilter } }),
     db.confirmQueueItem.count({
@@ -140,6 +150,16 @@ export async function getOrgAnalytics(
       by: ["status"],
       where: { scheduledAt: { gte: since, lte: now }, medication: { plan: orgFilter } },
       _count: { _all: true },
+    }),
+    db.followUp.count({ where: { organizationId, status: "open" } }),
+    db.followUp.count({
+      where: { organizationId, status: "open", dueAt: { not: null, lt: now } },
+    }),
+    db.followUp.count({
+      where: { organizationId, status: "done", completedAt: { gte: since } },
+    }),
+    db.followUp.count({
+      where: { organizationId, status: "cancelled", completedAt: { gte: since } },
     }),
   ]);
 
@@ -202,6 +222,12 @@ export async function getOrgAnalytics(
         .map((g) => ({ status: g.status, count: g._count._all }))
         .sort((a, b) => a.status.localeCompare(b.status)),
     },
+    followUps: {
+      open: followUpsOpen,
+      overdueOpen: followUpsOverdue,
+      doneInWindow: followUpsDoneInWindow,
+      cancelledInWindow: followUpsCancelledInWindow,
+    },
   };
 }
 
@@ -252,6 +278,12 @@ export function orgAnalyticsCsv(analytics: OrgAnalytics): string {
   for (const row of analytics.followUp.dosesScheduledInWindow) {
     rows.push(["followUp", "dosesScheduledInWindow", row.status, row.count]);
   }
+  rows.push(
+    ["followUps", "open", "", analytics.followUps.open],
+    ["followUps", "overdueOpen", "", analytics.followUps.overdueOpen],
+    ["followUps", "doneInWindow", "", analytics.followUps.doneInWindow],
+    ["followUps", "cancelledInWindow", "", analytics.followUps.cancelledInWindow],
+  );
   return rows.map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
 }
 

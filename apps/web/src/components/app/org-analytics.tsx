@@ -93,7 +93,7 @@ export function OrgAnalyticsPanel({ refreshKey }: { refreshKey: number }) {
     );
   }
 
-  const { review, prescriptions, followUp } = data;
+  const { review, prescriptions, followUp, followUps } = data;
   const turnaround = review.turnaround;
 
   return (
@@ -149,6 +149,10 @@ export function OrgAnalyticsPanel({ refreshKey }: { refreshKey: number }) {
             <StatRow label="Active plans" value={followUp.activePlans} />
             <StatRow label="Alerts in window" value={followUp.alertsInWindow} />
             <StatRow label="Unacknowledged alerts" value={followUp.alertsUnacknowledgedInWindow} />
+            <StatRow label="Open follow-ups" value={followUps.open} />
+            <StatRow label="Overdue follow-ups" value={followUps.overdueOpen} />
+            <StatRow label="Follow-ups done in window" value={followUps.doneInWindow} />
+            <StatRow label="Follow-ups cancelled in window" value={followUps.cancelledInWindow} />
           </dl>
         </div>
 

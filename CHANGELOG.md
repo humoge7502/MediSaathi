@@ -3,6 +3,17 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - follow-up status in institutional analytics (P5-22)
+
+Institutional analytics, 2026-12-31:
+
+- `OrgAnalytics` gains `followUps: { open, overdueOpen, doneInWindow, cancelledInWindow }`, computed from `FollowUp` by organisation (`overdueOpen` = open with `dueAt` before now; `doneInWindow` / `cancelledInWindow` by `completedAt` in the window); the CSV export gains the four `followUps` rows.
+- The Insights panel's operational analytics shows **Open follow-ups**, **Overdue follow-ups**, **Follow-ups done in window** and **Follow-ups cancelled in window**.
+- `tests/org-analytics.test.ts` now seeds follow-ups (clinic A: three open — one overdue, one future, one without due date — one done in window, one cancelled out of window; clinic B: one overdue) and asserts per-organisation isolation and empty-organisation zeros.
+
+### Gates
+`bun run test` **863 tests / 60 files / 13 399 assertions, 0 fail**; `bun run typecheck`, `bun run lint` and `next build` clean; API 670.
+
 ## [Unreleased] - follow-ups card in the Patients panel (P5-20/P5-21)
 
 Patient workflows, 2026-12-31:

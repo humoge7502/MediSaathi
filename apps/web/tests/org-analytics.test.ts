@@ -48,6 +48,7 @@ async function cleanup() {
   await db.confirmQueueItem.deleteMany({ where: { prescriptionId: { in: rids } } });
   await db.prescription.deleteMany({ where: { patientId: { in: pids } } });
   await db.escalationEvent.deleteMany({ where: { patientId: { in: pids } } });
+  await db.followUp.deleteMany({ where: { organizationId: { in: orgs } } });
   await db.reminderSetting.deleteMany({ where: { patientId: { in: pids } } });
   await db.caregiverLink.deleteMany({ where: { patientId: { in: pids } } });
   await db.auditLog.deleteMany({ where: { organizationId: { in: orgs } } });
@@ -158,6 +159,20 @@ beforeAll(async () => {
   });
   await db.dose.create({ data: { medicationId: medB.id, scheduledAt: daysAgo(1), status: "taken" } });
 
+  // Follow-ups (P5-20) counted in organisation analytics: A has three open
+  // (one overdue, one due in the future, one without a due date), one done in
+  // window and one cancelled outside it; B has one overdue open item.
+  await db.followUp.createMany({
+    data: [
+      { organizationId: ORG_A, patientId: pa.id, reason: "overdue open", status: "open", dueAt: daysAgo(1), createdAt: daysAgo(5) },
+      { organizationId: ORG_A, patientId: pa.id, reason: "future open", status: "open", dueAt: new Date(NOW.getTime() + 3 * DAY), createdAt: daysAgo(2) },
+      { organizationId: ORG_A, patientId: pa.id, reason: "no due open", status: "open", dueAt: null, createdAt: daysAgo(1) },
+      { organizationId: ORG_A, patientId: pa.id, reason: "done in window", status: "done", dueAt: daysAgo(3), createdAt: daysAgo(6), completedAt: daysAgo(2) },
+      { organizationId: ORG_A, patientId: pa.id, reason: "cancelled out of window", status: "cancelled", createdAt: daysAgo(45), completedAt: daysAgo(40) },
+      { organizationId: ORG_B, patientId: pb.id, reason: "B overdue", status: "open", dueAt: daysAgo(1), createdAt: daysAgo(2) },
+    ],
+  });
+
   // Alerts: two in window (one unacknowledged), one outside.
   await db.escalationEvent.createMany({
     data: [
@@ -227,6 +242,7 @@ describe("CSV export", () => {
         { status: "taken", count: 1 },
       ],
     },
+    followUps: { open: 3, overdueOpen: 1, doneInWindow: 2, cancelledInWindow: 1 },
   };
 
   test("serialises the aggregate report as stable CRLF rows", () => {
@@ -237,6 +253,8 @@ describe("CSV export", () => {
     expect(csv).toContain("review,turnaroundMedianMs,,1000\r\n");
     expect(csv).toContain("prescriptions,byVerdict,interaction,1\r\n");
     expect(csv).toContain("followUp,dosesScheduledInWindow,taken,1\r\n");
+    expect(csv).toContain("followUps,overdueOpen,,1\r\n");
+    expect(csv).toContain("followUps,doneInWindow,,2\r\n");
     expect(csv).not.toContain("patient");
   });
 
@@ -332,6 +350,8 @@ describe("organisation analytics", () => {
       ],
     });
     // Clinic B's pending item, plan, alert and dose are not in A's numbers.
+    expect(r.followUps).toEqual({ open: 3, overdueOpen: 1, doneInWindow: 1, cancelledInWindow: 0 });
+    // Clinic B's pending item, plan, alert and dose are not in A's numbers.
     expect(JSON.stringify(r)).not.toContain(ORG_B);
   });
 
@@ -347,6 +367,7 @@ describe("organisation analytics", () => {
     expect(r.followUp.activePlans).toBe(1);
     expect(r.followUp.alertsInWindow).toBe(1);
     expect(r.followUp.dosesScheduledInWindow).toEqual([{ status: "taken", count: 1 }]);
+    expect(r.followUps).toEqual({ open: 1, overdueOpen: 1, doneInWindow: 0, cancelledInWindow: 0 });
   });
 
   test("escalatedOpen counts only pending escalated rows in the caller's organisation", async () => {
@@ -397,6 +418,7 @@ describe("organisation analytics", () => {
       alertsUnacknowledgedInWindow: 0,
       dosesScheduledInWindow: [],
     });
+    expect(r.followUps).toEqual({ open: 0, overdueOpen: 0, doneInWindow: 0, cancelledInWindow: 0 });
   });
 });
 
