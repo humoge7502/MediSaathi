@@ -93,6 +93,7 @@ model Patient {
   careTeam  PatientCareAssignment[]
   followUps FollowUp[]
   reportedMedications ReportedMedication[]
+  notifications NotificationOutbox[]
 
   @@index([organizationId])
   @@index([branchId])
@@ -412,6 +413,7 @@ model User {
   followUpsCompleted FollowUp[] @relation("FollowUpCompleter")
   featureFlagsUpdated FeatureFlag[] @relation("FeatureFlagUpdater")
   reportedMedicationsRecorded ReportedMedication[] @relation("ReportedMedRecorder")
+  notificationsCreated NotificationOutbox[] @relation("NotificationCreator")
   queueComments  QueueComment[]
   recordedConsents ConsentRecord[] @relation("ConsentRecorder")
   careAssignments PatientCareAssignment[] @relation("PatientCareAssignment")
@@ -744,4 +746,27 @@ model ApprovalRecord {
 
   @@index([prescriptionId, fieldIndex])
   @@index([organizationId, decidedAt])
+}
+
+// Phase Five E caregiver notification outbox with a consent gate (P5-31): a
+// row records an attempted caregiver notification and the gate's decision
+// (`ready` = every gate passed; `suppressed` + reason otherwise). There is NO
+// delivery channel in this build — a `ready` row is never sent.
+model NotificationOutbox {
+  id              String   @id @default(cuid())
+  organizationId  String
+  patientId       String
+  patient         Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  kind            String   // follow_up_due
+  caregiverLinkId String?
+  caregiverName   String   @default("")
+  status          String   // ready | suppressed
+  reason          String   @default("") // no_active_caregiver | no_granted_consent
+  consentRecordId String?
+  createdById     String?
+  createdBy       User?    @relation("NotificationCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt       DateTime @default(now())
+
+  @@index([patientId, kind])
+  @@index([organizationId, createdAt])
 }
