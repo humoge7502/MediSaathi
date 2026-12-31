@@ -3,6 +3,17 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - admin security digest (P3-19)
+
+Security monitoring, 2026-12-31:
+
+- Added `src/lib/security-digest.ts`: admin-only, organisation-scoped digest of security audit rows over a window (default 7 days, clamped 1..90) — `byAction` counts over a fixed allow-list (logins, failed logins, logouts, password changes, session revocations, staff role/deactivation changes, invitations, organisation registration), `failedLogins` volume by email (top 5, from the normalised email the failed-login row carries; corrupt metadata tolerated) and the newest 25 security events with a `metaUnreadable` flag.
+- Added `GET /api/audit/security?days=` (admin).
+- Added `tests/security-digest.test.ts` (6 tests / 37 assertions) and `docs/SECURITY_MONITORING.md`. No alerting, no notification, no UI.
+
+### Gates
+`bun run test` **876 tests / 62 files / 13 473 assertions, 0 fail**; `bun run typecheck`, `bun run lint` clean; API 673.
+
 ## [Unreleased] - CI repair: tracked-only web measurement, ruff fixes, migrate-diff path
 
 CI, 2026-12-31:
