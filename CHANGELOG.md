@@ -3,6 +3,17 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - read-only data-age inventory (P3-18)
+
+Privacy foundation, 2026-12-31:
+
+- Added `tools/retention_report.py`: a read-only (`?mode=ro`) SQLite data-age inventory for every table with a `createdAt` column — total/dated/null rows, age buckets (≤30 d, 31–365 d, >365 d, future) relative to `--now`, oldest/newest timestamps; tables without `createdAt` are listed as undated; `--json`; exit 2 on a missing DB. `make retention-report`.
+- It deletes nothing and applies no schedule: retention schedule, deletion/anonymisation workflow and legal hold remain NOT implemented (open privacy decision). `docs/DATA_RETENTION.md` written; `docs/PRIVACY_ARCHITECTURE.md` points to it.
+- Added `apps/api/tests/test_retention_report.py` (3 tests).
+
+### Gates
+`pytest` **673 passed** (+3); `bun run test` unchanged at 868 tests / 61 files / 13 440 assertions, 0 fail.
+
 ## [Unreleased] - per-organisation feature flags (P5-23)
 
 Platform foundation, 2026-12-31:

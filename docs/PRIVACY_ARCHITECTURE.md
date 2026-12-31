@@ -15,4 +15,6 @@ consent policy, retention schedule or data-protection impact assessment has been
 approved.
 
 Open privacy decisions remain in `docs/HUMAN_REQUIRED_DECISIONS.md`; retention
-and deletion workflows are **not implemented** (tracker P3-5).
+and deletion workflows are **not implemented** (tracker P3-5). Since 2026-12-31 a
+**read-only** data-age inventory exists (`tools/retention_report.py`, tracker
+P3-18, `docs/DATA_RETENTION.md`) — it deletes nothing and applies no schedule.

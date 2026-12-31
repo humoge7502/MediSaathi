@@ -10,7 +10,7 @@ PY ?= python3
 API_DIR := apps/api
 WEB_DIR := apps/web
 
-.PHONY: data-room-check setup test lint eval ablation audit data-check claims-check release-gate demo-check bake-judge run parity parity-py experiments experiments-quick evidence binder web web-build web-typecheck web-selftest web-test web-check web-e2e db-push docker container-pins prove-atomicity bench clean
+.PHONY: data-room-check retention-report setup test lint eval ablation audit data-check claims-check release-gate demo-check bake-judge run parity parity-py experiments experiments-quick evidence binder web web-build web-typecheck web-selftest web-test web-check web-e2e db-push docker container-pins prove-atomicity bench clean
 
 setup:            ## install contracts + api (editable) and dev deps
 	cd packages/contracts && $(PY) -m pip install -e . -q
@@ -45,6 +45,9 @@ data-check:       ## derived-data gates: one identity per drug, no brand keyed t
 	$(PY) tools/build_rule_registry.py --check
 	$(PY) tools/check_rule_registry.py --structural-only
 	$(PY) tools/build_strata_register.py --check
+
+retention-report: ## read-only data-age inventory of the product database (never deletes; docs/DATA_RETENTION.md)
+	$(PY) tools/retention_report.py
 
 data-room-check:  ## investor data-room index: every backticked location exists, no-path rows say ABSENT, the completeness summary equals a recount of its rows (P10-4)
 	$(PY) tools/check_data_room_index.py
