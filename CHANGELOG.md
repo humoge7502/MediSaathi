@@ -3,6 +3,14 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - follow-ups card in the Patients panel (P5-20/P5-21)
+
+Patient workflows, 2026-12-31:
+
+- The Patients panel shows the active patient's follow-ups from `GET /api/follow-ups` (counts line, list with status and due date, **Done** / **Cancel** per open item posting `POST /api/follow-ups/resolve`) and an add form (reason, optional due date) posting `POST /api/follow-ups`; a stale result for a previous active patient is ignored; skeleton (`aria-busy`) and unavailable states, notices through the existing `StatusLine`/`AlertLine`.
+- `e2e/product.spec.ts` drives add → `1 open · 0 done · 0 cancelled` → Mark done → `0 open · 1 done · 0 cancelled`; product + accessibility + WCAG 2.2 + theme run 50/50 passed.
+- No new unit tests — `bun run test` unchanged at 863 tests / 60 files / 13 392 assertions, 0 fail; `tsc`, `eslint`, `next build` clean; API 670.
+
 ## [Unreleased] - patient follow-up workflow (P5-20)
 
 Patient workflows, 2026-12-31:

@@ -2,7 +2,7 @@
 
 **Document ID:** WORK-FU-001
 **Date:** 2026-12-31
-**Status:** API implemented and tested; **no Patients-panel card yet** (API only).
+**Status:** API and the **Follow-ups card in the Patients panel** (P5-21) implemented and tested.
 
 > **What this is.** A clinician's follow-up task for a patient of their
 > organisation: a reason, an optional due date, and a one-shot resolution
@@ -34,8 +34,7 @@
 
 ## Not built
 
-- No Patients-panel card (the consent/care-team cards exist; follow-ups do not
-  have one yet).
+- The Patients-panel **Follow-ups** card (P5-21) lists the active patient's follow-ups, offers Done / Cancel per open item and an add form (reason + optional due date). No outcome-note input in the card yet.
 - No due-date reminders, notifications or overdue sweep; no link from the
   Overview/Insights analytics to follow-up status.
 - No edit/delete of a follow-up (append-and-resolve only).
