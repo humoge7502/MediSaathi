@@ -33,7 +33,7 @@ Exit codes: `0` every gate passes (shippable) · `1` at least one gate fails ·
 | `rule_approval` | Is every clinical rule approved by a named reviewer? (`tools/check_rule_registry.py`, commercial mode) | Human / clinical | **FAIL** — 23 rule families `draft`, T6 = 0 (HRD-12) |
 | `data_manifest` | Does `data/manifest.json` match the bytes on disk? (`ml/manifest.py:verify_manifest`) | Engineering | PASS |
 | `rule_registry_derived` | Is `data/rule_registry.json` derived from the shipped corpora and code? (`tools/build_rule_registry.py:diff_against_file`) | Engineering | PASS |
-| `migrations_safe` | Are the Prisma migrations additive (no `DROP TABLE`/`DELETE FROM`/`TRUNCATE`/`DROP COLUMN`) and does a `CREATE TABLE` exist for every schema model? | Engineering | PASS — 33 models, 3 migrations |
+| `migrations_safe` | Are the Prisma migrations additive (no `DROP TABLE`/`DELETE FROM`/`TRUNCATE`/`DROP COLUMN`) and does a `CREATE TABLE` exist for every schema model? | Engineering | PASS — 34 models, 4 migrations |
 | `route_guards` | Does every non-public `/api/**` route call `guard()`/`guardWith()` and honour its refusal (the “forbidden patient-data route” question)? | Engineering | PASS — 56 routes |
 
 Today the command prints:
