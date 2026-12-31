@@ -11,9 +11,10 @@
 > no email delivery or confirmation in this build — and registration records no
 > consent. After registering, the owner uses the workspace to set up branches
 > (`docs/ORGANISATION_BRANCHES.md`), invite staff (`docs/STAFF_INVITATIONS.md`),
-> and add patients (multi-patient registry, `docs/USER_WORKFLOWS.md`). There is
-> still no guided onboarding wizard/checklist, no role-based navigation, no
-> billing UI and no consent records. This playbook lists the manual, human-run
+> and add patients (multi-patient registry, `docs/USER_WORKFLOWS.md`). The Team
+> tab shows a derived **Getting started** checklist (branch, colleague, patient,
+> consent, verification — P8-2); there is still no guided wizard, no role-based
+> navigation and no billing UI. This playbook lists the manual, human-run
 > steps a controlled evaluation would still require — the legal and clinical
 > steps below are human decisions, not product features.
 
@@ -70,10 +71,11 @@
 
 ## Not available (gaps the mandate targets)
 
-Guided onboarding wizard/checklist, email delivery and email verification,
-consent records, role-based navigation, per-patient staff assignment,
-branch-scoped access, billing UI and payment collection — all absent or
-partial (tracker Phases Five/Eight/Nine). Billing has a backend foundation with
+Guided onboarding wizard (a derived five-step getting-started checklist exists
+in the Team tab, P8-2), email delivery and email verification, role-based
+navigation, branch-scoped access, billing UI and payment collection — all absent
+or partial (tracker Phases Five/Eight/Nine). Consent records and the per-patient
+care team exist in the API and the Patients panel. Billing has a backend foundation with
 payment collection disabled (`docs/BILLING_FOUNDATIONS.md`). An external pilot
 is **not** authorised: see `docs/RELEASE_READINESS.md` (NOT READY FOR EXTERNAL
 PILOT).

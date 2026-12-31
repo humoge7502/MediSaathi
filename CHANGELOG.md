@@ -3,6 +3,18 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - getting-started checklist (P8-2)
+
+Onboarding, 2026-12-30:
+
+- Added `getOnboardingStatus` in `src/lib/onboarding.ts`: five setup steps derived from organisation-scoped counts — branch > 0, staff > 1, patient > 0, consent record > 0, claimed prescription > 0 — with `doneCount`/`total`/`allDone`. Nothing is stored; aggregate counts only.
+- Added `GET /api/onboarding` (`read`).
+- The Team panel gains a **Getting started** card (n of 5 steps done; Done · count / To do · hint per step; skeleton `aria-busy` while loading, unavailable message on failure).
+- Added `tests/onboarding.test.ts` (4 tests / 28 assertions); `e2e/team.spec.ts` asserts the card.
+
+### Gates
+`bun run test` **858 tests / 59 files / 13 334 assertions, 0 fail**; `bun run typecheck` and `bun run lint` clean; API 652.
+
 ## [Unreleased] - care team UI in the Patients panel (P5-19)
 
 Patient workflows, 2026-12-30:
