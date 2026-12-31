@@ -167,7 +167,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 
 | ID | Task | Status | Evidence |
 |---|---|---|---|
-| P7-1 | Full suite green | **TESTED** | API 673; web **870 tests / 61 files / 13 437 assertions**; test runner uses `--isolate=global` (RES-67); tsc + eslint; parity 164/164 v13; selftest 18/18; eval gate passed |
+| P7-1 | Full suite green | **TESTED** | API 673; web **870 tests / 61 files / 13 436 assertions**; test runner uses `--isolate=global` (RES-67); tsc + eslint; parity 164/164 v13; selftest 18/18; eval gate passed |
 | P7-2 | Process-global rate limiter test isolation | **TESTED** | `apps/api/tests/conftest.py` autouse fixture; full suite 577 in one run (`7527104`) |
 | P7-3 | Documented counts derived, not hand-typed | **TESTED** | `tools/check_claims.py --tier api|web` both OK after each count move |
 | P7-4 | CI green on PR #1 | **TESTED** | PR #1 head `37c7ee1`: run `52105902594` **success** after one rerun — the first attempt failed only `e2e/pwa-delivery.spec.ts` ("a reminder … is not announced again on reopen"), a time-window-dependent headed test documented as needing a dose 2–180 min ahead of the real clock; it passed on rerun with no code change (a flake, recorded). Earlier head `9ddc5c2` was green too (run `52104855337`). `mergeable: MERGEABLE`, `mergeStateStatus: CLEAN`. Resolved by merging origin/master (LF dataset hashing, licence detection), fixing demo-check for the H-09 gate, and regenerating the manifest (`59d936cad6bacd07`). |
@@ -221,7 +221,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 
 | Question | Answer, 2026-12-31 |
 |---|---|
-| Do the software gates pass on this branch? | **Yes** — API 673, web 870 / 61 files / 13 437 assertions, parity 164/164, eval gate, claims gates, lint, typecheck, next build |
+| Do the software gates pass on this branch? | **Yes** — API 673, web 870 / 61 files / 13 436 assertions, parity 164/164, eval gate, claims gates, lint, typecheck, next build |
 | Is the branch mergeable into master? | **Yes** — PR #1 `MERGEABLE`/`CLEAN`, CI run `52763588084` **success** on head `bb57bf4` (master was merged in, not force-pushed; the PR itself has **not** been merged) |
 | Can the product be sold? | **No** — 7 of 8 clinical datasets blocked by licence; HRD-01..09 unresolved |
 | Is a child still screened against adult maxima? | **No** (both tiers refuse since `6acaed9`/`b105d74`) — but the boundary is not clinically approved (HRD-10) |
