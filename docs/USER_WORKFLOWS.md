@@ -48,13 +48,14 @@
   (`docs/SECURITY_ARCHITECTURE.md`); **self-service organisation registration**
   (public `/register` → `POST /api/auth/register`, P8-1,
   `docs/ONBOARDING_PLAYBOOK.md`); **consent record register** (append-only
-  `ConsentRecord`, `GET/POST /api/consents`, API-only, not enforced and no
-  policy — P5-16, `docs/global-platform/PRIVACY_ARCHITECTURE.md` §6);
+  `ConsentRecord`, `GET/POST /api/consents`, plus a consent card in the
+  Patients panel, not enforced and no policy — P5-16/P5-17,
+  `docs/global-platform/PRIVACY_ARCHITECTURE.md` §6);
   **escalation routing** to a same-organisation reviewer (P5-15,
   `docs/REVIEW_WORKFLOW.md`).
 - **Absent:** email delivery and email verification, role-based navigation,
-  branch-scoped access, per-patient staff assignment, consent UI or consent
-  enforcement, patient delete, escalation notifications. See tracker Phase
+  branch-scoped access, per-patient staff assignment, consent enforcement or a
+  consent policy, patient delete, escalation notifications. See tracker Phase
   Five.
 
 ## 3. Roles (implemented by capability gate, provisional policy HRD-18)
@@ -67,8 +68,8 @@ capabilities `read`, `care_write`, `clinical_write`, `admin`
 
 Guided onboarding wizard/checklist (organisation registration itself exists at
 `/register`); billing is foundation-only (models, service, disabled provider,
-admin read route — no payment collection); consent UI, consent enforcement and
-any consent policy/retention schedule (a consent record register exists in the
-API); per-patient staff assignment; branch-scoped access (branch assignment is
+admin read route — no payment collection); consent enforcement and any consent
+policy/retention schedule (a consent record register and its Patients-panel
+card exist); per-patient staff assignment; branch-scoped access (branch assignment is
 a label); patient delete (edit exists in the Patients tab); email delivery or
 verification; escalation notifications.

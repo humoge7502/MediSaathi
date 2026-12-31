@@ -3,6 +3,18 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - consent records UI in the Patients panel (P5-16/P5-17)
+
+Patient workflows, 2026-12-30:
+
+- The Patients panel now shows the active patient's consent summary (current state, policy version and decision count per type) from `GET /api/consents` and a form to record a decision `{type, status: granted|withdrawn, policyVersion, note?}` through `POST /api/consents`.
+- A consent result fetched for a previous active patient is treated as not loaded; a skeleton (`aria-busy`) shows while loading and an unavailable message on failure. The panel's existing `StatusLine`/`AlertLine` announce the result and any refusal.
+- `e2e/product.spec.ts` records a consent decision through the UI and asserts the summary changes to `Granted · clinic-consent-e2e` (product 17/17; combined browser run 50/50).
+- Not built: consent enforcement, withdrawal sweep, retention schedule.
+
+### Gates
+`bun run test` unchanged at 850 tests / 57 files / 13 262 assertions, 0 fail (no new unit tests); `bun run typecheck`, `bun run lint` and `next build` clean; API 652.
+
 ## [Unreleased] - consent record register (P5-16)
 
 Patient workflows, 2026-12-30:
