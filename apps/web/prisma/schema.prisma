@@ -409,6 +409,7 @@ model User {
   routedEscalations   ConfirmQueueItem[] @relation("QueueEscalationRoute")
   followUpsCreated   FollowUp[] @relation("FollowUpCreator")
   followUpsCompleted FollowUp[] @relation("FollowUpCompleter")
+  featureFlagsUpdated FeatureFlag[] @relation("FeatureFlagUpdater")
   queueComments  QueueComment[]
   recordedConsents ConsentRecord[] @relation("ConsentRecorder")
   careAssignments PatientCareAssignment[] @relation("PatientCareAssignment")
@@ -681,4 +682,21 @@ model FollowUp {
 
   @@index([patientId, status])
   @@index([organizationId, status])
+}
+
+// Phase Five G platform foundation (P5-23): per-organisation feature flags.
+// Only keys in the code catalogue (src/lib/feature-flags.ts) can be set; a
+// "planned" flag cannot be enabled until the behaviour it names exists.
+model FeatureFlag {
+  id             String   @id @default(cuid())
+  organizationId String
+  key            String
+  enabled        Boolean  @default(false)
+  updatedById    String?
+  updatedBy      User?    @relation("FeatureFlagUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([organizationId, key])
+  @@index([organizationId])
 }

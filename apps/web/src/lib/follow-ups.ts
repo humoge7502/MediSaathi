@@ -12,6 +12,7 @@
 import { db } from "@/lib/db";
 import { audit } from "@/lib/api-helpers";
 import { roleAllows } from "@/lib/auth-gate";
+import { isFeatureEnabled } from "@/lib/feature-flags";
 import type { Principal } from "@/lib/session";
 
 export class FollowUpError extends Error {
@@ -149,6 +150,11 @@ export async function createFollowUp(
   input: { patientId?: unknown; reason?: unknown; dueAt?: unknown },
 ): Promise<{ followUp: FollowUpView }> {
   requireClinical(principal);
+  // P5-23: `follow_ups.create` (available, default on) can be switched off by an
+  // admin; existing follow-ups stay readable and resolvable.
+  if (!(await isFeatureEnabled(principal.organizationId, "follow_ups.create"))) {
+    throw new FollowUpError("Follow-ups are disabled for this organisation", 403);
+  }
   const patientId = await patientInOrg(principal, input.patientId);
   const reason = cleanText(input.reason, "reason", MAX_FOLLOW_UP_REASON, true);
   const dueAt = parseDueAt(input.dueAt);
