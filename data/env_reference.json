@@ -1,0 +1,337 @@
+{
+  "schema": "env-reference-v1",
+  "scan_roots": [
+    "apps/api/app",
+    "apps/web/src",
+    "apps/web/scripts",
+    "apps/web/e2e",
+    "tools"
+  ],
+  "variables": {
+    "MEDISAATHI_ADMIN_TOKEN": {
+      "referenced_in": [
+        "apps/web/src/app/api/seed/route.ts"
+      ],
+      "in_env_example": true,
+      "in_compose": true
+    },
+    "MEDISAATHI_AI_MODEL": {
+      "referenced_in": [
+        "apps/web/src/lib/ai/model-config.ts"
+      ],
+      "in_env_example": true,
+      "in_compose": true
+    },
+    "MEDISAATHI_ALLOW_DEMO_RESET": {
+      "referenced_in": [
+        "apps/web/src/app/api/seed/route.ts"
+      ],
+      "in_env_example": true,
+      "in_compose": true
+    },
+    "MEDISAATHI_API_AUTH_DEV_OPEN": {
+      "referenced_in": [
+        "apps/api/app/api_auth.py",
+        "tools/bake_judge_cache.py",
+        "tools/bench.py",
+        "tools/demo_check.py"
+      ],
+      "in_env_example": true,
+      "in_compose": true
+    },
+    "MEDISAATHI_API_KEY": {
+      "referenced_in": [
+        "apps/api/app/api_auth.py"
+      ],
+      "in_env_example": true,
+      "in_compose": true
+    },
+    "MEDISAATHI_AUTH_DEV_OPEN": {
+      "referenced_in": [
+        "apps/web/scripts/auth-e2e-server.mjs",
+        "apps/web/src/app/api/status/route.ts",
+        "apps/web/src/lib/auth-gate.ts"
+      ],
+      "in_env_example": false,
+      "in_compose": false
+    },
+    "MEDISAATHI_AUTH_REQUIRED": {
+      "referenced_in": [
+        "apps/web/src/lib/session.ts"
+      ],
+      "in_env_example": false,
+      "in_compose": false
+    },
+    "MEDISAATHI_BUILD_TAG": {
+      "referenced_in": [
+        "tools/bake_judge_cache.py"
+      ],
+      "in_env_example": true,
+      "in_compose": false
+    },
+    "MEDISAATHI_CORS": {
+      "referenced_in": [
+        "apps/api/app/main.py"
+      ],
+      "in_env_example": true,
+      "in_compose": true
+    },
+    "MEDISAATHI_DATA_DIR": {
+      "referenced_in": [
+        "apps/api/app/routers/api.py",
+        "apps/api/app/safety/dosing.py",
+        "apps/api/app/safety/engine.py"
+      ],
+      "in_env_example": true,
+      "in_compose": false
+    },
+    "MEDISAATHI_DB_PATH": {
+      "referenced_in": [
+        "apps/api/app/consent.py",
+        "apps/api/app/db.py",
+        "apps/api/app/queue.py",
+        "apps/api/app/rate_store.py",
+        "apps/api/app/store.py",
+        "tools/bench.py",
+        "tools/prove_tally_atomicity.py",
+        "tools/prove_wal_boot_order.py"
+      ],
+      "in_env_example": true,
+      "in_compose": true
+    },
+    "MEDISAATHI_DISABLE_MODEL_EGRESS": {
+      "referenced_in": [
+        "apps/api/app/vision.py",
+        "apps/web/src/lib/ai/copilot.ts",
+        "apps/web/src/lib/ai/evals.ts",
+        "apps/web/src/lib/ai/extraction.ts"
+      ],
+      "in_env_example": true,
+      "in_compose": true
+    },
+    "MEDISAATHI_E2E_PASSWORD": {
+      "referenced_in": [
+        "apps/web/scripts/auth-e2e-server.mjs"
+      ],
+      "in_env_example": false,
+      "in_compose": false
+    },
+    "MEDISAATHI_ENABLE_PAYMENT_COLLECTION": {
+      "referenced_in": [
+        "apps/web/scripts/auth-e2e-server.mjs",
+        "apps/web/src/lib/billing/provider.ts"
+      ],
+      "in_env_example": false,
+      "in_compose": false
+    },
+    "MEDISAATHI_ENV": {
+      "referenced_in": [
+        "apps/web/src/app/api/seed/route.ts"
+      ],
+      "in_env_example": false,
+      "in_compose": true
+    },
+    "MEDISAATHI_EVAL_REUSE_MS": {
+      "referenced_in": [
+        "apps/web/src/app/api/evals/route.ts",
+        "apps/web/src/proxy.ts"
+      ],
+      "in_env_example": true,
+      "in_compose": true
+    },
+    "MEDISAATHI_JUDGE_OPEN": {
+      "referenced_in": [
+        "apps/api/app/routers/judge.py"
+      ],
+      "in_env_example": true,
+      "in_compose": true
+    },
+    "MEDISAATHI_MAX_BODY_BYTES": {
+      "referenced_in": [
+        "apps/api/app/bounded_body.py"
+      ],
+      "in_env_example": true,
+      "in_compose": false
+    },
+    "MEDISAATHI_MAX_BODY_KB": {
+      "referenced_in": [
+        "apps/web/src/lib/api-helpers.ts"
+      ],
+      "in_env_example": true,
+      "in_compose": true
+    },
+    "MEDISAATHI_MEASURE_BASE": {
+      "referenced_in": [
+        "apps/web/scripts/firstload.mjs"
+      ],
+      "in_env_example": false,
+      "in_compose": false
+    },
+    "MEDISAATHI_RATE_DB_PATH": {
+      "referenced_in": [
+        "apps/api/app/middleware_security.py",
+        "apps/api/app/rate_store.py"
+      ],
+      "in_env_example": false,
+      "in_compose": false
+    },
+    "MEDISAATHI_RATE_FAMILY": {
+      "referenced_in": [
+        "apps/web/src/proxy.ts"
+      ],
+      "in_env_example": true,
+      "in_compose": true
+    },
+    "MEDISAATHI_RATE_FAMILY_WINDOW": {
+      "referenced_in": [
+        "apps/web/src/proxy.ts"
+      ],
+      "in_env_example": true,
+      "in_compose": true
+    },
+    "MEDISAATHI_RATE_KEY_SECRET": {
+      "referenced_in": [
+        "apps/api/app/middleware_security.py",
+        "apps/api/app/rate_store.py",
+        "apps/web/src/lib/rate-config.ts",
+        "apps/web/src/lib/rate-store.ts",
+        "apps/web/src/proxy.ts"
+      ],
+      "in_env_example": true,
+      "in_compose": true
+    },
+    "MEDISAATHI_RATE_LOGIN": {
+      "referenced_in": [
+        "apps/web/src/proxy.ts"
+      ],
+      "in_env_example": true,
+      "in_compose": true
+    },
+    "MEDISAATHI_RATE_LOGIN_WINDOW": {
+      "referenced_in": [
+        "apps/web/src/proxy.ts"
+      ],
+      "in_env_example": true,
+      "in_compose": true
+    },
+    "MEDISAATHI_RATE_READ": {
+      "referenced_in": [
+        "apps/api/app/middleware_security.py",
+        "apps/web/src/proxy.ts",
+        "tools/bench.py"
+      ],
+      "in_env_example": true,
+      "in_compose": true
+    },
+    "MEDISAATHI_RATE_READ_WINDOW": {
+      "referenced_in": [
+        "apps/api/app/middleware_security.py",
+        "apps/web/src/proxy.ts"
+      ],
+      "in_env_example": true,
+      "in_compose": true
+    },
+    "MEDISAATHI_RATE_REGISTER": {
+      "referenced_in": [
+        "apps/web/src/proxy.ts"
+      ],
+      "in_env_example": true,
+      "in_compose": false
+    },
+    "MEDISAATHI_RATE_REGISTER_WINDOW": {
+      "referenced_in": [
+        "apps/web/src/proxy.ts"
+      ],
+      "in_env_example": true,
+      "in_compose": false
+    },
+    "MEDISAATHI_RATE_STORE": {
+      "referenced_in": [
+        "apps/api/app/middleware_security.py",
+        "apps/api/app/rate_store.py",
+        "apps/web/src/lib/rate-config.ts",
+        "apps/web/src/lib/rate-store.ts",
+        "apps/web/src/proxy.ts"
+      ],
+      "in_env_example": true,
+      "in_compose": true
+    },
+    "MEDISAATHI_RATE_WRITE": {
+      "referenced_in": [
+        "apps/api/app/middleware_security.py",
+        "apps/web/src/proxy.ts",
+        "tools/bench.py"
+      ],
+      "in_env_example": true,
+      "in_compose": true
+    },
+    "MEDISAATHI_RATE_WRITE_WINDOW": {
+      "referenced_in": [
+        "apps/api/app/middleware_security.py",
+        "apps/web/src/proxy.ts"
+      ],
+      "in_env_example": true,
+      "in_compose": true
+    },
+    "MEDISAATHI_TRUST_PROXY": {
+      "referenced_in": [
+        "apps/api/app/middleware_security.py",
+        "apps/web/src/proxy.ts"
+      ],
+      "in_env_example": true,
+      "in_compose": true
+    },
+    "MEDISAATHI_VISION_BACKOFF_CAP_S": {
+      "referenced_in": [
+        "apps/api/app/vision.py"
+      ],
+      "in_env_example": false,
+      "in_compose": false
+    },
+    "MEDISAATHI_VISION_BASE_URL": {
+      "referenced_in": [
+        "apps/api/app/vision.py"
+      ],
+      "in_env_example": true,
+      "in_compose": true
+    },
+    "MEDISAATHI_VISION_KEY": {
+      "referenced_in": [
+        "apps/api/app/routers/api.py",
+        "apps/api/app/vision.py"
+      ],
+      "in_env_example": true,
+      "in_compose": true
+    },
+    "MEDISAATHI_VISION_MAX_ATTEMPTS": {
+      "referenced_in": [
+        "apps/api/app/vision.py"
+      ],
+      "in_env_example": false,
+      "in_compose": false
+    },
+    "MEDISAATHI_VISION_MODEL": {
+      "referenced_in": [
+        "apps/api/app/vision.py"
+      ],
+      "in_env_example": true,
+      "in_compose": true
+    },
+    "MEDISAATHI_VISION_TIMEOUT_S": {
+      "referenced_in": [
+        "apps/api/app/vision.py"
+      ],
+      "in_env_example": true,
+      "in_compose": false
+    },
+    "NEXT_PUBLIC_SITE_URL": {
+      "referenced_in": [
+        "apps/web/src/app/layout.tsx",
+        "apps/web/src/app/robots.ts",
+        "apps/web/src/app/sitemap.ts"
+      ],
+      "in_env_example": true,
+      "in_compose": true
+    }
+  }
+}

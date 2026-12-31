@@ -113,6 +113,11 @@ jobs:
         # (tracker P10-4). It proves the index is true, not that the company is
         # investable: the corporate absences in the index are facts.
         run: python tools/check_data_room_index.py
+      - name: Environment-reference register matches the code
+        # tools/build_env_reference.py scans MEDISAATHI_*/NEXT_PUBLIC_* in the code and
+        # keeps data/env_reference.json + docs/ENVIRONMENT_REFERENCE.md in step with it
+        # (tracker P5-26). A new variable with no register entry fails the build.
+        run: python tools/build_env_reference.py --check
       - name: Experiments (E-A..E-H, quick) - evidence spine smoke
         run: python tools/run_experiments.py --all --quick --json > /dev/null
       - name: Regimen corpus (mechanism A+B) rebuilds and verifies

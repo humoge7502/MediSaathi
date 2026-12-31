@@ -3,6 +3,17 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - environment-reference register (P5-26)
+
+Configuration management, 2026-12-31:
+
+- Added `tools/build_env_reference.py`: scans `MEDISAATHI_*`/`NEXT_PUBLIC_*` names in the code, records where each is referenced and whether it also appears in `.env.example` / `apps/web/.env.example` / `docker-compose.yml`; writes `data/env_reference.json` and the generated `docs/ENVIRONMENT_REFERENCE.md`. `--check` fails on drift; `make env-reference-check`; CI step in the API job.
+- 41 variables recorded; the doc lists the 12 that are read by code but appear in neither example file nor compose (a visible gap, not a documentation claim).
+- Added `apps/api/tests/test_env_reference.py` (6 tests).
+
+### Gates
+`pytest` **682 passed** (+6); `ruff check` clean; `bun run test` unchanged at 878 tests / 63 files / 13 486 assertions, 0 fail.
+
 ## [Unreleased] - API version contract on both tiers (P5-25)
 
 Platform foundation, 2026-12-31:
