@@ -99,6 +99,16 @@ test("workspace opens with all ten sections and can create/select a patient", as
   const careSection = page.getByRole("region", { name: "Care team" });
   await expect(careSection).toBeVisible();
   await expect(careSection.getByText("No care-team members assigned yet.")).toBeVisible();
+  // P5-20: add a follow-up for the active patient and resolve it as done.
+  const followUpSection = page.getByRole("region", { name: "Follow-ups" });
+  await expect(followUpSection).toBeVisible();
+  await followUpSection.getByLabel("Follow-up reason").fill("Call about side effects");
+  await followUpSection.getByRole("button", { name: "Add follow-up" }).click();
+  await expect(page.getByText("Follow-up added.")).toBeVisible();
+  await expect(followUpSection.getByText("1 open · 0 done · 0 cancelled")).toBeVisible();
+  await followUpSection.getByRole("button", { name: "Mark done: Call about side effects" }).click();
+  await expect(page.getByText("Follow-up marked done.")).toBeVisible();
+  await expect(followUpSection.getByText("0 open · 1 done · 0 cancelled")).toBeVisible();
   // The Insights tab carries both the patient adherence view and the read-only
   // organisation operations panel. The panel still renders when the newly
   // selected patient has no adherence data yet.

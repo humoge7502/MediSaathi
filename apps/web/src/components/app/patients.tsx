@@ -67,6 +67,22 @@ interface ReviewerOption {
   role: string;
 }
 
+interface FollowUpRow {
+  id: string;
+  reason: string;
+  dueAt: string | null;
+  status: "open" | "done" | "cancelled";
+  createdAt: string;
+  completedAt: string | null;
+  outcomeNote: string;
+}
+
+interface FollowUpListResult {
+  patientId: string;
+  followUps: FollowUpRow[];
+  counts: { open: number; done: number; cancelled: number };
+}
+
 const CONSENT_TYPES = ["care_management", "caregiver_sharing", "follow_up_contact"] as const;
 
 function consentTypeLabel(type: string): string {
@@ -109,6 +125,11 @@ export function PatientsPanel() {
   const [careTeamFailed, setCareTeamFailed] = useState(false);
   const [reviewers, setReviewers] = useState<ReviewerOption[]>([]);
   const [careMemberId, setCareMemberId] = useState("");
+  // P5-20 follow-up tasks for the active patient.
+  const [followUps, setFollowUps] = useState<FollowUpListResult | null>(null);
+  const [followUpsFailed, setFollowUpsFailed] = useState(false);
+  const [followReason, setFollowReason] = useState("");
+  const [followDue, setFollowDue] = useState("");
 
   const activePatientId = data?.activePatientId ?? null;
 
@@ -138,6 +159,24 @@ export function PatientsPanel() {
       })
       .catch(() => {
         if (!cancelled) setCareTeamFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activePatientId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!activePatientId) return;
+    api<FollowUpListResult>(`/api/follow-ups?patientId=${encodeURIComponent(activePatientId)}`)
+      .then((r) => {
+        if (!cancelled) {
+          setFollowUps(r);
+          setFollowUpsFailed(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setFollowUpsFailed(true);
       });
     return () => {
       cancelled = true;
@@ -302,6 +341,50 @@ export function PatientsPanel() {
     }
   }
 
+  async function refreshFollowUps(patientId: string) {
+    setFollowUps(await api<FollowUpListResult>(`/api/follow-ups?patientId=${encodeURIComponent(patientId)}`));
+  }
+
+  async function createFollowUp(e: React.FormEvent) {
+    e.preventDefault();
+    if (!activePatientId) return;
+    setBusy(true);
+    setNotice(null);
+    setError(null);
+    try {
+      const body: Record<string, unknown> = {
+        patientId: activePatientId,
+        reason: followReason.trim(),
+      };
+      if (followDue) body.dueAt = followDue;
+      await post("/api/follow-ups", body);
+      setNotice("Follow-up added.");
+      setFollowReason("");
+      setFollowDue("");
+      await refreshFollowUps(activePatientId);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not add the follow-up");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function resolveFollowUp(followUpId: string, status: "done" | "cancelled") {
+    if (!activePatientId) return;
+    setBusy(true);
+    setNotice(null);
+    setError(null);
+    try {
+      await post("/api/follow-ups/resolve", { followUpId, status });
+      setNotice(status === "done" ? "Follow-up marked done." : "Follow-up cancelled.");
+      await refreshFollowUps(activePatientId);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not resolve the follow-up");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function recordConsent(e: React.FormEvent) {
     e.preventDefault();
     if (!activePatientId) return;
@@ -350,6 +433,8 @@ export function PatientsPanel() {
   // from the previous active patient is treated as "not loaded yet".
   const currentConsents = consents && consents.patientId === activePatientId ? consents : null;
   const currentCareTeam = careTeam && careTeam.patientId === activePatientId ? careTeam : null;
+  const currentFollowUps =
+    followUps && followUps.patientId === activePatientId ? followUps : null;
 
   return (
     <div className="space-y-6">
@@ -361,7 +446,8 @@ export function PatientsPanel() {
           and reviewer accounts, and the selected patient is re-verified against your organisation on every request.
           The verify screen still asks for visit contexts explicitly; profile contexts here are stored for the patient
           record and family view. Each patient row can be corrected with <strong>Edit</strong>; the audit records the
-          changed field names only. Consent decisions and the care team for the active patient are below.
+          changed field names only. Consent decisions, the care team and follow-up tasks for the active patient are
+          below.
         </p>
         <div className="mt-3 flex flex-col">
           <StatusLine text={notice} />
@@ -775,6 +861,112 @@ export function PatientsPanel() {
                 style={{ background: "var(--vy-pine)" }}
               >
                 {busy ? "Saving…" : "Record consent"}
+              </button>
+            </form>
+          </>
+        )}
+      </section>
+
+      <section aria-label="Follow-ups" className="vy-hairline-card p-5">
+        <h3 className="vy-serif text-lg">Follow-ups</h3>
+        <p className="mt-1 max-w-3xl text-xs text-muted-foreground">
+          Follow-up tasks for the active patient. A coordination record only — no reminder is sent and no workflow
+          is gated on them.
+        </p>
+        {!activePatientId ? (
+          <p className="mt-3 text-xs text-muted-foreground">
+            Select or add a patient to see and add follow-ups.
+          </p>
+        ) : followUpsFailed ? (
+          <p className="mt-3 text-xs text-muted-foreground">Follow-ups are unavailable right now.</p>
+        ) : currentFollowUps === null ? (
+          <div className="mt-3 space-y-2" aria-busy="true">
+            <Skeleton className="h-3 w-full" />
+            <Skeleton className="h-3 w-4/5" />
+          </div>
+        ) : (
+          <>
+            <p className="mt-2 text-xs text-muted-foreground">
+              {currentFollowUps.counts.open} open · {currentFollowUps.counts.done} done ·{" "}
+              {currentFollowUps.counts.cancelled} cancelled
+            </p>
+            {currentFollowUps.followUps.length === 0 ? (
+              <p className="mt-2 text-xs text-muted-foreground">No follow-ups yet.</p>
+            ) : (
+              <ul className="mt-2 space-y-1 text-xs">
+                {currentFollowUps.followUps.map((f) => (
+                  <li
+                    key={f.id}
+                    className="flex flex-wrap items-center justify-between gap-2 border-b pb-1 last:border-0 last:pb-0"
+                  >
+                    <span className="min-w-0">
+                      <span className="break-words font-medium">{f.reason}</span>{" "}
+                      <span className="text-muted-foreground">
+                        · {f.status}
+                        {f.dueAt ? ` · due ${f.dueAt.slice(0, 10)}` : ""}
+                      </span>
+                    </span>
+                    {f.status === "open" && (
+                      <span className="flex gap-2">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void resolveFollowUp(f.id, "done")}
+                          aria-label={`Mark done: ${f.reason}`}
+                          className="rounded-full border px-4 py-1.5 text-xs font-semibold transition-colors hover:bg-secondary disabled:opacity-40"
+                        >
+                          Done
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void resolveFollowUp(f.id, "cancelled")}
+                          aria-label={`Cancel: ${f.reason}`}
+                          className="rounded-full border px-4 py-1.5 text-xs font-semibold transition-colors hover:bg-secondary disabled:opacity-40"
+                        >
+                          Cancel
+                        </button>
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <form onSubmit={createFollowUp} aria-label="Add follow-up" className="mt-4 space-y-3">
+              <div className="flex flex-wrap items-end gap-3">
+                <div className="min-w-[16rem] flex-1">
+                  <label htmlFor="followup-reason" className="text-xs font-medium">
+                    Follow-up reason
+                  </label>
+                  <input
+                    id="followup-reason"
+                    required
+                    maxLength={200}
+                    value={followReason}
+                    onChange={(e) => setFollowReason(e.target.value)}
+                    className="mt-1 w-full rounded-full border bg-background px-3 py-1.5 text-xs outline-none focus:ring-2 focus:ring-[color:var(--ring)]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="followup-due" className="text-xs font-medium">
+                    Due date (optional)
+                  </label>
+                  <input
+                    id="followup-due"
+                    type="date"
+                    value={followDue}
+                    onChange={(e) => setFollowDue(e.target.value)}
+                    className="mt-1 rounded-full border bg-background px-3 py-1.5 text-xs outline-none focus:ring-2 focus:ring-[color:var(--ring)]"
+                  />
+                </div>
+              </div>
+              <button
+                type="submit"
+                disabled={busy || !followReason.trim()}
+                className="rounded-full px-5 py-2 text-sm font-semibold text-white transition-transform hover:scale-[1.02] disabled:opacity-40"
+                style={{ background: "var(--vy-pine)" }}
+              >
+                Add follow-up
               </button>
             </form>
           </>
