@@ -142,7 +142,7 @@ register to close.
 | Attribution for CC BY sources (DS-02, DS-05, DS-08, DS-10) | `NOTICE` | **Present and accurate** |
 | MIT at root must not imply data coverage | `NOTICE` §"Attribution by source" | **Present** — `NOTICE` states MIT covers code only |
 | Full upstream licence texts | `data/LICENSES/` | **Absent** — required to satisfy CC BY properly |
-| Per-row provenance for mixed tables | DS-01, DS-03, DS-08 | **Partial** — DS-04 and DS-08 have it; DS-01 and DS-03 do not |
+| Per-row provenance for mixed tables | DS-01, DS-03, DS-08 | **Partial** — DS-04 and DS-08 have it; DS-01 has a `source` label measured in `data/strata_register.json` (2,218/606/12) that does not reconcile with the recorded upstream counts (HRD-01); DS-03 is citation-tag partial (571 untagged, HRD-03) |
 | A gate preventing silent dataset accretion | `tools/check_dataset_approval.py` | **Present** — wired into `make data-check` |
 | Share-alike propagation disclosed downstream | `NOTICE` | **Present** |
 

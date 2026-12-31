@@ -100,6 +100,12 @@ jobs:
         run: |
           python tools/build_rule_registry.py --check
           python tools/check_rule_registry.py --structural-only
+      - name: Commingled strata register matches the provenance columns
+        # data/strata_register.json records which rows of brands.csv (source) and
+        # salad_confusables.csv (type) belong to which upstream family, so a future
+        # commercial build can filter a stratum out without a rebuild (tracker P1-10).
+        # It decides no licence question: HRD-01 / HRD-08 stay open.
+        run: python tools/build_strata_register.py --check
       - name: Experiments (E-A..E-H, quick) - evidence spine smoke
         run: python tools/run_experiments.py --all --quick --json > /dev/null
       - name: Regimen corpus (mechanism A+B) rebuilds and verifies

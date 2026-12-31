@@ -36,10 +36,10 @@
 | **Derivative restrictions** | Unknown |
 | **Redistribution** | `sources.json` records `"unverified"` |
 | **Influences clinical output** | **Yes** — identity resolution, the first step of every clinical function |
-| **Row-level provenance** | **Absent.** The 1,498 catalogue rows and 1,338 DataPack rows are commingled with no marker |
+| **Row-level provenance** | **Present (2026-12-30), but the label does not reconcile.** Every row carries `source`; `data/strata_register.json` measures 2,218 Jan-Aushadhi-family rows (54 label values), 606 `Indian market brand (MRP approx)` and 12 `MediSaathi curated`, 0 unclassified. **Caveat:** that 2,218/618 split does not reconcile with `sources.json`'s "1,498 PMBJP UNION +1,338 DataPack" summary, so the label is a discriminator, not proof of upstream origin (HRD-01) |
 | **Approval status** | `PENDING_LEGAL_REVIEW` |
 | **Human decision** | HRD-01 |
-| **Remediation** | Obtain written PMBJP terms; or add a per-row provenance column so the catalogue stratum can be removed and identity resolution rebuilt |
+| **Remediation** | Obtain written PMBJP terms; or reconcile the `source` label with the upstream counts (why 2,218 rows carry a Jan-Aushadhi-family label against a recorded 1,498-row PMBJP input) so the catalogue stratum can be removed by filtering and identity resolution rebuilt |
 
 ### DS-02 — Interaction corpus
 

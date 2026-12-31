@@ -3,6 +3,17 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - commingled strata register (P1-10)
+
+Data licensing, 2026-12-30:
+
+- Added `tools/build_strata_register.py`, which derives `data/strata_register.json` from the provenance columns of the two commingled tables: `brands.csv` `source` (2,836 rows = 2,218 `jan_aushadhi_family` across 54 label values + 606 `indian_market_brand` + 12 `medisaathi_curated`, 0 unclassified) and `salad_confusables.csv` `type` (318 = 196 `ismp_derived` + 122 `repo_derived`, 0 unclassified), with a sha256 per file. `--check` fails when the committed register drifts from the files or a row carries an unrecognised provenance value; wired into `make data-check` and CI.
+- Finding recorded in `docs/DATASET_REGISTER.md`, `docs/DATA_LICENSING_MATRIX.md` and `docs/HUMAN_REQUIRED_DECISIONS.md` (HRD-01): the brands `source` label does **not** reconcile with `sources.json`'s 1,498 PMBJP + 1,338 DataPack summary, so it is a discriminator, not proof of upstream origin. HRD-01 / HRD-08 remain open; no licence decision is made and no commercial build switch is added.
+- Added `apps/api/tests/test_strata_register.py` (6 tests).
+
+### Gates
+`pytest` **658 passed** (+6); `bun run test` unchanged at 858 tests / 59 files / 13 334 assertions, 0 fail; `make data-check` and the new CI step pass.
+
 ## [Unreleased] - getting-started checklist (P8-2)
 
 Onboarding, 2026-12-30:
@@ -13,7 +24,7 @@ Onboarding, 2026-12-30:
 - Added `tests/onboarding.test.ts` (4 tests / 28 assertions); `e2e/team.spec.ts` asserts the card.
 
 ### Gates
-`bun run test` **858 tests / 59 files / 13 334 assertions, 0 fail**; `bun run typecheck` and `bun run lint` clean; API 652.
+`bun run test` **858 tests / 59 files / 13 334 assertions, 0 fail**; `bun run typecheck` and `bun run lint` clean; API 658.
 
 ## [Unreleased] - care team UI in the Patients panel (P5-19)
 

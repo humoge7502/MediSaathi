@@ -51,7 +51,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 | P1-7 | Clinical data provenance | **TESTED** | `docs/CLINICAL_DATA_PROVENANCE.md` — 6 evidence tiers; T6 = 0 |
 | P1-8 | Human decisions register | **TESTED** | `docs/HUMAN_REQUIRED_DECISIONS.md` — 17 rows, HRD-01..17, no dangling references |
 | P1-9 | Clear the 571 uncited contraindication rows | **BLOCKED** | HRD-03 clinical attribution; engineering cannot decide which rules to keep |
-| P1-10 | Separate commingled strata (brands, salad) by provenance | **NOT_STARTED** | would reduce the commercial blocker; depends on direction from HRD-01/08 |
+| P1-10 | Separate commingled strata (brands, salad) by provenance | **TESTED** | 2026-12-30: `tools/build_strata_register.py` derives `data/strata_register.json` from the provenance columns — brands `source`: 2,836 rows = 2,218 `jan_aushadhi_family` (54 distinct label values) + 606 `indian_market_brand` + 12 `medisaathi_curated`, 0 unclassified; salad `type`: 318 = 196 `ismp_derived` + 122 `repo_derived`, 0 unclassified; sha256 per file; gate `--check` wired into `make data-check` + CI; 6 pytest tests (`apps/api/tests/test_strata_register.py`). **Finding:** the brands label split does NOT reconcile with `sources.json`'s 1,498 PMBJP + 1,338 DataPack summary — the label is a discriminator, not proven upstream origin. **Still open**: the HRD-01/HRD-08 licence decisions and a reconciled brands boundary; no commercial build switch. |
 | P1-11 | Obtain commercial licence / replacement for DDInter corpus | **HUMAN_REVIEW_REQUIRED** | HRD-02 — makes product unsellable |
 | P1-12 | Confirm UMLS licence held by operating entity | **HUMAN_REVIEW_REQUIRED** | HRD-07 |
 | P1-13 | Add `data/LICENSES/` full upstream licence texts | **IMPLEMENTED** | 2026-12-27: `data/LICENSES/CC-BY-NC-SA-4.0.txt` (DDInter component) and `CC-BY-NC-SA-3.0-IGO.txt` (WHO AWaRe), downloaded from creativecommons.org with URL/date and SHA-256 in `data/LICENSES/README.md`. Other sources' texts not bundled (CredibleMeds proprietary; FDA/NLM/NHS described in NOTICE). Does not alter any quarantine verdict. |
@@ -161,7 +161,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 
 | ID | Task | Status | Evidence |
 |---|---|---|---|
-| P7-1 | Full suite green | **TESTED** | API 652; web **858 tests / 59 files / 13 334 assertions**; test runner uses `--isolate=global` (RES-67); tsc + eslint; parity 164/164 v13; selftest 18/18; eval gate passed |
+| P7-1 | Full suite green | **TESTED** | API 658; web **858 tests / 59 files / 13 334 assertions**; test runner uses `--isolate=global` (RES-67); tsc + eslint; parity 164/164 v13; selftest 18/18; eval gate passed |
 | P7-2 | Process-global rate limiter test isolation | **TESTED** | `apps/api/tests/conftest.py` autouse fixture; full suite 577 in one run (`7527104`) |
 | P7-3 | Documented counts derived, not hand-typed | **TESTED** | `tools/check_claims.py --tier api|web` both OK after each count move |
 | P7-4 | CI green on PR #1 | **TESTED** | PR #1 head `37c7ee1`: run `52105902594` **success** after one rerun — the first attempt failed only `e2e/pwa-delivery.spec.ts` ("a reminder … is not announced again on reopen"), a time-window-dependent headed test documented as needing a dose 2–180 min ahead of the real clock; it passed on rerun with no code change (a flake, recorded). Earlier head `9ddc5c2` was green too (run `52104855337`). `mergeable: MERGEABLE`, `mergeStateStatus: CLEAN`. Resolved by merging origin/master (LF dataset hashing, licence detection), fixing demo-check for the H-09 gate, and regenerating the manifest (`59d936cad6bacd07`). |
@@ -215,7 +215,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 
 | Question | Answer, 2026-12-30 |
 |---|---|
-| Do the software gates pass on this branch? | **Yes** — API 652, web 858 / 59 files / 13 334 assertions, parity 164/164, eval gate, claims gates, lint, typecheck, next build |
+| Do the software gates pass on this branch? | **Yes** — API 658, web 858 / 59 files / 13 334 assertions, parity 164/164, eval gate, claims gates, lint, typecheck, next build |
 | Is the branch mergeable into master? | **Yes** — PR #1 `MERGEABLE`/`CLEAN`, CI run `52763588084` **success** on head `bb57bf4` (master was merged in, not force-pushed; the PR itself has **not** been merged) |
 | Can the product be sold? | **No** — 7 of 8 clinical datasets blocked by licence; HRD-01..09 unresolved |
 | Is a child still screened against adult maxima? | **No** (both tiers refuse since `6acaed9`/`b105d74`) — but the boundary is not clinically approved (HRD-10) |

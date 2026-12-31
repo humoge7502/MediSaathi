@@ -1,0 +1,64 @@
+{
+  "schema": "medisaathi.strata_register.v1",
+  "note": "Derived from the provenance columns of the shipped files (engineering classification only). Licence decisions stay in docs/DATA_LICENSING_MATRIX.md and docs/HUMAN_REQUIRED_DECISIONS.md (HRD-01, HRD-08).",
+  "datasets": {
+    "brands": {
+      "path": "data/brands.csv",
+      "rows": 2836,
+      "sha256": "9e641166c239b2a941f044205f2222d32de35f4af96326b371a39ef1e00b60d3",
+      "provenance_column": "source",
+      "strata": [
+        {
+          "id": "jan_aushadhi_family",
+          "rows": 2218,
+          "rule": "source contains 'Jan Aushadhi' or 'PMBJP'",
+          "distinct_values": 54
+        },
+        {
+          "id": "indian_market_brand",
+          "rows": 606,
+          "rule": "source == 'Indian market brand (MRP approx)'",
+          "distinct_values": 1
+        },
+        {
+          "id": "medisaathi_curated",
+          "rows": 12,
+          "rule": "source == 'MediSaathi curated'",
+          "distinct_values": 1
+        },
+        {
+          "id": "unclassified",
+          "rows": 0,
+          "rule": "any other provenance value (must be 0)",
+          "distinct_values": 0
+        }
+      ]
+    },
+    "salad_confusables": {
+      "path": "data/reference/salad_confusables.csv",
+      "rows": 318,
+      "sha256": "23293d17aff45aace760ca020fe900901fefd0791f2bc1dfd68f99d6b6b8b59f",
+      "provenance_column": "type",
+      "strata": [
+        {
+          "id": "ismp_derived",
+          "rows": 196,
+          "rule": "type in {fda_ismp_curated, generic_level}",
+          "distinct_values": 2
+        },
+        {
+          "id": "repo_derived",
+          "rows": 122,
+          "rule": "type in {edit_distance, in_formulary}",
+          "distinct_values": 2
+        },
+        {
+          "id": "unclassified",
+          "rows": 0,
+          "rule": "any other provenance value (must be 0)",
+          "distinct_values": 0
+        }
+      ]
+    }
+  }
+}

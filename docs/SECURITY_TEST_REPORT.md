@@ -17,7 +17,7 @@
 | Check | Command | Result |
 |---|---|---|
 | Python lint | `ruff check apps/api packages/contracts eval tools` | clean (last re-run 2026-12-27) |
-| Python tests | `pytest apps/api -q` | **652 passed** (was 584 before `test_rate_store.py` +16) |
+| Python tests | `pytest apps/api -q` | **658 passed** (was 584 before `test_rate_store.py` +16; +6 strata register 2026-12-30) |
 | Web typecheck | `bun run typecheck` | exit 0 |
 | Web lint | `bun run lint` | exit 0 |
 | Web tests | `bun run test` (`--isolate=global`) | **858 passed / 59 files** (13,334 assertions) |
