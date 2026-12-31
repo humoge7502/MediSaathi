@@ -62,6 +62,11 @@ export interface OrgAnalytics {
     doneInWindow: number;
     cancelledInWindow: number;
   };
+  reconciliation: {
+    reportedActive: number;
+    reportedAddedInWindow: number;
+    reportedRemovedInWindow: number;
+  };
 }
 
 export interface ReviewerWorkloadRow {
@@ -126,6 +131,9 @@ export async function getOrgAnalytics(
     followUpsOverdue,
     followUpsDoneInWindow,
     followUpsCancelledInWindow,
+    reconciliationActive,
+    reconciliationAdded,
+    reconciliationRemoved,
   ] = await Promise.all([
     db.confirmQueueItem.count({ where: { state: "pending", prescription: orgFilter } }),
     db.confirmQueueItem.count({
@@ -161,6 +169,9 @@ export async function getOrgAnalytics(
     db.followUp.count({
       where: { organizationId, status: "cancelled", completedAt: { gte: since } },
     }),
+    db.reportedMedication.count({ where: { organizationId, removedAt: null } }),
+    db.reportedMedication.count({ where: { organizationId, createdAt: { gte: since } } }),
+    db.reportedMedication.count({ where: { organizationId, removedAt: { gte: since } } }),
   ]);
 
   const resolvedInWindow = resolvedItems.length;
@@ -228,6 +239,11 @@ export async function getOrgAnalytics(
       doneInWindow: followUpsDoneInWindow,
       cancelledInWindow: followUpsCancelledInWindow,
     },
+    reconciliation: {
+      reportedActive: reconciliationActive,
+      reportedAddedInWindow: reconciliationAdded,
+      reportedRemovedInWindow: reconciliationRemoved,
+    },
   };
 }
 
@@ -283,6 +299,11 @@ export function orgAnalyticsCsv(analytics: OrgAnalytics): string {
     ["followUps", "overdueOpen", "", analytics.followUps.overdueOpen],
     ["followUps", "doneInWindow", "", analytics.followUps.doneInWindow],
     ["followUps", "cancelledInWindow", "", analytics.followUps.cancelledInWindow],
+  );
+  rows.push(
+    ["reconciliation", "reportedActive", "", analytics.reconciliation.reportedActive],
+    ["reconciliation", "reportedAddedInWindow", "", analytics.reconciliation.reportedAddedInWindow],
+    ["reconciliation", "reportedRemovedInWindow", "", analytics.reconciliation.reportedRemovedInWindow],
   );
   return rows.map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
 }

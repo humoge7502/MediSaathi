@@ -49,6 +49,7 @@ async function cleanup() {
   await db.prescription.deleteMany({ where: { patientId: { in: pids } } });
   await db.escalationEvent.deleteMany({ where: { patientId: { in: pids } } });
   await db.followUp.deleteMany({ where: { organizationId: { in: orgs } } });
+  await db.reportedMedication.deleteMany({ where: { organizationId: { in: orgs } } });
   await db.reminderSetting.deleteMany({ where: { patientId: { in: pids } } });
   await db.caregiverLink.deleteMany({ where: { patientId: { in: pids } } });
   await db.auditLog.deleteMany({ where: { organizationId: { in: orgs } } });
@@ -173,6 +174,18 @@ beforeAll(async () => {
     ],
   });
 
+  // Reported medicines (P5-27) counted in organisation analytics: A has two
+  // active (one added in window, one older), one removed in window; B has one
+  // active added in window.
+  await db.reportedMedication.createMany({
+    data: [
+      { organizationId: ORG_A, patientId: pa.id, name: "Glycomet 500", createdAt: daysAgo(1) },
+      { organizationId: ORG_A, patientId: pa.id, name: "Telma 40", createdAt: daysAgo(40) },
+      { organizationId: ORG_A, patientId: pa.id, name: "Vitamin C", createdAt: daysAgo(5), removedAt: daysAgo(2) },
+      { organizationId: ORG_B, patientId: pb.id, name: "B reported med", createdAt: daysAgo(1) },
+    ],
+  });
+
   // Alerts: two in window (one unacknowledged), one outside.
   await db.escalationEvent.createMany({
     data: [
@@ -243,6 +256,7 @@ describe("CSV export", () => {
       ],
     },
     followUps: { open: 3, overdueOpen: 1, doneInWindow: 2, cancelledInWindow: 1 },
+    reconciliation: { reportedActive: 4, reportedAddedInWindow: 2, reportedRemovedInWindow: 1 },
   };
 
   test("serialises the aggregate report as stable CRLF rows", () => {
@@ -255,6 +269,8 @@ describe("CSV export", () => {
     expect(csv).toContain("followUp,dosesScheduledInWindow,taken,1\r\n");
     expect(csv).toContain("followUps,overdueOpen,,1\r\n");
     expect(csv).toContain("followUps,doneInWindow,,2\r\n");
+    expect(csv).toContain("reconciliation,reportedActive,,4\r\n");
+    expect(csv).toContain("reconciliation,reportedRemovedInWindow,,1\r\n");
     expect(csv).not.toContain("patient");
   });
 
@@ -351,6 +367,7 @@ describe("organisation analytics", () => {
     });
     // Clinic B's pending item, plan, alert and dose are not in A's numbers.
     expect(r.followUps).toEqual({ open: 3, overdueOpen: 1, doneInWindow: 1, cancelledInWindow: 0 });
+    expect(r.reconciliation).toEqual({ reportedActive: 2, reportedAddedInWindow: 2, reportedRemovedInWindow: 1 });
     // Clinic B's pending item, plan, alert and dose are not in A's numbers.
     expect(JSON.stringify(r)).not.toContain(ORG_B);
   });
@@ -368,6 +385,7 @@ describe("organisation analytics", () => {
     expect(r.followUp.alertsInWindow).toBe(1);
     expect(r.followUp.dosesScheduledInWindow).toEqual([{ status: "taken", count: 1 }]);
     expect(r.followUps).toEqual({ open: 1, overdueOpen: 1, doneInWindow: 0, cancelledInWindow: 0 });
+    expect(r.reconciliation).toEqual({ reportedActive: 1, reportedAddedInWindow: 1, reportedRemovedInWindow: 0 });
   });
 
   test("escalatedOpen counts only pending escalated rows in the caller's organisation", async () => {
@@ -419,6 +437,7 @@ describe("organisation analytics", () => {
       dosesScheduledInWindow: [],
     });
     expect(r.followUps).toEqual({ open: 0, overdueOpen: 0, doneInWindow: 0, cancelledInWindow: 0 });
+    expect(r.reconciliation).toEqual({ reportedActive: 0, reportedAddedInWindow: 0, reportedRemovedInWindow: 0 });
   });
 });
 

@@ -14,6 +14,7 @@
 | `prescriptions` | `totalInWindow`, `byVerdict[]` | `Prescription` via `patient.organizationId` |
 | `followUp` | `activePlans`, `alertsInWindow`, `alertsUnacknowledgedInWindow`, `dosesScheduledInWindow[]` (by status) | `TherapyPlan`, `EscalationEvent`, `Dose` via medication→plan→patient |
 | `followUps` | `open`, `overdueOpen` (open with `dueAt` before now), `doneInWindow`, `cancelledInWindow` (by `completedAt` within the window) | `FollowUp` by `organizationId` (P5-20/P5-22) |
+| `reconciliation` | `reportedActive` (not removed), `reportedAddedInWindow` (by `createdAt`), `reportedRemovedInWindow` (by `removedAt`) | `ReportedMedication` by `organizationId` (P5-27/P5-28) |
 | top level | `organizationId`, `generatedAt`, `windowDays`, `since` | — |
 
 - **Organisation scoping**: the principal's organisation; rows are reached via
@@ -51,7 +52,7 @@ organisation scope and `days` default/clamp as the JSON route and returns a safe
 503 on failure.
 
 The CSV has four columns (`section,metric,key,value`), CRLF rows and sections
-`meta`, `review`, `prescriptions`, `followUp` and `followUps`. Text cells are RFC-4180 quoted;
+`meta`, `review`, `prescriptions`, `followUp`, `followUps` and `reconciliation`. Text cells are RFC-4180 quoted;
 values beginning with a spreadsheet-formula prefix (`=`, `+`, `-`, `@`, tab or
 CR, allowing leading whitespace) are prefixed with `'` so opening the report in
 a spreadsheet cannot evaluate a label as a formula. No patient identifiers,

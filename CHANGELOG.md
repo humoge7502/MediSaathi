@@ -3,6 +3,16 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - reconciliation activity in organisation analytics (P5-28)
+
+Institutional analytics, 2026-12-31:
+
+- `OrgAnalytics.reconciliation` = `{ reportedActive, reportedAddedInWindow, reportedRemovedInWindow }` from `ReportedMedication` by organisation (active = `removedAt` null; added by `createdAt` / removed by `removedAt` in the window); the org CSV gains the three `reconciliation` rows; the Insights operational card shows **Reported medicines (active)**, **Reported added in window**, **Reported removed in window**.
+- `tests/org-analytics.test.ts` seeds reported medicines (A: two active, one removed in window; B: one active) and asserts per-organisation counts, window filtering and empty-organisation zeros.
+
+### Gates
+`bun run test` **884 tests / 64 files / 13 552 assertions, 0 fail**; `bun run typecheck`, `bun run lint` clean; API 682.
+
 ## [Unreleased] - medication reconciliation (P5-27)
 
 Patient workflows, 2026-12-31:
