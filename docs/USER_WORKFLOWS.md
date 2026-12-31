@@ -53,12 +53,12 @@
   `docs/global-platform/PRIVACY_ARCHITECTURE.md` §6);
   **escalation routing** to a same-organisation reviewer (P5-15,
   `docs/REVIEW_WORKFLOW.md`); **per-patient care team** — assign/remove/list a
-  same-organisation clinical reviewer per patient (API-only, coordination label,
-  no access derived — P5-18).
+  same-organisation clinical reviewer per patient (API + **Care team** card in
+  the Patients panel, coordination label, no access derived — P5-18/P5-19).
 - **Absent:** email delivery and email verification, role-based navigation,
-  branch-scoped access, care-team UI or access derived from the care team,
-  consent enforcement or a consent policy, patient delete, escalation
-  notifications. See tracker Phase Five.
+  branch-scoped access, access derived from the care team, consent enforcement
+  or a consent policy, patient delete, escalation notifications. See tracker
+  Phase Five.
 
 ## 3. Roles (implemented by capability gate, provisional policy HRD-18)
 
@@ -72,7 +72,7 @@ Guided onboarding wizard/checklist (organisation registration itself exists at
 `/register`); billing is foundation-only (models, service, disabled provider,
 admin read route — no payment collection); consent enforcement and any consent
 policy/retention schedule (a consent record register and its Patients-panel
-card exist); care-team UI or access derived from the care team (assignment
-exists in the API); branch-scoped access (branch assignment is a label);
+card exist); access derived from the care team (assignment and its Patients
+card exist); branch-scoped access (branch assignment is a label);
 patient delete (edit exists in the Patients tab); email delivery or
 verification; escalation notifications.

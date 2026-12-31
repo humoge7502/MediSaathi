@@ -3,6 +3,18 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - care team UI in the Patients panel (P5-19)
+
+Patient workflows, 2026-12-30:
+
+- The Patients panel shows the active patient's care team from `GET /api/patients/care-team` (member email and role via the organisation's reviewer list, or an id prefix when the reviewer list does not include them), with **Remove** per member and an add picker of clinical reviewers not yet on the team posting `POST /api/patients/care-team {patientId, userId, assigned: true}`.
+- A care-team result fetched for a previous active patient is treated as not loaded; skeleton (`aria-busy`) while loading, unavailable message on failure, notices through the panel's existing `StatusLine`/`AlertLine`.
+- `e2e/product.spec.ts` asserts the Care team card renders for the active patient; product + accessibility + WCAG 2.2 + theme run 50/50 passed.
+- Not built: notifications; any access derived from the care team.
+
+### Gates
+`bun run test` unchanged at 854 tests / 58 files / 13 305 assertions, 0 fail (no new unit tests); `bun run typecheck`, `bun run lint` and `next build` clean; API 652.
+
 ## [Unreleased] - per-patient care team assignment (P5-18)
 
 Patient workflows, 2026-12-30:
