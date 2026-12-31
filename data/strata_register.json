@@ -5,7 +5,7 @@
     "brands": {
       "path": "data/brands.csv",
       "rows": 2836,
-      "sha256": "9e641166c239b2a941f044205f2222d32de35f4af96326b371a39ef1e00b60d3",
+      "sha256": "43c06896c498bfcc20f9c2548fe3cfa5b090af7254c03c2804ebc7c17aa6fb97",
       "provenance_column": "source",
       "strata": [
         {
@@ -37,7 +37,7 @@
     "salad_confusables": {
       "path": "data/reference/salad_confusables.csv",
       "rows": 318,
-      "sha256": "23293d17aff45aace760ca020fe900901fefd0791f2bc1dfd68f99d6b6b8b59f",
+      "sha256": "2728499cbea09944d43d82d625e5a9c068e0d0087d7c71ad4df7e7ad930547a7",
       "provenance_column": "type",
       "strata": [
         {

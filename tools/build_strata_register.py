@@ -75,11 +75,14 @@ def _rows(path: Path) -> list[dict[str, str]]:
 
 
 def _sha256(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 16), b""):
-            h.update(chunk)
-    return h.hexdigest()
+    """sha256 of the file's canonical LF form (same law as ml/manifest.py).
+
+    Hashing raw working-tree bytes made a hash depend on the platform's line
+    endings; git stores LF blobs, so Windows CRLF checkouts would record a hash
+    POSIX CI can never reproduce. Normalise CRLF -> LF before hashing.
+    """
+    data = path.read_bytes().replace(b"\r\n", b"\n")
+    return hashlib.sha256(data).hexdigest()
 
 
 def _strata(rows: list[dict[str, str]], column: str, order: tuple[str, ...], classify) -> list[dict]:
