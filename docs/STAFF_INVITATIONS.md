@@ -4,8 +4,9 @@
 **Date:** 2026-12-28
 **Status:** backend + **public acceptance page** + **workspace Team tab (admin
 create/list/revoke with the one-time link shown once)** implemented and tested;
-**no email delivery, no organisation registration, branches or multi-patient
-selection.** **Invitee page:** `/invite/[token]` → `src/components/invite-accept.tsx`.
+**no email delivery.** (Organisation registration `/register` (P8-1), the branch
+registry, multi-patient selection, staff lifecycle and consent records exist —
+tracker Phases Five/Eight.) **Invitee page:** `/invite/[token]` → `src/components/invite-accept.tsx`.
 **Admin UI:** workspace tab "Team" → `src/components/app/team.tsx`.
 
 ## What it is
@@ -137,8 +138,9 @@ tests cover them).
 
 - No email delivery — an operator must share the token/link manually (the Team
   tab shows the link once; the invitee page is `/invite/[token]`).
-- No organisation registration, branches, organisation settings, or multi-patient
-  selection (single-patient-per-org still).
+- Organisation registration (`/register`, P8-1), the branch registry,
+  organisation settings and the multi-patient registry now exist (tracker
+  Phases Five/Eight); the invitation flow in this document is unchanged.
 - Role change and deactivation are implemented in `docs/STAFF_MANAGEMENT.md`
   (2026-12-29); remove-user and self-service profile are still not built.
   Password reset is

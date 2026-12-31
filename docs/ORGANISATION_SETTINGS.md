@@ -56,10 +56,12 @@ file or loading sentence was introduced.
 
 ## Not built
 
-- No organisation registration UI, timezone/locale/address/logo settings,
-  subscription plan switch, email delivery or branch-level analytics. The
-  branch registry foundation is documented separately in
-  `docs/ORGANISATION_BRANCHES.md`; staff/patient branch assignment and
-  branch-scoped access are not built.
+- No timezone/locale/address/logo settings, subscription plan switch or email
+  delivery. Organisation registration exists at `/register` →
+  `POST /api/auth/register` (P8-1, `docs/ONBOARDING_PLAYBOOK.md`); the branch
+  registry, staff/patient branch assignment, per-branch analytics/CSV and the
+  care-team and consent cards exist (`docs/ORGANISATION_BRANCHES.md`,
+  `docs/ORG_ANALYTICS.md`, `docs/USER_WORKFLOWS.md`). Branch-scoped access is
+  still not built: assignment is a reporting label.
 - No self-service organisation name change for non-admins and no ownership
   transfer flow.
