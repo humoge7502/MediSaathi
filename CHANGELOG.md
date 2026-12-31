@@ -3,6 +3,17 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - caregiver notification outbox with consent gate (P5-31)
+
+Adherence, 2026-12-31:
+
+- Added `NotificationOutbox` (org-scoped; patient FK cascade; kind; caregiver link id + name snapshot; `ready | suppressed`; reason; `consentRecordId`; optional creator FK SetNull) and additive migration `20261231000003_notification_outbox`.
+- Added `src/lib/notifications.ts`: `enqueueCaregiverNotification` evaluates the gate — an active caregiver link (explicit or latest unrevoked), then the **latest** `caregiver_sharing` consent must be `granted` → `ready`, otherwise `suppressed` with the reason — and records the decision. Audit `notification.outbox_recorded` carries ids and status only. The response always says `delivered: false`, `deliveryEnabled: false`: **no delivery channel exists**.
+- Routes `GET/POST /api/notifications`; `tests/notifications.test.ts` (6 / 40); `docs/NOTIFICATIONS.md`.
+
+### Gates
+`bun run test` **901 tests / 67 files / 13 649 assertions, 0 fail**; `bun run typecheck`, `bun run lint` clean; API 686.
+
 ## [Unreleased] - release gate: migrations and route-guard gates (P7-6)
 
 Release engineering, 2026-12-31:
