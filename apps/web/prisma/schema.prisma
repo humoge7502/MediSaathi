@@ -724,3 +724,24 @@ model ReportedMedication {
   @@index([patientId, removedAt])
   @@index([organizationId])
 }
+
+// Phase Five D approval receipt (P5-30): one row per resolved queue field,
+// written in the same transaction as the resolution. `recordHash` is a SHA-256
+// receipt over the decision tuple (v1) — a tamper-evident receipt, not a
+// cryptographic signature (no key material exists in this system).
+model ApprovalRecord {
+  id             String   @id @default(cuid())
+  organizationId String?
+  prescriptionId String
+  fieldIndex     Int
+  decision       String   // confirmed | rejected
+  actorId        String?
+  actorLabel     String   @default("pharmacist")
+  note           String   @default("")
+  decidedAt      DateTime @default(now())
+  recordHash     String
+  createdAt      DateTime @default(now())
+
+  @@index([prescriptionId, fieldIndex])
+  @@index([organizationId, decidedAt])
+}

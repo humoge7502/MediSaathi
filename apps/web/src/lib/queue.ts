@@ -14,6 +14,7 @@
  */
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
+import { approvalRecordHash } from "@/lib/approvals";
 
 export class PlanBlockedError extends Error {
   pending: number;
@@ -181,6 +182,25 @@ export async function resolveQueueField(
   if (row.state !== "pending") return { replayed: true };
 
   const toState = accepted ? "confirmed" : "rejected";
+  // P5-30 approval receipt: same transaction as the resolution, receipt hash
+  // over the decision tuple. Organisational scope comes from the prescription's
+  // patient; an unowned legacy row records with a null organisation and is not
+  // visible through any organisation's approval list.
+  const decidedAt = new Date();
+  const decisionNote = opts.note ?? "human resolved the queued field";
+  const owner = await db.prescription.findUnique({
+    where: { id: prescriptionId },
+    select: { patient: { select: { organizationId: true } } },
+  });
+  const organizationId = owner?.patient?.organizationId ?? null;
+  const recordHash = approvalRecordHash({
+    prescriptionId,
+    fieldIndex,
+    decision: toState,
+    actorId: opts.actorId ?? null,
+    decidedAt,
+    note: decisionNote,
+  });
   await db.$transaction([
     db.confirmQueueItem.update({
       where: { id: row.id },
@@ -199,7 +219,20 @@ export async function resolveQueueField(
         toState,
         actor: opts.actor ?? "pharmacist",
         actorId: opts.actorId ?? null,
-        note: opts.note ?? "human resolved the queued field",
+        note: decisionNote,
+      },
+    }),
+    db.approvalRecord.create({
+      data: {
+        organizationId,
+        prescriptionId,
+        fieldIndex,
+        decision: toState,
+        actorId: opts.actorId ?? null,
+        actorLabel: opts.actor ?? "pharmacist",
+        note: decisionNote,
+        decidedAt,
+        recordHash,
       },
     }),
   ]);
