@@ -7,7 +7,9 @@
  * patient (an HttpOnly cookie re-verified against the organisation by scopeFor),
  * create a new operational patient record, and correct an existing profile in
  * place through the organisation-scoped `PATCH /api/patients` (P5-13).
- * Consent records and per-patient staff assignment are not yet implemented.
+ * Consent records for the active patient (append-only register, P5-16) are read
+ * and recorded here; they do not gate any workflow. Per-patient staff
+ * assignment is not yet implemented.
  */
 import { useEffect, useState } from "react";
 import { api, patch, post, CONTEXT_LABELS } from "@/lib/client";
@@ -28,6 +30,27 @@ interface Patient {
 interface PatientsData {
   patients: Patient[];
   activePatientId: string | null;
+}
+
+/** P5-16 consent register for the active patient (API shape of GET /api/consents). */
+interface ConsentSummaryRow {
+  type: string;
+  current: "granted" | "withdrawn" | null;
+  since: string | null;
+  policyVersion: string | null;
+  records: number;
+}
+
+interface ConsentListResult {
+  patientId: string;
+  summary: ConsentSummaryRow[];
+  enforced: boolean;
+}
+
+const CONSENT_TYPES = ["care_management", "caregiver_sharing", "follow_up_contact"] as const;
+
+function consentTypeLabel(type: string): string {
+  return type.replace(/_/g, " ");
 }
 
 async function fetchPatients(): Promise<PatientsData> {
@@ -54,6 +77,33 @@ export function PatientsPanel() {
   const [editAge, setEditAge] = useState("");
   const [editSex, setEditSex] = useState("");
   const [editContexts, setEditContexts] = useState<string[]>([]);
+  // P5-16 consent register for the active patient.
+  const [consents, setConsents] = useState<ConsentListResult | null>(null);
+  const [consentsFailed, setConsentsFailed] = useState(false);
+  const [consentType, setConsentType] = useState<string>(CONSENT_TYPES[0]);
+  const [consentStatus, setConsentStatus] = useState<"granted" | "withdrawn">("granted");
+  const [consentPolicy, setConsentPolicy] = useState("");
+  const [consentNote, setConsentNote] = useState("");
+
+  const activePatientId = data?.activePatientId ?? null;
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!activePatientId) return;
+    api<ConsentListResult>(`/api/consents?patientId=${encodeURIComponent(activePatientId)}`)
+      .then((r) => {
+        if (!cancelled) {
+          setConsents(r);
+          setConsentsFailed(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setConsentsFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activePatientId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -166,6 +216,34 @@ export function PatientsPanel() {
     }
   }
 
+  async function recordConsent(e: React.FormEvent) {
+    e.preventDefault();
+    if (!activePatientId) return;
+    setBusy(true);
+    setNotice(null);
+    setError(null);
+    try {
+      const body: Record<string, unknown> = {
+        patientId: activePatientId,
+        type: consentType,
+        status: consentStatus,
+        policyVersion: consentPolicy.trim(),
+      };
+      if (consentNote.trim()) body.note = consentNote.trim();
+      const r = await post<{ consent: { type: string; status: string } }>("/api/consents", body);
+      setNotice(`Consent recorded: ${consentTypeLabel(r.consent.type)} — ${r.consent.status}.`);
+      setConsentNote("");
+      const fresh = await api<ConsentListResult>(
+        `/api/consents?patientId=${encodeURIComponent(activePatientId)}`,
+      );
+      setConsents(fresh);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not record the consent");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (loading) {
     return (
       <div className="space-y-6">
@@ -182,6 +260,9 @@ export function PatientsPanel() {
   }
 
   const patients = data?.patients ?? [];
+  // Consents belong to whichever patient they were fetched for: a stale result
+  // from the previous active patient is treated as "not loaded yet".
+  const currentConsents = consents && consents.patientId === activePatientId ? consents : null;
 
   return (
     <div className="space-y-6">
@@ -193,7 +274,8 @@ export function PatientsPanel() {
           and reviewer accounts, and the selected patient is re-verified against your organisation on every request.
           The verify screen still asks for visit contexts explicitly; profile contexts here are stored for the patient
           record and family view. Each patient row can be corrected with <strong>Edit</strong>; the audit records the
-          changed field names only. Consent records and per-patient staff assignment are not yet implemented.
+          changed field names only. Consent decisions for the active patient are recorded below; per-patient staff
+          assignment is not yet implemented.
         </p>
         <div className="mt-3 flex flex-col">
           <StatusLine text={notice} />
@@ -420,6 +502,115 @@ export function PatientsPanel() {
           {busy ? "Saving…" : "Add patient"}
         </button>
       </form>
+
+      <section aria-label="Consent records" className="vy-hairline-card p-5">
+        <h3 className="vy-serif text-lg">Consent records</h3>
+        <p className="mt-1 max-w-3xl text-xs text-muted-foreground">
+          Append-only register of the consent decisions a clinician records for the active patient. It does not
+          establish a lawful basis and no workflow consults these rows; the consent policy is a human decision.
+        </p>
+        {!activePatientId ? (
+          <p className="mt-3 text-xs text-muted-foreground">
+            Select or add a patient to see and record consent decisions.
+          </p>
+        ) : consentsFailed ? (
+          <p className="mt-3 text-xs text-muted-foreground">Consent records are unavailable right now.</p>
+        ) : currentConsents === null ? (
+          <div className="mt-3 space-y-2" aria-busy="true">
+            <Skeleton className="h-3 w-full" />
+            <Skeleton className="h-3 w-4/5" />
+          </div>
+        ) : (
+          <>
+            <ul className="mt-3 space-y-1 text-xs">
+              {currentConsents.summary.map((row) => (
+                <li
+                  key={row.type}
+                  className="flex flex-wrap items-center justify-between gap-2 border-b pb-1 last:border-0 last:pb-0"
+                >
+                  <span className="font-medium capitalize">{consentTypeLabel(row.type)}</span>
+                  <span className="text-muted-foreground">
+                    {row.current === null
+                      ? "Not recorded"
+                      : `${row.current === "granted" ? "Granted" : "Withdrawn"}${
+                          row.policyVersion ? ` · ${row.policyVersion}` : ""
+                        }${row.records > 1 ? ` · ${row.records} decisions` : ""}`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <form onSubmit={recordConsent} aria-label="Record consent decision" className="mt-4 space-y-3">
+              <div className="flex flex-wrap items-end gap-3">
+                <div>
+                  <label htmlFor="consent-type" className="text-xs font-medium">
+                    Consent type
+                  </label>
+                  <select
+                    id="consent-type"
+                    value={consentType}
+                    onChange={(e) => setConsentType(e.target.value)}
+                    className="mt-1 rounded-full border bg-background px-3 py-1.5 text-xs outline-none focus:ring-2 focus:ring-[color:var(--ring)]"
+                  >
+                    {CONSENT_TYPES.map((t) => (
+                      <option key={t} value={t}>
+                        {consentTypeLabel(t)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="consent-status" className="text-xs font-medium">
+                    Decision
+                  </label>
+                  <select
+                    id="consent-status"
+                    value={consentStatus}
+                    onChange={(e) => setConsentStatus(e.target.value as "granted" | "withdrawn")}
+                    className="mt-1 rounded-full border bg-background px-3 py-1.5 text-xs outline-none focus:ring-2 focus:ring-[color:var(--ring)]"
+                  >
+                    <option value="granted">Granted</option>
+                    <option value="withdrawn">Withdrawn</option>
+                  </select>
+                </div>
+                <div className="min-w-[12rem] flex-1">
+                  <label htmlFor="consent-policy" className="text-xs font-medium">
+                    Policy version
+                  </label>
+                  <input
+                    id="consent-policy"
+                    required
+                    maxLength={60}
+                    value={consentPolicy}
+                    onChange={(e) => setConsentPolicy(e.target.value)}
+                    placeholder="e.g. clinic-consent-v1"
+                    className="mt-1 w-full rounded-full border bg-background px-3 py-1.5 text-xs outline-none focus:ring-2 focus:ring-[color:var(--ring)]"
+                  />
+                </div>
+                <div className="min-w-[14rem] flex-1">
+                  <label htmlFor="consent-note" className="text-xs font-medium">
+                    Note (optional)
+                  </label>
+                  <input
+                    id="consent-note"
+                    maxLength={280}
+                    value={consentNote}
+                    onChange={(e) => setConsentNote(e.target.value)}
+                    className="mt-1 w-full rounded-full border bg-background px-3 py-1.5 text-xs outline-none focus:ring-2 focus:ring-[color:var(--ring)]"
+                  />
+                </div>
+              </div>
+              <button
+                type="submit"
+                disabled={busy || !consentPolicy.trim()}
+                className="rounded-full px-5 py-2 text-sm font-semibold text-white transition-transform hover:scale-[1.02] disabled:opacity-40"
+                style={{ background: "var(--vy-pine)" }}
+              >
+                {busy ? "Saving…" : "Record consent"}
+              </button>
+            </form>
+          </>
+        )}
+      </section>
     </div>
   );
 }
