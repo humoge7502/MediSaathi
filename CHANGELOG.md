@@ -9,7 +9,7 @@ Patient workflows, 2026-12-31:
 
 - The Patients panel now shows a **Medication reconciliation** card for the active patient from `GET /api/reconciliation`: a counts line (`N reported · N matched · N unmatched · N on the plan, not reported`), the reported list with each item's match state and a **Remove** button (`POST /api/reconciliation/remove`), and an add form (reported medicine + optional dose → `POST /api/reconciliation`). Stale results for a previous active patient are ignored; skeleton (`aria-busy`), unavailable state and notices through the existing StatusLine/AlertLine.
 - `e2e/product.spec.ts` drives add → `1 reported · 0 matched · 1 unmatched` → Remove → `0 reported · 0 matched`; product + accessibility + WCAG 2.2 + theme run **50/50 passed**.
-- No new unit tests — `bun run test` unchanged at 901 tests / 67 files / 13 649 assertions, 0 fail; `tsc`, `eslint`, `next build` clean; API 686.
+- No new unit tests — `bun run test` unchanged at 901 tests / 67 files / 13 651 assertions, 0 fail; `tsc`, `eslint`, `next build` clean; API 686.
 
 ## [Unreleased] - caregiver notification outbox with consent gate (P5-31)
 
@@ -20,7 +20,7 @@ Adherence, 2026-12-31:
 - Routes `GET/POST /api/notifications`; `tests/notifications.test.ts` (6 / 40); `docs/NOTIFICATIONS.md`.
 
 ### Gates
-`bun run test` **901 tests / 67 files / 13 649 assertions, 0 fail**; `bun run typecheck`, `bun run lint` clean; API 686.
+`bun run test` **901 tests / 67 files / 13 651 assertions, 0 fail**; `bun run typecheck`, `bun run lint` clean; API 686.
 
 ## [Unreleased] - release gate: migrations and route-guard gates (P7-6)
 
