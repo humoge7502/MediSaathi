@@ -3,6 +3,19 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - per-patient care team assignment (P5-18)
+
+Patient workflows, 2026-12-30:
+
+- Added `PatientCareAssignment` (patient/user FK cascade, optional `assignedBy` FK SetNull, unique `(patientId, userId)`) and the `Patient.careTeam` relation.
+- Added `setCareTeamMember` / `listCareTeam` in `src/lib/care-team.ts`: clinical roles, organisation-scoped (one 404 for a foreign/missing patient), the target must be a same-organisation `clinical_write` user who is not disabled (one 422 anti-oracle); assign and remove are idempotent and audit `patient.care_assigned`/`patient.care_removed` once on change; the list returns ids, roles and timestamps only — no staff email.
+- Added `GET/POST /api/patients/care-team`.
+- Added `tests/care-team.test.ts` (4 tests / 42 assertions).
+- Coordination label only: no route derives access from a care-team row. Not built: care-team UI, notifications.
+
+### Gates
+`bun run test` **854 tests / 58 files / 13 305 assertions, 0 fail**; `bun run typecheck` and `bun run lint` clean; API 652.
+
 ## [Unreleased] - consent records UI in the Patients panel (P5-16/P5-17)
 
 Patient workflows, 2026-12-30:
