@@ -144,8 +144,11 @@ describe("follow-up workflow", () => {
     const openOnly = await fu.listFollowUps(R, { patientId: patientA.id, status: "open" });
     expect(openOnly.followUps).toHaveLength(1);
     expect(openOnly.followUps[0].status).toBe("open");
+    // Counts describe the whole patient, never just the filtered page.
+    expect(openOnly.counts).toEqual({ open: 1, done: 1, cancelled: 0 });
     const doneOnly = await fu.listFollowUps(R, { patientId: patientA.id, status: "done" });
     expect(doneOnly.followUps).toHaveLength(1);
+    expect(doneOnly.counts).toEqual({ open: 1, done: 1, cancelled: 0 });
 
     const auditRow = await db.auditLog.findFirst({
       where: { action: "followup.resolved", organizationId: ORG_A },
@@ -158,6 +161,30 @@ describe("follow-up workflow", () => {
       status: "done",
     });
     expect(auditRow!.metaJson).not.toContain("reached");
+  });
+
+  test("dueAt range is checked in UTC at the 2000/2100 boundary years", async () => {
+    const edgePatient = await db.patient.create({
+      data: { organizationId: ORG_A, name: "FU boundary patient", ageYears: 40, sex: "male", contexts: "" },
+      select: { id: true },
+    });
+    const high = await fu.createFollowUp(R, {
+      patientId: edgePatient.id,
+      reason: "UTC upper boundary",
+      dueAt: "2100-12-31T20:00:00Z",
+    });
+    expect(high.followUp.dueAt).toBe("2100-12-31T20:00:00.000Z");
+    const low = await fu.createFollowUp(R, {
+      patientId: edgePatient.id,
+      reason: "UTC lower boundary",
+      dueAt: "2000-01-01T00:00:00Z",
+    });
+    expect(low.followUp.dueAt).toBe("2000-01-01T00:00:00.000Z");
+    const early = await fu
+      .createFollowUp(R, { patientId: edgePatient.id, reason: "too early", dueAt: "1999-12-31T22:00:00Z" })
+      .catch((e) => e);
+    expect(early).toBeInstanceOf(fu.FollowUpError);
+    expect(early.status).toBe(400);
   });
 
   test("resolution is one-shot: a second resolve is 409; cancel works; unknown ids 404", async () => {

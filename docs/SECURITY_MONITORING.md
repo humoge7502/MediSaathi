@@ -33,7 +33,8 @@ notification, no dashboard**.
 `auth.password_reset_issued`, `auth.password_reset_completed`,
 `account.session_revoked`, `account.other_sessions_revoked`,
 `staff.role_changed`, `staff.deactivated`, `staff.reactivated`,
-`staff.invitation.created`, `staff.invitation.revoked`, `org.registered`.
+`staff.invitation.created`, `staff.invitation.accepted`,
+`staff.invitation.revoked`, `org.registered`.
 
 An action not on the list belongs in the ordinary audit list (`GET /api/audit`),
 not in the security view.

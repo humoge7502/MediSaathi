@@ -78,6 +78,7 @@ beforeAll(async () => {
       { organizationId: ORG_A, actorId: null, action: "auth.login_failed", metaJson: '{"email":"b@x.invalid","reason":"invalid_credentials"}', createdAt: daysAgo(2) },
       { organizationId: ORG_A, actorId: null, action: "auth.login_failed", metaJson: "not json", createdAt: daysAgo(3) },
       { organizationId: ORG_A, actorId: adminA.id, action: "staff.role_changed", metaJson: "{}", createdAt: daysAgo(2) },
+      { organizationId: ORG_A, actorId: adminA.id, action: "staff.invitation.accepted", metaJson: "{}", createdAt: daysAgo(2) },
       { organizationId: ORG_A, actorId: adminA.id, action: "auth.password_changed", metaJson: "{}", createdAt: daysAgo(4) },
       // An ordinary action the digest must not count.
       { organizationId: ORG_A, actorId: adminA.id, action: "verify.run", metaJson: "{}", createdAt: daysAgo(1) },
@@ -110,11 +111,12 @@ describe("security digest", () => {
     expect(d.windowDays).toBe(7);
     expect(d.generatedAt).toBe(NOW.toISOString());
     expect(d.since).toBe(daysAgo(7).toISOString());
-    expect(d.total).toBe(7); // 8 seeded in window, minus verify.run
+    expect(d.total).toBe(8); // 9 seeded in window, minus verify.run
     expect(d.byAction).toEqual([
       { action: "auth.login_failed", count: 4 },
       { action: "auth.login", count: 1 },
       { action: "auth.password_changed", count: 1 },
+      { action: "staff.invitation.accepted", count: 1 },
       { action: "staff.role_changed", count: 1 },
     ]);
     // Org B's rows are not in A's digest.
@@ -147,10 +149,10 @@ describe("security digest", () => {
 
   test("window: days=30 picks up the 20-day-old failed login; recent is newest-first", async () => {
     const d = await sd.securityDigest(A, { days: 30, now: NOW });
-    expect(d.total).toBe(8);
+    expect(d.total).toBe(9);
     expect(d.failedLogins.total).toBe(5);
     expect(d.failedLogins.topEmails.map((e) => e.email)).toContain("old@x.invalid");
-    expect(d.recent.length).toBe(8);
+    expect(d.recent.length).toBe(9);
     expect(d.recent[0].createdAt).toBe(daysAgo(1).toISOString());
     const timestamps = d.recent.map((e) => e.createdAt);
     expect([...timestamps].sort().reverse()).toEqual(timestamps);
@@ -166,7 +168,7 @@ describe("security digest", () => {
     expect(sd.normalizeDigestDays("14")).toBe(14);
     const clamped = await sd.securityDigest(A, { days: 999, now: NOW });
     expect(clamped.windowDays).toBe(90);
-    expect(clamped.total).toBe(8); // 120-day-old row is outside 90 days
+    expect(clamped.total).toBe(9); // 120-day-old row is outside 90 days
   });
 
   test("only admins may read the digest", async () => {

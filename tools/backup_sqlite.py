@@ -93,7 +93,7 @@ def _logical_snapshot(path: Path) -> dict:
 
         tables: dict[str, dict] = {}
         for table in [row[1] for row in schema_rows if row[0] == "table"]:
-            cursor = con.execute(f"SELECT * FROM {_quote_identifier(table)}")
+            cursor = con.execute(f"SELECT * FROM {_quote_identifier(table)}")  # nosec B608 - identifier is quoted from sqlite_master
             count = 0
             total = 0
             for row in cursor:

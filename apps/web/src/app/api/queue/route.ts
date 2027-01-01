@@ -250,6 +250,24 @@ export async function POST(req: Request) {
         : note ?? "resolved in the review console",
   });
   if (resolved.error) return fail(resolved.error, 404);
+  // Lost a race with another resolution between the read above and the atomic
+  // claim: this caller made no mutation and must not re-screen or overwrite the
+  // prescription — answer exactly like the pre-check replay branch.
+  if (resolved.replayed) {
+    const current = await db.confirmQueueItem.findUnique({
+      where: { prescriptionId_fieldIndex: { prescriptionId, fieldIndex } },
+    });
+    await audit(
+      "queue.replayed",
+      { prescriptionId, fieldIndex, state: current?.state ?? "resolved" },
+      attribution,
+    );
+    return ok({
+      status: "already_resolved",
+      item: current,
+      queue: await queueStatus(prescriptionId),
+    });
+  }
 
   if (fieldIndex === 0 && !accepted) {
     // Rejected escalation: the read is withdrawn — this prescription can

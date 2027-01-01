@@ -211,13 +211,16 @@ export async function reconciliationSummary(
   const roles = await viewFor(rows, principal.organizationId);
   const matchedMedIds = new Set<string>();
   const reported: ReportedMedicationView[] = rows.map((row) => {
-    const match = meds.find((m) => reportedMentions(row.name, m));
-    if (match) matchedMedIds.add(match.id);
+    // One reported string can mention several plan medicines (a combination
+    // typed as one name), so every match counts as mentioned; the first is the
+    // row's primary link.
+    const matches = meds.filter((m) => reportedMentions(row.name, m));
+    for (const m of matches) matchedMedIds.add(m.id);
     return {
       ...row,
       createdAt: row.createdAt.toISOString(),
       recordedByRole: row.recordedById ? (roles.get(row.recordedById) ?? null) : null,
-      matchedMedicationId: match ? match.id : null,
+      matchedMedicationId: matches[0]?.id ?? null,
     };
   });
   const onPlanNotReported: PlanMedicationView[] = meds

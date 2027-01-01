@@ -170,4 +170,22 @@ describe("approval receipts", () => {
     const res = await route.GET(new Request("http://localhost/api/approvals") as never);
     expect(res.status).toBe(400);
   });
+
+  test("returns every receipt for a prescription, not just the first 200", async () => {
+    const MANY = "rx_approval_many";
+    await db.prescription.create({
+      data: { id: MANY, rawText: "x", verdict: "confirm_queue", confidence: 0.4, extractionJson: "{}", findingsJson: "[]", engineSnapshot: "test" },
+    });
+    const decidedAt = new Date("2027-01-01T00:00:00.000Z");
+    const data = Array.from({ length: 205 }, (_, i) => {
+      const fields = { prescriptionId: MANY, fieldIndex: i, decision: "confirmed", actorId: clinicianA.id, decidedAt, note: "many" };
+      return { organizationId: ORG_A, ...fields, actorLabel: "clinician", recordHash: ap.approvalRecordHash(fields) };
+    });
+    await db.approvalRecord.createMany({ data });
+    const listed = await ap.listApprovalRecords(R, { prescriptionId: MANY });
+    expect(listed.records).toHaveLength(205);
+    expect(listed.records[0].fieldIndex).toBe(0);
+    expect(listed.records[204].fieldIndex).toBe(204);
+    expect(listed.allValid).toBe(true);
+  });
 });

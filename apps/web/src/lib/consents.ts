@@ -220,16 +220,37 @@ export async function listConsents(
     createdAt: row.createdAt.toISOString(),
   }));
 
-  // Current state per known type = newest record for that type (rows are newest first).
+  // Current state per known type = newest record for that type, resolved from
+  // its own query so a type whose newest record is older than the 200-row page
+  // still reports its true current state and count (never derived from the page).
+  const [latestRows, grouped] = await Promise.all([
+    Promise.all(
+      CONSENT_TYPES.map((type) =>
+        db.consentRecord.findFirst({
+          where: { patientId, organizationId: principal.organizationId, type },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          select: { type: true, status: true, policyVersion: true, createdAt: true },
+        }),
+      ),
+    ),
+    db.consentRecord.groupBy({
+      by: ["type"],
+      where: { patientId, organizationId: principal.organizationId },
+      _count: { _all: true },
+    }),
+  ]);
+  const countByType = new Map(grouped.map((g) => [g.type, g._count._all]));
+  const latestByType = new Map(
+    latestRows.filter((r): r is NonNullable<typeof r> => r !== null).map((r) => [r.type, r]),
+  );
   const summary: ConsentSummaryRow[] = CONSENT_TYPES.map((type) => {
-    const forType = records.filter((r) => r.type === type);
-    const newest = forType[0];
+    const newest = latestByType.get(type);
     return {
       type,
       current: newest ? (newest.status as "granted" | "withdrawn") : null,
-      since: newest ? newest.createdAt : null,
+      since: newest ? newest.createdAt.toISOString() : null,
       policyVersion: newest ? newest.policyVersion : null,
-      records: forType.length,
+      records: countByType.get(type) ?? 0,
     };
   });
 

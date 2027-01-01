@@ -293,6 +293,56 @@ describe("resolved review records", () => {
     const result = await svc.listResolvedQueueRecords(R);
     expect(result.records.some((record) => record.prescriptionId === rxResolved)).toBe(false);
   });
+
+  test("resolved and escalated lists require claimedAt, like the queue itself", async () => {
+    const legacyPatient = await db.patient.create({
+      data: { organizationId: ORG_A, name: "QR-TEST legacy patient", ageYears: 50, sex: "male", contexts: "" },
+    });
+    const legacyResolved = await db.prescription.create({
+      data: {
+        rawText: "QR-TEST legacy resolved",
+        verdict: "confirm_queue",
+        confidence: 0.5,
+        extractionJson: "{}",
+        findingsJson: "[]",
+        engineSnapshot: "test",
+        patientId: legacyPatient.id,
+        claimedAt: null,
+      },
+    });
+    await db.confirmQueueItem.create({
+      data: { prescriptionId: legacyResolved.id, fieldIndex: 1, rawText: "Dolo", state: "confirmed", resolvedBrand: "Dolo" },
+    });
+    await db.queueTransition.create({
+      data: { prescriptionId: legacyResolved.id, fieldIndex: 1, fromState: "pending", toState: "confirmed", actor: "clinician", note: "done" },
+    });
+    const legacyEscalated = await db.prescription.create({
+      data: {
+        rawText: "QR-TEST legacy escalated",
+        verdict: "confirm_queue",
+        confidence: 0.5,
+        extractionJson: "{}",
+        findingsJson: "[]",
+        engineSnapshot: "test",
+        patientId: legacyPatient.id,
+        claimedAt: null,
+      },
+    });
+    await db.confirmQueueItem.create({
+      data: {
+        prescriptionId: legacyEscalated.id,
+        fieldIndex: 1,
+        rawText: "Dolo",
+        state: "pending",
+        escalatedAt: new Date(),
+        escalationReason: "senior",
+      },
+    });
+    const resolved = await svc.listResolvedQueueRecords(R);
+    expect(resolved.records.some((r) => r.prescriptionId === legacyResolved.id)).toBe(false);
+    const escalated = await svc.listEscalatedQueueRecords(R);
+    expect(escalated.records.some((r) => r.prescriptionId === legacyEscalated.id)).toBe(false);
+  });
 });
 
 describe("review comments", () => {

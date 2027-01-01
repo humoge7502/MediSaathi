@@ -156,6 +156,34 @@ describe("consent records", () => {
     expect(cm).toBe(2);
   });
 
+  test("summary is not derived from the 200-row page: an older type keeps its current state", async () => {
+    const manyPatient = await db.patient.create({
+      data: { organizationId: ORG_A, name: "Consent page patient", ageYears: 45, sex: "female", contexts: "" },
+      select: { id: true },
+    });
+    const base = Date.now();
+    await db.consentRecord.create({
+      data: {
+        organizationId: ORG_A, patientId: manyPatient.id, type: "care_management", status: "granted",
+        policyVersion: "clinic-consent-v2", createdAt: new Date(base - 30 * 24 * 3600 * 1000),
+      },
+    });
+    await db.consentRecord.createMany({
+      data: Array.from({ length: 205 }, (_, i) => ({
+        organizationId: ORG_A, patientId: manyPatient.id, type: "follow_up_contact", status: "granted",
+        policyVersion: "clinic-consent-v2", createdAt: new Date(base - (205 - i) * 60 * 1000),
+      })),
+    });
+    const result = await consents.listConsents(R, manyPatient.id);
+    expect(result.records).toHaveLength(200);
+    const byType = Object.fromEntries(result.summary.map((s) => [s.type, s]));
+    // The care_management record is older than every page row yet is still the current state.
+    expect(byType.care_management.current).toBe("granted");
+    expect(byType.care_management.records).toBe(1);
+    expect(byType.follow_up_contact.current).toBe("granted");
+    expect(byType.follow_up_contact.records).toBe(205);
+  });
+
   test("organisation scope: foreign patients are one 404, malformed ids 400, viewers 403", async () => {
     const foreign = await consents
       .recordConsent(R, {

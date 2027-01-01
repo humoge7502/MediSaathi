@@ -96,7 +96,7 @@ function parseDueAt(raw: unknown): Date | null {
   const candidate = /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? `${trimmed}T09:00:00.000Z` : trimmed;
   const d = new Date(candidate);
   if (Number.isNaN(d.getTime())) throw new FollowUpError("dueAt must be a valid date", 400);
-  if (d.getFullYear() < 2000 || d.getFullYear() > 2100) {
+  if (d.getUTCFullYear() < 2000 || d.getUTCFullYear() > 2100) {
     throw new FollowUpError("dueAt is out of range", 400);
   }
   return d;
@@ -225,8 +225,19 @@ export async function listFollowUps(
     },
   });
   const followUps = await viewFor(rows, principal.organizationId);
+  // Counts cover every follow-up of the patient, not just the filtered,
+  // truncated page returned above: ?status=open must still report done/cancelled.
+  const grouped = await db.followUp.groupBy({
+    by: ["status"],
+    where: { patientId, organizationId: principal.organizationId },
+    _count: { _all: true },
+  });
   const counts = { open: 0, done: 0, cancelled: 0 };
-  for (const f of followUps) counts[f.status] += 1;
+  for (const g of grouped) {
+    if (g.status === "open" || g.status === "done" || g.status === "cancelled") {
+      counts[g.status] = g._count._all;
+    }
+  }
   return { patientId, followUps, counts };
 }
 
@@ -252,14 +263,22 @@ export async function resolveFollowUp(
   if (row.status !== "open") {
     throw new FollowUpError("follow-up is already resolved", 409);
   }
-  const updated = await db.followUp.update({
-    where: { id: row.id },
+  // Compare-and-set on status: two concurrent resolutions cannot both write
+  // their outcome — the loser sees count 0 and gets the 409 the check promises.
+  const claimed = await db.followUp.updateMany({
+    where: { id: row.id, organizationId: principal.organizationId, status: "open" },
     data: {
       status,
       completedAt: new Date(),
       completedById: principal.userId ?? null,
       outcomeNote: note,
     },
+  });
+  if (claimed.count !== 1) {
+    throw new FollowUpError("follow-up is already resolved", 409);
+  }
+  const updated = await db.followUp.findUniqueOrThrow({
+    where: { id: row.id },
     select: {
       id: true,
       patientId: true,

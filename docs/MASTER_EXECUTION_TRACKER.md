@@ -178,7 +178,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 
 | ID | Task | Status | Evidence |
 |---|---|---|---|
-| P7-1 | Full suite green | **TESTED** | API 686; web **901 tests / 67 files / 13 652 assertions**; test runner uses `--isolate=global` (RES-67); tsc + eslint; parity 164/164 v13; selftest 18/18; eval gate passed |
+| P7-1 | Full suite green | **TESTED** | API 687; web **906 tests / 67 files / 13 673 assertions**; test runner uses `--isolate=global` (RES-67); tsc + eslint; parity 164/164 v13; selftest 18/18; eval gate passed |
 | P7-2 | Process-global rate limiter test isolation | **TESTED** | `apps/api/tests/conftest.py` autouse fixture; full suite 577 in one run (`7527104`) |
 | P7-3 | Documented counts derived, not hand-typed | **TESTED** | `tools/check_claims.py --tier api|web` both OK after each count move |
 | P7-4 | CI green on PR #1 | **TESTED** | PR #1 head `37c7ee1`: run `52105902594` **success** after one rerun — the first attempt failed only `e2e/pwa-delivery.spec.ts` ("a reminder … is not announced again on reopen"), a time-window-dependent headed test documented as needing a dose 2–180 min ahead of the real clock; it passed on rerun with no code change (a flake, recorded). Earlier head `9ddc5c2` was green too (run `52104855337`). `mergeable: MERGEABLE`, `mergeStateStatus: CLEAN`. Resolved by merging origin/master (LF dataset hashing, licence detection), fixing demo-check for the H-09 gate, and regenerating the manifest (`59d936cad6bacd07`). |
@@ -234,13 +234,14 @@ row is `VERIFIED` for anything that depends on a human decision.
 |---|---|---|---|
 | P12-1 | final deliverables report (mandate §16) | **IMPLEMENTED** | `docs/FINAL_DELIVERABLES.md`: programme changes by category (rule governance, security/privacy, enterprise product architecture, platform, release engineering); test results; CI state; clinical and regulatory blockers; business gaps; investor readiness; outstanding-work table with exact next actions; release decision NOT READY FOR EXTERNAL PILOT. |
 | P12-2 | agent orchestration board (control pane) | **IMPLEMENTED** | `docs/ORCHESTRATION_BOARD.md` (OPS-ORCH-001, 2027-01-01): agent Kanban cards MS-01..MS-06 with owner, state, branch/worktree, acceptance, merge gate and evidence; merge-gate table per card; blockers grouped by owner with unblock action; MS-01 in Review (PR #1 open, CI `53112566450` success on `0452d41`); MS-02 caregiver-code lane Blocked/unclaimed (uncommitted peer files, never staged by this lane). |
+| P12-3 | independent security + correctness review (Startup Lifecycle audit phase) | **TESTED** | `docs/audit/INDEPENDENT_REVIEW_2027-01.md` (AUD-REV-001): two isolated subagents in fresh contexts reviewed the changes since 2026-12-28; security 6 raised / 0 confirmed (all rejected with evidence); correctness 10 raised / 10 confirmed and fixed (C1 queue resolve race, C2 reconciliation multi-match, C3 claimedAt predicate in resolved/escalated lists, C4 follow-up resolve race, C5 consent summary page clamp, C6 follow-up counts, C7 approval receipts page clamp, C8 digest allow-list, C9 UTC dueAt year, C10 retention_report --now); local scans: semgrep 0 findings (151 py + 74 ts rules), bandit 0 High / 0 Medium after B608 hardening, gitleaks 2 test-fixture hits allowlisted by exact literal in `.gitleaks.toml` (re-scan no leaks found). Tests added in `reconciliation`, `queue-review`, `consents`, `approval-records`, `follow-ups`, `security-digest`, `test_retention_report.py`. |
 
 ---
 ## The one-page truth
 
 | Question | Answer, 2026-12-31 |
 |---|---|
-| Do the software gates pass on this branch? | **Yes** — API 686, web 901 / 67 files / 13 652 assertions, parity 164/164, eval gate, claims gates, lint, typecheck, next build |
+| Do the software gates pass on this branch? | **Yes** — API 687, web 906 / 67 files / 13 673 assertions, parity 164/164, eval gate, claims gates, lint, typecheck, next build |
 | Is the branch mergeable into master? | **Yes** — PR #1 `MERGEABLE`/`CLEAN`, CI run `53109755917` **success** on head `b0dac1b` (6/6 jobs, after the tracked-only measurement fix; the PR itself has **not** been merged) |
 | Can the product be sold? | **No** — 7 of 8 clinical datasets blocked by licence; HRD-01..09 unresolved |
 | Is a child still screened against adult maxima? | **No** (both tiers refuse since `6acaed9`/`b105d74`) — but the boundary is not clinically approved (HRD-10) |

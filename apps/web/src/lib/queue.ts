@@ -201,17 +201,22 @@ export async function resolveQueueField(
     decidedAt,
     note: decisionNote,
   });
-  await db.$transaction([
-    db.confirmQueueItem.update({
-      where: { id: row.id },
+  // The pending check above is a read; the claim itself must be atomic so two
+  // concurrent resolutions cannot both win (one confirmed, one rejected) and
+  // write two contradictory receipts. `updateMany` with `state: "pending"` is
+  // the compare-and-set: exactly one caller sees count 1; everyone else replays.
+  const won = await db.$transaction(async (tx) => {
+    const claim = await tx.confirmQueueItem.updateMany({
+      where: { id: row.id, state: "pending" },
       data: {
         state: toState,
         resolvedBrand: opts.resolvedBrand ?? null,
         actor: opts.actor ?? "pharmacist",
         note: opts.note ?? "",
       },
-    }),
-    db.queueTransition.create({
+    });
+    if (claim.count !== 1) return false;
+    await tx.queueTransition.create({
       data: {
         prescriptionId,
         fieldIndex,
@@ -221,8 +226,8 @@ export async function resolveQueueField(
         actorId: opts.actorId ?? null,
         note: decisionNote,
       },
-    }),
-    db.approvalRecord.create({
+    });
+    await tx.approvalRecord.create({
       data: {
         organizationId,
         prescriptionId,
@@ -234,8 +239,10 @@ export async function resolveQueueField(
         decidedAt,
         recordHash,
       },
-    }),
-  ]);
+    });
+    return true;
+  });
+  if (!won) return { replayed: true };
   return { replayed: false };
 }
 

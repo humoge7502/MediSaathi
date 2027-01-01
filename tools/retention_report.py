@@ -35,6 +35,19 @@ SKIP_TABLES = {"_prisma_migrations"}
 BUCKETS = ("le_30d", "d31_365", "gt_365", "future")
 
 
+def _quote_identifier(name: str) -> str:
+    """Quote a table name read from sqlite_master for a metadata query."""
+    return '"' + name.replace('"', '""') + '"'
+
+
+def _parse_now(raw: str | None) -> datetime | None:
+    """Parse --now as an aware UTC instant; a naive value is UTC, never local."""
+    if not raw:
+        return None
+    parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=timezone.utc)
+
+
 def _parse_created(value) -> datetime | None:
     """Prisma SQLite stores DateTime as epoch milliseconds; tolerate ISO text too."""
     if value is None:
@@ -58,7 +71,10 @@ def build_report(db_path: str | Path, now: datetime | None = None) -> dict:
     db_path = Path(db_path)
     if not db_path.exists():
         raise FileNotFoundError(str(db_path))
-    as_of = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    base = now or datetime.now(timezone.utc)
+    if base.tzinfo is None:
+        base = base.replace(tzinfo=timezone.utc)
+    as_of = base.astimezone(timezone.utc)
     cutoff_30 = as_of - timedelta(days=30)
     cutoff_365 = as_of - timedelta(days=365)
 
@@ -75,12 +91,13 @@ def build_report(db_path: str | Path, now: datetime | None = None) -> dict:
         for name in names:
             if name in SKIP_TABLES or name.startswith(SKIP_PREFIXES):
                 continue
-            cols = [r[1] for r in conn.execute(f"PRAGMA table_info('{name}')").fetchall()]
+            quoted = _quote_identifier(name)
+            cols = [r[1] for r in conn.execute(f"PRAGMA table_info({quoted})").fetchall()]  # nosec B608 - identifier is quoted from sqlite_master
             if "createdAt" not in cols:
                 undated.append(name)
                 continue
-            total = conn.execute(f"SELECT COUNT(*) FROM '{name}'").fetchone()[0]
-            rows = conn.execute(f"SELECT createdAt FROM '{name}'").fetchall()
+            total = conn.execute(f"SELECT COUNT(*) FROM {quoted}").fetchone()[0]  # nosec B608 - identifier is quoted from sqlite_master
+            rows = conn.execute(f"SELECT createdAt FROM {quoted}").fetchall()  # nosec B608 - identifier is quoted from sqlite_master
             buckets = {b: 0 for b in BUCKETS}
             dated = 0
             oldest: datetime | None = None
@@ -155,7 +172,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--json", action="store_true", help="print the report as JSON")
     ap.add_argument("--now", default=None, help="as-of instant, ISO 8601 (default: now UTC)")
     args = ap.parse_args(argv)
-    now = datetime.fromisoformat(args.now.replace("Z", "+00:00")) if args.now else None
+    try:
+        now = _parse_now(args.now)
+    except ValueError:
+        print(f"ERROR: invalid --now value: {args.now}", file=sys.stderr)
+        return 2
     try:
         report = build_report(args.db, now)
     except (FileNotFoundError, sqlite3.Error) as exc:

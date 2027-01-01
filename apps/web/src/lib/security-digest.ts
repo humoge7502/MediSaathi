@@ -35,6 +35,7 @@ export const SECURITY_ACTIONS = [
   "staff.deactivated",
   "staff.reactivated",
   "staff.invitation.created",
+  "staff.invitation.accepted",
   "staff.invitation.revoked",
   "org.registered",
 ] as const;

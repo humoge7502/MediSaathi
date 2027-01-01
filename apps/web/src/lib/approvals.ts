@@ -25,7 +25,6 @@ export class ApprovalError extends Error {
 }
 
 export const APPROVAL_RECEIPT_VERSION = "medisaathi-approval-v1";
-export const MAX_APPROVAL_RECORDS = 200;
 
 export interface ApprovalReceiptFields {
   prescriptionId: string;
@@ -89,7 +88,6 @@ export async function listApprovalRecords(
   const rows = await db.approvalRecord.findMany({
     where: { organizationId: principal.organizationId, prescriptionId },
     orderBy: [{ decidedAt: "asc" }, { id: "asc" }],
-    take: MAX_APPROVAL_RECORDS,
     select: {
       id: true,
       prescriptionId: true,

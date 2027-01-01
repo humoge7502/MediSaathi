@@ -392,7 +392,7 @@ export async function listResolvedQueueRecords(
   const items = await db.confirmQueueItem.findMany({
     where: {
       state: { in: ["confirmed", "rejected"] },
-      prescription: { patientId: scope.id },
+      prescription: { patientId: scope.id, claimedAt: { not: null } },
     },
     orderBy: { updatedAt: "desc" },
     take: limit,
@@ -507,7 +507,7 @@ export async function listEscalatedQueueRecords(
     where: {
       state: "pending",
       escalatedAt: { not: null },
-      prescription: { patientId: scope.id },
+      prescription: { patientId: scope.id, claimedAt: { not: null } },
     },
     orderBy: [{ escalatedAt: "desc" }, { id: "desc" }],
     take: limit,

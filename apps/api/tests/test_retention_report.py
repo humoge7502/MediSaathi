@@ -126,3 +126,16 @@ def test_cli_json_and_text_and_missing_db(tool, db_path, capsys):
 
     assert tool.main(["--db", str(db_path) + ".missing"]) == 2
     assert "ERROR" in capsys.readouterr().err
+
+
+def test_cli_invalid_and_naive_now(tool, db_path, capsys):
+    assert tool.main(["--db", str(db_path), "--now", "not-a-date"]) == 2
+    assert "ERROR" in capsys.readouterr().err
+
+    # A naive --now is read as UTC, never as the host's local time.
+    assert tool.main(["--db", str(db_path), "--json", "--now", "2026-12-31"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["asOf"].startswith("2026-12-31T00:00:00")
+
+    naive = tool.build_report(db_path, datetime(2026, 12, 31, 12, 0))
+    assert naive["asOf"].startswith("2026-12-31T12:00:00")

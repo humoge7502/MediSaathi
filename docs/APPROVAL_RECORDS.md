@@ -30,7 +30,8 @@ Field order is the contract. Changing any of the tuple breaks verification.
 
 `records[]`: `id, prescriptionId, fieldIndex, decision, actorId, actorLabel,
 note, decidedAt, recordHash, receiptValid`. Records are filtered by the
-caller's organisation and ordered oldest first (max 200).
+caller's organisation and ordered oldest first; every record for the
+prescription is returned (no page clamp) and `allValid` covers all of them.
 
 ## Rules (implemented, tested)
 

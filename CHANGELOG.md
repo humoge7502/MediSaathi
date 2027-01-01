@@ -3,6 +3,19 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - independent security + correctness review; ten correctness fixes (Startup Lifecycle audit phase)
+
+Audit, 2027-01-01:
+
+- Added `docs/audit/INDEPENDENT_REVIEW_2027-01.md` (AUD-REV-001): two isolated review subagents in fresh contexts reviewed changes since 2026-12-28. Security: 6 findings raised, 0 confirmed — each rejected with code evidence (patientInOrg / organisation lookup on every patient-scoped read; React text escaping for comments; family-code rejection sampling is present). Correctness: 10 findings raised, 10 confirmed and fixed.
+- Fixes: `resolveQueueField` now claims the pending row atomically inside an interactive transaction (`updateMany` with `state: "pending"`) and the queue route answers a lost race with the `already_resolved` envelope (no re-screen, no prescription overwrite) — C1; `reconciliationSummary` counts every plan medicine a reported name mentions — C2; resolved/escalated queue lists require `claimedAt` like `prescriptionInScope` — C3; `resolveFollowUp` claims `status: "open"` atomically (409 on the loser) — C4; consent summary uses per-type newest query + `groupBy` counts instead of the 200-row page — C5; follow-up counts use `groupBy` over the patient regardless of filter/page — C6; `listApprovalRecords` no longer clamps to 200 oldest receipts — C7; `SECURITY_ACTIONS` includes `staff.invitation.accepted` — C8; `parseDueAt` checks the year in UTC — C9; `tools/retention_report.py` validates `--now` (invalid → exit 2, naive = UTC) and quotes table identifiers — C10.
+- Tooling: `bandit` 0 High / 0 Medium after quoting + `# nosec B608` notes (was 3 Medium) and 46 Low remain; `semgrep` `p/python` 151 rules / 58 files and `p/typescript` 74 rules / 130 files → 0 findings; `gitleaks` on `master..HEAD` 2 `generic-api-key` hits were fixed test-fixture constants → `.gitleaks.toml` allowlists those two literal values only; re-scan no leaks found.
+- Tests: added in `reconciliation` (one name mentioning two medicines), `queue-review` (claimedAt predicate), `consents` (summary beyond the page), `approval-records` (205 receipts returned), `follow-ups` (filtered counts; UTC dueAt boundary), `security-digest` (accepted invitation seeded) and `test_retention_report.py` (invalid/naive `--now`). Web **906 tests / 67 files / 13 673 assertions**, API **687 passed**.
+- Docs updated: `docs/FOLLOW_UPS.md`, `docs/APPROVAL_RECORDS.md`, `docs/SECURITY_MONITORING.md`, counts in README/TESTING/tracker P7-1 + truth/readiness/audit reports; tracker Phase Twelve row P12-3.
+
+### Gates after this pass
+`bun run test` **906 tests / 67 files / 13 673 assertions, 0 fail**; `bun run typecheck`, `bun run lint`, `ruff check` clean; API **687 passed**.
+
 ## [Unreleased] - agent orchestration board
 
 Documentation, 2027-01-01:

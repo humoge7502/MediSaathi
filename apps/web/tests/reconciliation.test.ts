@@ -205,6 +205,35 @@ describe("medication reconciliation", () => {
     });
   });
 
+  test("one reported name that mentions two plan medicines matches both", async () => {
+    const comboPatient = await db.patient.create({
+      data: { organizationId: ORG_A, name: "Recon combo patient", ageYears: 61, sex: "male", contexts: "" },
+      select: { id: true },
+    });
+    const comboPlan = await db.therapyPlan.create({
+      data: { patientId: comboPatient.id, status: "active", label: "Combo active plan" },
+      select: { id: true },
+    });
+    await db.medication.create({
+      data: { planId: comboPlan.id, brand: "Glycomet", molecule: "metformin", doseMg: 500, frequencyCode: "BD", timesJson: "[]", durationDays: 30 },
+    });
+    await db.medication.create({
+      data: { planId: comboPlan.id, brand: "Telma", molecule: "telmisartan", doseMg: 40, frequencyCode: "OD", timesJson: "[]", durationDays: 30 },
+    });
+    await rec.addReportedMedication(R, { patientId: comboPatient.id, name: "Glycomet 500 + Telma 40" });
+    const s = await rec.reconciliationSummary(R, { patientId: comboPatient.id });
+    expect(s.reported).toHaveLength(1);
+    expect(s.reported[0].matchedMedicationId).not.toBeNull();
+    expect(s.onPlanNotReported).toHaveLength(0);
+    expect(s.counts).toEqual({
+      reported: 1,
+      matched: 1,
+      unmatchedReported: 0,
+      onPlanNotReported: 0,
+      activePlanMedications: 2,
+    });
+  });
+
   test("remove: soft delete, second remove 409, unknown/foreign 404, audit ids only", async () => {
     const s = await rec.reconciliationSummary(R, { patientId: patientA.id });
     const vitc = s.reported.find((r) => r.name === "Vitamin C 500")!;

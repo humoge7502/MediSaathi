@@ -15,7 +15,7 @@
 
 | Method + path | Capability | Body / query |
 |---|---|---|
-| `GET /api/follow-ups?patientId=…&status=open\|done\|cancelled` | `clinical_write` | returns `{ patientId, followUps[], counts: { open, done, cancelled } }`, newest first (max 200) |
+| `GET /api/follow-ups?patientId=…&status=open\|done\|cancelled` | `clinical_write` | returns `{ patientId, followUps[], counts: { open, done, cancelled } }`, newest first (max 200); `counts` cover every follow-up of the patient, independent of the status filter or the page |
 | `POST /api/follow-ups` | `clinical_write` | `{ patientId, reason, dueAt? }` → `{ followUp }` |
 | `POST /api/follow-ups/resolve` | `clinical_write` | `{ followUpId, status: "done" \| "cancelled", note? }` → `{ followUp }` |
 
@@ -26,11 +26,13 @@
 - `reason` is required, trimmed, 1..200 characters, no control characters;
   `note` ≤ 280 characters; neither is copied into the audit metadata.
 - `dueAt` accepts `YYYY-MM-DD` (stored as 09:00 UTC that day) or an ISO
-  timestamp; the year must be 2000..2100. Invalid `dueAt` is 400.
+  timestamp; the year (UTC) must be 2000..2100. Invalid `dueAt` is 400.
 - Status starts `open`. `resolveFollowUp` accepts only `done` / `cancelled`,
   stamps `completedAt`/`completedById`/`outcomeNote`, and a second resolution is
-  **409**. Audit rows: `followup.created` (`followUpId, patientId, dueAt`) and
-  `followup.resolved` (`followUpId, patientId, status`).
+  **409** — the claim is an atomic `updateMany` on `status: "open"`, so a
+  concurrent second resolution cannot overwrite the first. Audit rows:
+  `followup.created` (`followUpId, patientId, dueAt`) and `followup.resolved`
+  (`followUpId, patientId, status`).
 
 ## Not built
 
