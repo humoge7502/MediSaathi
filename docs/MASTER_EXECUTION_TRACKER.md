@@ -228,12 +228,19 @@ row is `VERIFIED` for anything that depends on a human decision.
 
 ---
 
+## Phase Twelve — final deliverables (P3)
+
+| ID | Task | Status | Evidence |
+|---|---|---|---|
+| P12-1 | final deliverables report (mandate §16) | **IMPLEMENTED** | `docs/FINAL_DELIVERABLES.md`: programme changes by category (rule governance, security/privacy, enterprise product architecture, platform, release engineering); test results; CI state; clinical and regulatory blockers; business gaps; investor readiness; outstanding-work table with exact next actions; release decision NOT READY FOR EXTERNAL PILOT. |
+
+---
 ## The one-page truth
 
 | Question | Answer, 2026-12-31 |
 |---|---|
 | Do the software gates pass on this branch? | **Yes** — API 686, web 901 / 67 files / 13 652 assertions, parity 164/164, eval gate, claims gates, lint, typecheck, next build |
-| Is the branch mergeable into master? | **Yes** — PR #1 `MERGEABLE`/`CLEAN`, CI run `52981819290` **success** on head `68a6bd1` (6/6 jobs, after the tracked-only measurement fix; the PR itself has **not** been merged) |
+| Is the branch mergeable into master? | **Yes** — PR #1 `MERGEABLE`/`CLEAN`, CI run `53109755917` **success** on head `b0dac1b` (6/6 jobs, after the tracked-only measurement fix; the PR itself has **not** been merged) |
 | Can the product be sold? | **No** — 7 of 8 clinical datasets blocked by licence; HRD-01..09 unresolved |
 | Is a child still screened against adult maxima? | **No** (both tiers refuse since `6acaed9`/`b105d74`) — but the boundary is not clinically approved (HRD-10) |
 | Are any clinical rules clinician-approved? | **No** — T6 = 0 |
