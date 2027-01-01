@@ -3,6 +3,14 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - medication history card in the Patients panel (P5-33)
+
+Patient workflows, 2026-12-31:
+
+- The Patients panel now shows a **Medication history** card for the active patient from `GET /api/patients/history`: a totals line (`N plans · N medicines · N doses`) and, per plan, its label, status, date and medicines (`brand (molecule) · dose mg frequency · taken/total doses taken`); stale results for a previous active patient are ignored; skeleton (`aria-busy`), unavailable state and a `No therapy plans yet.` empty state.
+- `e2e/product.spec.ts` asserts the card, its empty state and `0 plans · 0 medicines · 0 doses` for a freshly created patient; product + accessibility + WCAG 2.2 + theme run **50/50 passed**.
+- No new unit tests — `bun run test` unchanged at 901 tests / 67 files / 13 651 assertions, 0 fail; `tsc`, `eslint`, `next build` clean; API 686.
+
 ## [Unreleased] - medication reconciliation card in the Patients panel (P5-32)
 
 Patient workflows, 2026-12-31:

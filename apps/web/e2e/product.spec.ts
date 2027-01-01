@@ -119,6 +119,11 @@ test("workspace opens with all ten sections and can create/select a patient", as
   await reconcilSection.getByRole("button", { name: "Remove: Glycomet 500" }).click();
   await expect(page.getByText("Reported medicine removed.")).toBeVisible();
   await expect(reconcilSection.getByText("0 reported · 0 matched")).toBeVisible();
+  // P5-33: medication history card — the freshly created patient has no plans yet.
+  const historySection = page.getByRole("region", { name: "Medication history" });
+  await expect(historySection).toBeVisible();
+  await expect(historySection.getByText("No therapy plans yet.")).toBeVisible();
+  await expect(historySection.getByText("0 plans · 0 medicines · 0 doses")).toBeVisible();
   // The Insights tab carries both the patient adherence view and the read-only
   // organisation operations panel. The panel still renders when the newly
   // selected patient has no adherence data yet.

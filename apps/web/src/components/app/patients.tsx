@@ -95,6 +95,37 @@ interface ReportedMedicationRow {
   matchedMedicationId: string | null;
 }
 
+interface HistoryDoseCounts {
+  total: number;
+  taken: number;
+  skipped: number;
+  missed: number;
+  pending: number;
+}
+
+interface HistoryMedication {
+  medicationId: string;
+  brand: string;
+  molecule: string;
+  doseMg: number;
+  frequencyCode: string;
+  doseCounts: HistoryDoseCounts;
+}
+
+interface HistoryPlan {
+  planId: string;
+  status: string;
+  label: string;
+  createdAt: string;
+  medications: HistoryMedication[];
+}
+
+interface MedicationHistoryResult {
+  patientId: string;
+  plans: HistoryPlan[];
+  totals: { plans: number; medications: number; doses: number };
+}
+
 interface ReconciliationSummary {
   patientId: string;
   reported: ReportedMedicationRow[];
@@ -160,6 +191,9 @@ export function PatientsPanel() {
   const [reconcilFailed, setReconcilFailed] = useState(false);
   const [reportedName, setReportedName] = useState("");
   const [reportedDose, setReportedDose] = useState("");
+  // P5-33 medication history card for the active patient.
+  const [medHistory, setMedHistory] = useState<MedicationHistoryResult | null>(null);
+  const [medHistoryFailed, setMedHistoryFailed] = useState(false);
 
   const activePatientId = data?.activePatientId ?? null;
 
@@ -207,6 +241,24 @@ export function PatientsPanel() {
       })
       .catch(() => {
         if (!cancelled) setFollowUpsFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activePatientId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!activePatientId) return;
+    api<MedicationHistoryResult>(`/api/patients/history?patientId=${encodeURIComponent(activePatientId)}`)
+      .then((r) => {
+        if (!cancelled) {
+          setMedHistory(r);
+          setMedHistoryFailed(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setMedHistoryFailed(true);
       });
     return () => {
       cancelled = true;
@@ -526,6 +578,8 @@ export function PatientsPanel() {
     followUps && followUps.patientId === activePatientId ? followUps : null;
   const currentReconciliation =
     reconcil && reconcil.patientId === activePatientId ? reconcil : null;
+  const currentMedHistory =
+    medHistory && medHistory.patientId === activePatientId ? medHistory : null;
 
   return (
     <div className="space-y-6">
@@ -1154,6 +1208,54 @@ export function PatientsPanel() {
                 Add reported medicine
               </button>
             </form>
+          </>
+        )}
+      </section>
+
+      <section aria-label="Medication history" className="vy-hairline-card p-5">
+        <h3 className="vy-serif text-lg">Medication history</h3>
+        <p className="mt-1 max-w-3xl text-xs text-muted-foreground">
+          The patient&apos;s therapy plans with their medicines and the dose counts recorded against them. Read-only.
+        </p>
+        {!activePatientId ? (
+          <p className="mt-3 text-xs text-muted-foreground">Select or add a patient to see their medication history.</p>
+        ) : medHistoryFailed ? (
+          <p className="mt-3 text-xs text-muted-foreground">Medication history is unavailable right now.</p>
+        ) : currentMedHistory === null ? (
+          <div className="mt-3 space-y-2" aria-busy="true">
+            <Skeleton className="h-3 w-full" />
+            <Skeleton className="h-3 w-4/5" />
+          </div>
+        ) : (
+          <>
+            <p className="mt-2 text-xs text-muted-foreground">
+              {currentMedHistory.totals.plans} plans · {currentMedHistory.totals.medications} medicines ·{" "}
+              {currentMedHistory.totals.doses} doses
+            </p>
+            {currentMedHistory.plans.length === 0 ? (
+              <p className="mt-2 text-xs text-muted-foreground">No therapy plans yet.</p>
+            ) : (
+              <div className="mt-2 space-y-3 text-xs">
+                {currentMedHistory.plans.map((plan) => (
+                  <div key={plan.planId}>
+                    <p className="font-medium">
+                      {plan.label || "Untitled plan"}{" "}
+                      <span className="font-normal text-muted-foreground">
+                        · {plan.status} · {plan.createdAt.slice(0, 10)}
+                      </span>
+                    </p>
+                    <ul className="mt-1 space-y-1">
+                      {plan.medications.map((med) => (
+                        <li key={med.medicationId} className="text-muted-foreground">
+                          <span className="font-medium text-foreground">{med.brand}</span> ({med.molecule}) ·{" "}
+                          {med.doseMg} mg {med.frequencyCode} · {med.doseCounts.taken}/{med.doseCounts.total} doses taken
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            )}
           </>
         )}
       </section>

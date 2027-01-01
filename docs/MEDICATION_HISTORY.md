@@ -2,7 +2,7 @@
 
 **Document ID:** WORK-HIST-001
 **Date:** 2026-12-31
-**Status:** API implemented and tested; **no Patients-panel card** (API only).
+**Status:** API and the **Medication history card in the Patients panel** (P5-33) implemented and tested.
 
 > **What this is.** `GET /api/patients/history?patientId=…` returns the patient's
 > therapy plans — active, completed and archived, newest first — with each
@@ -34,7 +34,7 @@
 
 ## Not built
 
-- No Patients-panel card (API only).
+- The Patients-panel **Medication history** card (P5-33) lists the plans (label, status, date) with each medicine (`brand (molecule) · dose mg frequency · taken/total doses taken`) and the totals line; no expand/collapse, no filters.
 - No adherence percentage, streak or trend calculation in this view (the
   adherence layer has its own numbers; this endpoint does not restate them).
 - No pagination beyond the 100-plan cap; no filtering by date range or molecule.
