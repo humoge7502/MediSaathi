@@ -3,6 +3,14 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - agent orchestration board
+
+Documentation, 2027-01-01:
+
+- Added `docs/ORCHESTRATION_BOARD.md` (OPS-ORCH-001) — the agent Kanban control pane for this repository: cards MS-01..MS-06 with owner, state, branch/worktree, acceptance criteria, merge gate and evidence; merge-gate table per card; blockers grouped by owner with unblock action. MS-01 (this lane's programme) is **Review** — PR #1 open, CI `53112566450` success on `0452d41`; MS-02 (caregiver-code migration, tracker P3-16) is **Blocked/unclaimed** — uncommitted peer files, never staged by this lane; MS-03..05 are human/infra blockers; MS-06 is the hourly CI watch cron.
+- `docs/MASTER_EXECUTION_TRACKER.md`: Phase Twelve row P12-2 added.
+- No code change; `bun run test` unchanged at 901 tests / 67 files / 13 652 assertions; API 686.
+
 ## [Unreleased] - final deliverables report; doc counts synchronised
 
 Documentation, 2026-12-31:

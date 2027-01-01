@@ -233,6 +233,7 @@ row is `VERIFIED` for anything that depends on a human decision.
 | ID | Task | Status | Evidence |
 |---|---|---|---|
 | P12-1 | final deliverables report (mandate §16) | **IMPLEMENTED** | `docs/FINAL_DELIVERABLES.md`: programme changes by category (rule governance, security/privacy, enterprise product architecture, platform, release engineering); test results; CI state; clinical and regulatory blockers; business gaps; investor readiness; outstanding-work table with exact next actions; release decision NOT READY FOR EXTERNAL PILOT. |
+| P12-2 | agent orchestration board (control pane) | **IMPLEMENTED** | `docs/ORCHESTRATION_BOARD.md` (OPS-ORCH-001, 2027-01-01): agent Kanban cards MS-01..MS-06 with owner, state, branch/worktree, acceptance, merge gate and evidence; merge-gate table per card; blockers grouped by owner with unblock action; MS-01 in Review (PR #1 open, CI `53112566450` success on `0452d41`); MS-02 caregiver-code lane Blocked/unclaimed (uncommitted peer files, never staged by this lane). |
 
 ---
 ## The one-page truth
