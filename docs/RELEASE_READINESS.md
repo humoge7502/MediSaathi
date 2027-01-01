@@ -30,7 +30,7 @@ requirement of the lower ones must be met first.
 | Regulatory position is documented for the intended market | **Fails** — preparation assessment only; the CDSCO MDSW guidance text was primary-source verified on 2026-12-28, but there is still no classification or approval (HRD-13) |
 | Unapproved clinical rules are not enabled in a way that implies approval | **Partly** — the gate and provenance records are honest, but no rule is clinician-approved and the UI still presents deterministic verdicts with disclaimers |
 | No data-protection decision left unmade | **Fails** — consent/retention decisions open (HRD-09-adjacent, privacy decisions) |
-| Branch is mergeable and CI is green | **Passes** — PR #1 `MERGEABLE`/`CLEAN`, CI run `53136227355` success on head `9fd1d1f` (PR #1 not merged). This removes a release-engineering blocker but changes nothing in the clinical/legal columns above |
+| Branch is mergeable and CI is green | **Passes** — PR #1 `MERGEABLE`/`CLEAN`, CI run `53158480669` success on head `1a0a774` (PR #1 not merged). This removes a release-engineering blocker but changes nothing in the clinical/legal columns above |
 
 None of these is a software-quality problem. **All the software gates pass**
 (API 687, web 906 / 67 files / 13 673 assertions, parity 164/164, eval gate,

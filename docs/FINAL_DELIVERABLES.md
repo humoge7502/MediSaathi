@@ -2,7 +2,7 @@
 
 **Document ID:** GOV-FINAL-001
 **Date:** 2026-12-31
-**Branch:** `claude/medisaathi-global-platform` · **HEAD:** `b0dac1b` (pushed) · **PR:** #1 open, not merged
+**Branch:** `claude/medisaathi-global-platform` · **HEAD:** `1a0a774` (pushed) · **PR:** #1 open, not merged
 **Release decision:** **NOT READY FOR EXTERNAL PILOT** (evidence in §G)
 
 > Scope: everything a session can implement, verify and document without inventing
@@ -14,8 +14,8 @@
 ## A. Repository state
 
 - **Branch:** `claude/medisaathi-global-platform`, pushed to the fork; **PR #1** open, `MERGEABLE` / `CLEAN`, **not merged**.
-- **Commit:** `b0dac1b` (parents include `8470f2d`, `45e8f9a`, `4bbd04f`, `6389321`, `022e57d`, `5552735`, `f420011`, `2078401`, `a64a36a`, `07181c4`, `3735f97`, `fe0b84f`, `270a97f`).
-- **CI:** run `53109755917` **success** on `b0dac1b` — 6/6 jobs: `secret scan`, `api (python)`, `web (next.js)`, `web e2e (playwright)`, `container tier (compose build + smoke)`, `dependency review`.
+- **Commit:** `1a0a774` (earlier programme commits include `8470f2d`, `45e8f9a`, `4bbd04f`, `6389321`, `022e57d`, `5552735`, `f420011`, `2078401`, `a64a36a`, `07181c4`, `3735f97`, `fe0b84f`, `270a97f`).
+- **CI:** run `53158480669` **success** on `1a0a774` — 6/6 jobs: `secret scan`, `api (python)`, `web (next.js)`, `web e2e (playwright)`, `container tier (compose build + smoke)`, `dependency review`.
 - **Open issues:** none listed at the time of this report (`gh issue list` empty). Open PRs: #1 only.
 - **Working tree:** every file this programme changed is committed. A **parallel session's uncommitted lane** is present and was never staged here: `apps/web/Dockerfile`, `apps/web/prisma/schema.prisma` (caregiver-code fields), `apps/web/scripts/db-push.mjs`, `src/app/api/family/route.ts`, `src/app/api/family/revoke/route.ts`, `src/lib/join-code.ts`, `tests/audit-attribution.test.ts`, `tests/family.test.ts`; untracked `apps/web/scripts/migrate-caregiver-codes.mjs`, `apps/web/tests/caregiver-code-migration.test.ts`.
 

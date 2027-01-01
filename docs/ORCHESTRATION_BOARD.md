@@ -15,7 +15,7 @@ artifact, not evidence of quality and not a release gate.
 
 | Card | Work item | State | Owner (harness) | Branch / worktree | Acceptance criteria | Merge gate | Evidence / handoff |
 |---|---|---|---|---|---|---|---|
-| **MS-01** | Global-platform programme (mandate, `docs/MASTER_EXECUTION_TRACKER.md`) | **Review** | Hermes session `local-ab6333…` (this lane) | `claude/medisaathi-global-platform` @ `0452d41` · worktree `C:\Users\shubh\Medisaathi` | Every tracker row implemented or explicitly blocked; every `TESTED` row has a passing listed test; docs pass the claims gates; `docs/FINAL_DELIVERABLES.md` written; no invented clinical, legal or commercial claim | PR #1 reviewed and merged by an integrator; CI 6/6 on the head commit | `docs/FINAL_DELIVERABLES.md`; `docs/MASTER_EXECUTION_TRACKER.md`; CI run `53112566450` **success** on `0452d41`; web 906 / 67 files / 13 673 assertions; API 686; parity 164/164 v13 |
+| **MS-01** | Global-platform programme (mandate, `docs/MASTER_EXECUTION_TRACKER.md`) | **Review** | Hermes session `local-ab6333…` (this lane) | `claude/medisaathi-global-platform` @ `1a0a774` · worktree `C:\Users\shubh\Medisaathi` | Every tracker row implemented or explicitly blocked; every `TESTED` row has a passing listed test; docs pass the claims gates; `docs/FINAL_DELIVERABLES.md` written; no invented clinical, legal or commercial claim | PR #1 reviewed and merged by an integrator; CI 6/6 on the head commit | `docs/FINAL_DELIVERABLES.md`; `docs/MASTER_EXECUTION_TRACKER.md`; CI run `53158480669` **success** on `1a0a774`; web 906 / 67 files / 13 673 assertions; API 686; parity 164/164 v13 |
 | **MS-02** | Caregiver-code migration (tracker P3-16) | **Blocked** (parked uncommitted lane, unclaimed) | **No active session claims it** — the peer session that wrote the files is not in `state.db` | Uncommitted files in the shared worktree (`apps/web/Dockerfile`, `apps/web/prisma/schema.prisma`, `scripts/db-push.mjs`, `src/app/api/family/route.ts`, `src/app/api/family/revoke/route.ts`, `src/lib/join-code.ts`, `tests/audit-attribution.test.ts`, `tests/family.test.ts`; untracked `scripts/migrate-caregiver-codes.mjs`, `tests/caregiver-code-migration.test.ts`) | Migration script and its test pass; schema change additive; no other lane stages the files | Only the owning lane commits; other lanes never `git add` these paths | Last writes 2026-12-30 23:29–23:36 (schema.prisma touched 2027-01-01 00:36). **Next action:** the owning session commits its lane or explicitly hands it off |
 | **MS-03** | Clinical, dataset-licence and regulatory decisions (HRD-01..18, UD-05) | **Blocked** (human decision) | Founder / clinician / counsel (listed per ID in `docs/HUMAN_REQUIRED_DECISIONS.md`) | n/a | Decision recorded in `docs/HUMAN_REQUIRED_DECISIONS.md`; the corresponding release gate may then pass | Release gate `dataset_rights` and `rule_approval` are the gates; they fail by design until the approvals exist | `docs/RELEASE_READINESS.md`; `docs/FINAL_DELIVERABLES.md` §F — exact next actions per ID |
 | **MS-04** | GitHub repository settings (tracker P11-3) | **Blocked** (human — repository admin) | Repository admin | n/a | Branch protection, required checks, secret scanning, Dependabot alerts and private vulnerability reporting applied | n/a — settings, not code | `docs/GITHUB_GOVERNANCE.md` §2 lists the recommended settings; nothing in the repository applies them |
@@ -36,7 +36,7 @@ Backlog 0.
   "owner": "Hermes session local-ab6333… (this lane)",
   "state": "review",
   "branch": "claude/medisaathi-global-platform",
-  "head": "0452d41",
+  "head": "1a0a774",
   "worktree": "C:\\Users\\shubh\\Medisaathi",
   "acceptance": [
     "tracker rows implemented or explicitly blocked",
@@ -48,6 +48,7 @@ Backlog 0.
   "merge_gate": "PR #1 review by an integrator + CI 6/6 on the head commit",
   "handoff": "docs/FINAL_DELIVERABLES.md",
   "evidence": [
+    "CI run 53158480669 (success, 6/6) on 1a0a774",
     "CI run 53112566450 (success, 6/6) on 0452d41",
     "CI run 53109755917 (success, 6/6) on b0dac1b",
     "API 687 passed; web 906 tests / 67 files / 13 673 assertions",
@@ -57,7 +58,7 @@ Backlog 0.
 ```
 
 - **Merged or pending:** PR #1 is **open and not merged**; the branch is pushed
-  (`b0dac1b..0452d41`). The integrator merges deliberately — the lane never
+  (`9fd1d1f..1a0a774`). The integrator merges deliberately — the lane never
   merges its own PR.
 - **Release gate:** `NOT READY` — four engineering gates PASS (`data_manifest`,
   `rule_registry_derived`, `migrations_safe`, `route_guards`); `dataset_rights`
@@ -89,7 +90,7 @@ next actions recorded in `docs/FINAL_DELIVERABLES.md` §F and
 
 | Gate | MS-01 | MS-02 | MS-03 | MS-04 | MS-05 |
 |---|---|---|---|---|---|
-| CI 6/6 on head | PASS (`53112566450`, `0452d41`) | not run (uncommitted) | n/a | n/a | n/a |
+| CI 6/6 on head | PASS (`53158480669`, `1a0a774`) | not run (uncommitted) | n/a | n/a | n/a |
 | PR review by integrator | **pending** (PR #1 open) | pending | n/a | n/a | n/a |
 | Release gate | FAIL by design (`dataset_rights`, `rule_approval`) | n/a | the gate it unblocks | n/a | n/a |
 | Human decision recorded | n/a | n/a | **pending** | **pending** | **pending** |

@@ -3,6 +3,13 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - CI green on 1a0a774
+
+CI, 2027-01-01:
+
+- GitHub Actions run `53158480669` **success** on head `1a0a774` — 6/6 jobs: `secret scan`, `api (python)`, `web (next.js)`, `web e2e (playwright)`, `container tier (compose build + smoke)`, `dependency review`; PR #1 `MERGEABLE`/`CLEAN`, not merged.
+- Status pointers updated to this head and run: tracker one-page truth, `docs/FINAL_DELIVERABLES.md` (§A), `docs/ORCHESTRATION_BOARD.md` (MS-01), `docs/RELEASE_READINESS.md` (branch row). Release decision unchanged — NOT READY FOR EXTERNAL PILOT.
+
 ## [Unreleased] - independent security + correctness review; ten correctness fixes (Startup Lifecycle audit phase)
 
 Audit, 2027-01-01:
