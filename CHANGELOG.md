@@ -3,13 +3,21 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - feature flags card in the Team tab (P5-34)
+
+Administration, 2026-12-31:
+
+- The Team tab now shows a **Feature flags** card (admin-only; a separate `GET /api/feature-flags` fetch so a non-admin simply does not see the card) listing the catalogue with each flag's effective value (`Enabled`/`Disabled`, `(default)` or `(organisation override)`, state) and description, and an Enable/Disable button for `available` flags only (`POST /api/feature-flags`, then a re-read). Planned flags stay disabled — they cannot be enabled. Notice `Feature flag <key> enabled/disabled.`; failures through AlertLine.
+- `e2e/product.spec.ts` toggles `follow_ups.create` off → notice → on again → enabled; product + accessibility + WCAG 2.2 + theme run **50/50 passed**.
+- No new unit tests — `bun run test` 901 tests / 67 files / 13 652 assertions, 0 fail; `tsc`, `eslint`, `next build` clean; API 686.
+
 ## [Unreleased] - medication history card in the Patients panel (P5-33)
 
 Patient workflows, 2026-12-31:
 
 - The Patients panel now shows a **Medication history** card for the active patient from `GET /api/patients/history`: a totals line (`N plans · N medicines · N doses`) and, per plan, its label, status, date and medicines (`brand (molecule) · dose mg frequency · taken/total doses taken`); stale results for a previous active patient are ignored; skeleton (`aria-busy`), unavailable state and a `No therapy plans yet.` empty state.
 - `e2e/product.spec.ts` asserts the card, its empty state and `0 plans · 0 medicines · 0 doses` for a freshly created patient; product + accessibility + WCAG 2.2 + theme run **50/50 passed**.
-- No new unit tests — `bun run test` unchanged at 901 tests / 67 files / 13 651 assertions, 0 fail; `tsc`, `eslint`, `next build` clean; API 686.
+- No new unit tests — `bun run test` unchanged at 901 tests / 67 files / 13 652 assertions, 0 fail; `tsc`, `eslint`, `next build` clean; API 686.
 
 ## [Unreleased] - medication reconciliation card in the Patients panel (P5-32)
 
@@ -17,7 +25,7 @@ Patient workflows, 2026-12-31:
 
 - The Patients panel now shows a **Medication reconciliation** card for the active patient from `GET /api/reconciliation`: a counts line (`N reported · N matched · N unmatched · N on the plan, not reported`), the reported list with each item's match state and a **Remove** button (`POST /api/reconciliation/remove`), and an add form (reported medicine + optional dose → `POST /api/reconciliation`). Stale results for a previous active patient are ignored; skeleton (`aria-busy`), unavailable state and notices through the existing StatusLine/AlertLine.
 - `e2e/product.spec.ts` drives add → `1 reported · 0 matched · 1 unmatched` → Remove → `0 reported · 0 matched`; product + accessibility + WCAG 2.2 + theme run **50/50 passed**.
-- No new unit tests — `bun run test` unchanged at 901 tests / 67 files / 13 651 assertions, 0 fail; `tsc`, `eslint`, `next build` clean; API 686.
+- No new unit tests — `bun run test` unchanged at 901 tests / 67 files / 13 652 assertions, 0 fail; `tsc`, `eslint`, `next build` clean; API 686.
 
 ## [Unreleased] - caregiver notification outbox with consent gate (P5-31)
 
@@ -28,7 +36,7 @@ Adherence, 2026-12-31:
 - Routes `GET/POST /api/notifications`; `tests/notifications.test.ts` (6 / 40); `docs/NOTIFICATIONS.md`.
 
 ### Gates
-`bun run test` **901 tests / 67 files / 13 651 assertions, 0 fail**; `bun run typecheck`, `bun run lint` clean; API 686.
+`bun run test` **901 tests / 67 files / 13 652 assertions, 0 fail**; `bun run typecheck`, `bun run lint` clean; API 686.
 
 ## [Unreleased] - release gate: migrations and route-guard gates (P7-6)
 

@@ -80,6 +80,18 @@ interface OnboardingStep {
   count: number;
 }
 
+interface FeatureFlagView {
+  key: string;
+  state: string;
+  description: string;
+  defaultEnabled: boolean;
+  enabled: boolean;
+  overridden: boolean;
+  updatedById: string | null;
+  updatedByRole: string | null;
+  updatedAt: string | null;
+}
+
 interface OnboardingStatus {
   organizationId: string;
   steps: OnboardingStep[];
@@ -133,6 +145,10 @@ export function TeamPanel() {
   // P8-2 getting-started checklist (derived from row counts, separate fetch).
   const [onboarding, setOnboarding] = useState<OnboardingStatus | null>(null);
   const [onboardingFailed, setOnboardingFailed] = useState(false);
+  // P5-34 feature flags card: admin-only, separate fetch so a non-admin (403)
+  // simply does not see the card instead of losing the whole Team tab.
+  const [flags, setFlags] = useState<FeatureFlagView[] | null>(null);
+  const [flagBusy, setFlagBusy] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -186,6 +202,36 @@ export function TeamPanel() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    api<{ flags: FeatureFlagView[] }>("/api/feature-flags")
+      .then((r) => {
+        if (!cancelled) setFlags(r.flags);
+      })
+      .catch(() => {
+        if (!cancelled) setFlags(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function toggleFlag(key: string, enabled: boolean) {
+    setFlagBusy(key);
+    setNotice(null);
+    setError(null);
+    try {
+      await post("/api/feature-flags", { key, enabled });
+      setNotice(`Feature flag ${key} ${enabled ? "enabled" : "disabled"}.`);
+      const r = await api<{ flags: FeatureFlagView[] }>("/api/feature-flags");
+      setFlags(r.flags);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not update the feature flag");
+    } finally {
+      setFlagBusy(null);
+    }
+  }
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
@@ -797,6 +843,42 @@ export function TeamPanel() {
           </ul>
         )}
       </section>
+
+      {flags === null ? null : (
+        <section aria-label="Feature flags" className="vy-hairline-card p-5">
+          <h2 className="vy-serif text-lg">Feature flags</h2>
+          <p className="mt-1 max-w-3xl text-xs text-muted-foreground">
+            Organisation-level switches for built capabilities. Planned flags describe what is not built — they cannot be
+            enabled.
+          </p>
+          <ul className="mt-3 space-y-2 text-xs">
+            {flags.map((f) => (
+              <li
+                key={f.key}
+                className="flex flex-wrap items-start justify-between gap-3 border-b pb-2 last:border-0 last:pb-0"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="font-mono font-medium">{f.key}</span>{" "}
+                  <span className="text-muted-foreground">
+                    · {f.enabled ? "Enabled" : "Disabled"}
+                    {f.overridden ? " (organisation override)" : " (default)"} · {f.state}
+                  </span>
+                  <span className="mt-0.5 block text-muted-foreground">{f.description}</span>
+                </span>
+                <button
+                  type="button"
+                  disabled={f.state !== "available" || flagBusy === f.key}
+                  onClick={() => void toggleFlag(f.key, !f.enabled)}
+                  aria-label={`${f.enabled ? "Disable" : "Enable"} ${f.key}`}
+                  className="rounded-full border px-4 py-1.5 font-semibold transition-colors hover:bg-secondary disabled:opacity-40"
+                >
+                  {f.enabled ? "Disable" : "Enable"}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

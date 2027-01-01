@@ -138,6 +138,18 @@ test("workspace opens with all ten sections and can create/select a patient", as
   expect(csvRes.status()).toBe(200);
   expect(csvRes.headers()["content-type"]).toContain("text/csv");
   expect(await csvRes.text()).toContain("section,metric,key,value");
+  // P5-34: feature flags card in the Team tab — toggle follow_ups.create off and back on.
+  await page.getByRole("button", { name: "Team", exact: true }).click();
+  const flagsSection = page.getByRole("region", { name: "Feature flags" });
+  await expect(flagsSection).toBeVisible();
+  const followUpFlag = flagsSection.getByRole("listitem").filter({ hasText: "follow_ups.create" });
+  await expect(followUpFlag).toContainText("Enabled");
+  await followUpFlag.getByRole("button", { name: "Disable follow_ups.create" }).click();
+  await expect(page.getByText("Feature flag follow_ups.create disabled.")).toBeVisible();
+  await expect(followUpFlag).toContainText("Disabled");
+  await followUpFlag.getByRole("button", { name: "Enable follow_ups.create" }).click();
+  await expect(page.getByText("Feature flag follow_ups.create enabled.")).toBeVisible();
+  await expect(followUpFlag).toContainText("Enabled");
 });
 
 test("verify: warfarin + aspirin → severe interaction with DDInter source", async ({ page }) => {
