@@ -1,0 +1,17 @@
+title = "MediSaathi gitleaks configuration"
+
+[extend]
+useDefault = true
+
+# Test fixture constants only — neither string grants access to anything.
+# Keep this list to the two literal test values, never to whole paths, so a real
+# credential added to a test file is still reported.
+[[rules]]
+id = "generic-api-key"
+[[rules.allowlists]]
+description = "fixed fixture constants used by tests only"
+regexTarget = "match"
+regexes = [
+  '''medisaathi-test-api-key-0123456789abcdef''',
+  '''test-rate-key-secret-0123456789''',
+]

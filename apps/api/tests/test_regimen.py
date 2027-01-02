@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import pytest
 from app.safety.engine import SafetyEngine
+from app.safety.population import POPULATION_GATE_CODES, REASON_TOKEN
 from app.safety.regimen import (
     DEFAULT_FRAGILITY_THRESHOLD,
     active_med_from_row,
@@ -129,6 +130,45 @@ def test_unresolvable_read_stays_queued_by_the_field_gate(engine):
 def test_low_confidence_field_still_refuses_in_regimen_mode(engine):
     screen = screen_regimen(engine, _fields(("Brufen 400", 0.4)), _active(engine, "Losar 50"))
     assert screen.verdict == "refused" and screen.gate_band == "refused"
+
+
+def test_population_gate_precedes_every_regimen_rule(engine):
+    """H-09 on the longitudinal surface: no clean pass and no composed
+    contraindication may be published for a population-gated patient."""
+    for code in sorted(POPULATION_GATE_CODES):
+        for brand in ("Amlong 5", "Lumether 80/480"):
+            screen = screen_regimen(engine, _fields((brand, 0.97)), [], {code: True})
+            assert screen.verdict == "refused", (code, brand)
+            assert screen.nominal_verdict == "refused"
+            assert screen.worst_verdict == "refused"
+            assert screen.findings == []
+            assert screen.queued is False
+            assert screen.worlds == 0
+            assert screen.verdict_mass == {"refused": 1.0}
+            assert screen.gate_band == "refused"
+            assert screen.provenance["mode"] == "population-gated"
+            assert screen.provenance["refusal_reason"] == REASON_TOKEN
+            assert code in screen.provenance["population_gate"]
+
+
+def test_regimen_evaluation_applies_the_gate_in_both_arms(engine):
+    """Both the single-Rx comparison arm and the regimen arm must refuse the
+    same out-of-population case; otherwise an evaluation can call a population
+    contraindication a finding rather than an unscreened patient."""
+    from ml.regimen import ARM_REGIMEN, ARM_SINGLE_RX, run_case
+
+    case = {
+        "case_id": "population-gate-regimen",
+        "artifact": {
+            "lines": [
+                {"raw": "Lumether 80/480", "read_brand": "Lumether 80/480", "confidence": 0.97}
+            ]
+        },
+        "active": [],
+        "context": ["pregnancy"],
+    }
+    assert run_case(engine, case, ARM_SINGLE_RX)["verdict"] == "refused"
+    assert run_case(engine, case, ARM_REGIMEN)["verdict"] == "refused"
 
 
 # -------------------------------------------------------------- determinism

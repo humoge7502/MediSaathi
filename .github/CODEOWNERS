@@ -1,0 +1,12 @@
+# Default code owner: the repository owner (founder).
+#
+# This file only *requests* review from the owner on a pull request. Branch
+# protection that would require CODEOWNERS review is a repository setting and is
+# a human decision (docs/GITHUB_GOVERNANCE.md, tracker P11-3); nothing in this
+# repository changes settings on its own.
+#
+# Add path-specific owners when a second maintainer exists, e.g.:
+#   /apps/api/        @maintainer-api
+#   /apps/web/        @maintainer-web
+#   /data/            @maintainer-data
+* @humoge7502

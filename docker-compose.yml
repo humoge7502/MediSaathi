@@ -5,6 +5,13 @@ services:
       dockerfile: apps/api/Dockerfile
     environment:
       - MEDISAATHI_CORS=${MEDISAATHI_CORS:-http://localhost:3000}
+      # Service authentication for the FastAPI tier. Unset/short fails closed
+      # (503) except for /healthz and /readyz. This is not a per-user identity.
+      - MEDISAATHI_API_KEY=${MEDISAATHI_API_KEY:-}
+      - MEDISAATHI_API_AUTH_DEV_OPEN=${MEDISAATHI_API_AUTH_DEV_OPEN:-0}
+      # SEC-005/TD-18: optional same-host shared limiter (API SQLite DB).
+      - MEDISAATHI_RATE_STORE=${MEDISAATHI_RATE_STORE:-memory}
+      - MEDISAATHI_RATE_KEY_SECRET=${MEDISAATHI_RATE_KEY_SECRET:-}
       - MEDISAATHI_VISION_KEY=${MEDISAATHI_VISION_KEY:-}
       - MEDISAATHI_VISION_MODEL=${MEDISAATHI_VISION_MODEL:-gemini-2.0-flash}
       - MEDISAATHI_VISION_BASE_URL=${MEDISAATHI_VISION_BASE_URL:-https://generativelanguage.googleapis.com/v1beta/openai}
@@ -16,10 +23,10 @@ services:
     ports:
       # Loopback only. Verified: nothing under `apps/web/src` calls this tier — the
       # web app is self-contained — so :8000 has no in-compose consumer, and the API
-      # has no authentication layer to put in front of it. `8000:8000` would bind the
-      # unauthenticated verification engine to every interface on the host, which on
-      # a laptop means the café LAN. A judge or tunnel reaches it through
-      # `localhost:8000`; a real deployment puts its own authenticated proxy in front.
+      # now requires a service bearer key on every route except health/readiness.
+      # `8000:8000` would still expose the service beyond the laptop; keep loopback
+      # and put TLS plus a real proxy in front. A local caller reaches it through
+      # `localhost:8000` with `Authorization: Bearer <MEDISAATHI_API_KEY>`.
       - "127.0.0.1:8000:8000"
     # A demo that has to be restarted by hand after a laptop reboot or an OOM is a
     # demo that is not running. `unless-stopped` (not `always`) so an intentional
@@ -58,22 +65,35 @@ services:
       # therefore silenced one egress path and kept the other open — the worse
       # failure mode, because the switch appeared to work.
       - MEDISAATHI_DISABLE_MODEL_EGRESS=${MEDISAATHI_DISABLE_MODEL_EGRESS:-0}
+      # Required web AI model pin (src/lib/ai/model-config.ts). An empty value
+      # is passed through as empty and the app fails closed instead of using a
+      # provider/SDK default. Model identifiers are not secrets.
+      - MEDISAATHI_AI_MODEL=${MEDISAATHI_AI_MODEL:-}
       # X-Forwarded-For is honoured ONLY when this is 1 (src/proxy.ts). Behind a
       # reverse proxy the rate limiter keys every request to the proxy's own
       # address without it, so the limits below stop being per-client; on the bare
       # port they are correct as shipped, so the default stays 0.
       - MEDISAATHI_TRUST_PROXY=${MEDISAATHI_TRUST_PROXY:-0}
       # Rate limits and the request-body ceiling, with the code's own defaults
-      # written down where an operator can see and change them. The defaults are
-      # spelled out rather than left empty because these values go through
-      # `Number(process.env.X ?? 60)`: a set-but-empty variable is `""`, not
-      # undefined, so `??` passes it straight through and `Number("")` is 0 — a zero
-      # request budget for every write. `${VAR:-default}` covers empty as well as
-      # unset, which is why the fallback lives here and not only in the code.
+      # written down where an operator can see and change them. The code reads
+      # these through `envPositiveNumber` (src/proxy.ts): a blank or non-numeric
+      # value falls back rather than becoming zero. `${VAR:-default}` also covers
+      # empty as well as unset, so the documented default is what ships.
       - MEDISAATHI_RATE_WRITE=${MEDISAATHI_RATE_WRITE:-60}
       - MEDISAATHI_RATE_WRITE_WINDOW=${MEDISAATHI_RATE_WRITE_WINDOW:-60}
       - MEDISAATHI_RATE_READ=${MEDISAATHI_RATE_READ:-300}
       - MEDISAATHI_RATE_READ_WINDOW=${MEDISAATHI_RATE_READ_WINDOW:-60}
+      # Threat T6: dedicated budget for POST /api/auth/login (all attempts).
+      - MEDISAATHI_RATE_LOGIN=${MEDISAATHI_RATE_LOGIN:-10}
+      - MEDISAATHI_RATE_LOGIN_WINDOW=${MEDISAATHI_RATE_LOGIN_WINDOW:-60}
+      # P3-16: per-code caregiver bearer budget, across clients.
+      - MEDISAATHI_RATE_FAMILY=${MEDISAATHI_RATE_FAMILY:-20}
+      - MEDISAATHI_RATE_FAMILY_WINDOW=${MEDISAATHI_RATE_FAMILY_WINDOW:-60}
+      # SEC-005/TD-18: optional same-host shared limiter (web Prisma DB,
+      # RateLimitHit table). `memory` is the default; `sqlite` needs the same
+      # >=16-char key secret across web workers. Cross-host needs Redis.
+      - MEDISAATHI_RATE_STORE=${MEDISAATHI_RATE_STORE:-memory}
+      - MEDISAATHI_RATE_KEY_SECRET=${MEDISAATHI_RATE_KEY_SECRET:-}
       - MEDISAATHI_MAX_BODY_KB=${MEDISAATHI_MAX_BODY_KB:-64}
       # Evidence-cache reuse window for POST /api/evals (src/app/api/evals/route.ts).
       - MEDISAATHI_EVAL_REUSE_MS=${MEDISAATHI_EVAL_REUSE_MS:-120000}

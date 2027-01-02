@@ -3,6 +3,1989 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - agent architecture audit (12-layer LLM stack)
+
+Audit, 2027-01-01:
+
+- Added `docs/audit/AGENT_ARCHITECTURE_AUDIT_2027-01.md` (AUD-ARCH-001): audited the copilot, extraction, eval harness and Python vision tier against the 12-layer agent stack. 9 findings — 3 medium: F1 client-supplied conversation history is replayed as assistant turns and the deterministic gates screen only the current question; F2 the eval harness runs 70 cases with a judge call per case sequentially inside `maxDuration = 300` while comments/docs still claim ~20 + 20 calls; F3 the Python vision tier silently defaults `MEDISAATHI_VISION_MODEL` to `gemini-2.0-flash` (read at import) while the web tier fails closed without `MEDISAATHI_AI_MODEL`. 6 low: F4 live-vision retry retries non-retryable 4xx and the docstring promises a fixture fallback that does not exist; F5 refusal branches return mutated/unvalidated model text; F6 140-word cap and per-paragraph citation are prompt-only; F7 breaker half-open admitted unlimited concurrent probes (FIXED: single-probe in-flight flag); F8 duplicate eval ids E01–E06 (FIXED: emergency block renamed X01–X06); F9 `schema_fail_count` counts network failures too.
+- Confirmed absent by design: no tool-calling loop, no long-term memory, no distillation, no second LLM repair pass; deterministic emergency/scope gates, citation contract and dosage post-check are code-enforced.
+- Code: `breaker.ts` single-probe flag; `evals.ts` unique ids; eval route + `docs/ACCESS_CONTROL_MATRIX.md` cost text corrected; `tests/breaker.test.ts` pins the single-probe rule.
+- Docs: tracker P12-4, `TECH_DEBT` RES-105, readiness row, counts → web 906 tests / 67 files / 13 674 assertions (Windows 13 675), API 687.
+
+### Gates after this pass
+`bun run test` **906 tests / 67 files / 13 674 assertions, 0 fail**; `bun run typecheck`, `bun run lint` clean; API **687 passed**.
+
+## [Unreleased] - CI green on 1a0a774
+
+CI, 2027-01-01:
+
+- GitHub Actions run `53158480669` **success** on head `1a0a774` — 6/6 jobs: `secret scan`, `api (python)`, `web (next.js)`, `web e2e (playwright)`, `container tier (compose build + smoke)`, `dependency review`; PR #1 `MERGEABLE`/`CLEAN`, not merged.
+- Status pointers updated to this head and run: tracker one-page truth, `docs/FINAL_DELIVERABLES.md` (§A), `docs/ORCHESTRATION_BOARD.md` (MS-01), `docs/RELEASE_READINESS.md` (branch row). Release decision unchanged — NOT READY FOR EXTERNAL PILOT.
+
+## [Unreleased] - independent security + correctness review; ten correctness fixes (Startup Lifecycle audit phase)
+
+Audit, 2027-01-01:
+
+- Added `docs/audit/INDEPENDENT_REVIEW_2027-01.md` (AUD-REV-001): two isolated review subagents in fresh contexts reviewed changes since 2026-12-28. Security: 6 findings raised, 0 confirmed — each rejected with code evidence (patientInOrg / organisation lookup on every patient-scoped read; React text escaping for comments; family-code rejection sampling is present). Correctness: 10 findings raised, 10 confirmed and fixed.
+- Fixes: `resolveQueueField` now claims the pending row atomically inside an interactive transaction (`updateMany` with `state: "pending"`) and the queue route answers a lost race with the `already_resolved` envelope (no re-screen, no prescription overwrite) — C1; `reconciliationSummary` counts every plan medicine a reported name mentions — C2; resolved/escalated queue lists require `claimedAt` like `prescriptionInScope` — C3; `resolveFollowUp` claims `status: "open"` atomically (409 on the loser) — C4; consent summary uses per-type newest query + `groupBy` counts instead of the 200-row page — C5; follow-up counts use `groupBy` over the patient regardless of filter/page — C6; `listApprovalRecords` no longer clamps to 200 oldest receipts — C7; `SECURITY_ACTIONS` includes `staff.invitation.accepted` — C8; `parseDueAt` checks the year in UTC — C9; `tools/retention_report.py` validates `--now` (invalid → exit 2, naive = UTC) and quotes table identifiers — C10.
+- Tooling: `bandit` 0 High / 0 Medium after quoting + `# nosec B608` notes (was 3 Medium) and 46 Low remain; `semgrep` `p/python` 151 rules / 58 files and `p/typescript` 74 rules / 130 files → 0 findings; `gitleaks` on `master..HEAD` 2 `generic-api-key` hits were fixed test-fixture constants → `.gitleaks.toml` allowlists those two literal values only; re-scan no leaks found.
+- Tests: added in `reconciliation` (one name mentioning two medicines), `queue-review` (claimedAt predicate), `consents` (summary beyond the page), `approval-records` (205 receipts returned), `follow-ups` (filtered counts; UTC dueAt boundary), `security-digest` (accepted invitation seeded) and `test_retention_report.py` (invalid/naive `--now`). Web **906 tests / 67 files / 13 673 assertions**, API **687 passed**.
+- Docs updated: `docs/FOLLOW_UPS.md`, `docs/APPROVAL_RECORDS.md`, `docs/SECURITY_MONITORING.md`, counts in README/TESTING/tracker P7-1 + truth/readiness/audit reports; tracker Phase Twelve row P12-3.
+
+### Gates after this pass
+`bun run test` **906 tests / 67 files / 13 673 assertions, 0 fail**; `bun run typecheck`, `bun run lint`, `ruff check` clean; API **687 passed**.
+
+## [Unreleased] - agent orchestration board
+
+Documentation, 2027-01-01:
+
+- Added `docs/ORCHESTRATION_BOARD.md` (OPS-ORCH-001) — the agent Kanban control pane for this repository: cards MS-01..MS-06 with owner, state, branch/worktree, acceptance criteria, merge gate and evidence; merge-gate table per card; blockers grouped by owner with unblock action. MS-01 (this lane's programme) is **Review** — PR #1 open, CI `53112566450` success on `0452d41`; MS-02 (caregiver-code migration, tracker P3-16) is **Blocked/unclaimed** — uncommitted peer files, never staged by this lane; MS-03..05 are human/infra blockers; MS-06 is the hourly CI watch cron.
+- `docs/MASTER_EXECUTION_TRACKER.md`: Phase Twelve row P12-2 added.
+- No code change; `bun run test` unchanged at 901 tests / 67 files / 13 652 assertions; API 686.
+
+## [Unreleased] - final deliverables report; doc counts synchronised
+
+Documentation, 2026-12-31:
+
+- Added `docs/FINAL_DELIVERABLES.md` — the factual final-deliverables report the mandate requires: repository state (branch `claude/medisaathi-global-platform`, HEAD `b0dac1b`, PR #1 open), engineering state, clinical and regulatory blockers (HRD-01..18; T6 = 0; 7 of 8 datasets blocked), business gaps (no incorporation, no pricing, no payment collection), investor readiness (docs/business, docs/fundraising; data-room index: 35 present, 31 ABSENT; cap-table scenarios only), outstanding-work table with exact next actions, and release decision **NOT READY FOR EXTERNAL PILOT**.
+- `docs/MASTER_EXECUTION_TRACKER.md`: added Phase Twelve row P12-1; one-page truth CI pointer updated to run `53109755917` on head `b0dac1b`.
+- `docs/RELEASE_READINESS.md` and `CHANGELOG.md`: test-count pointers synchronised to `901 tests / 67 files / 13 652 assertions` (Linux tracked-tree measurement; Windows `13 653` documented in `TESTING.md`), CI pointer updated to run `53109755917` on `b0dac1b`.
+- Gates: `bun run test` **901 tests / 67 files / 13 652 assertions, 0 fail**; `ruff check` clean; API **686 passed**; CI run `53109755917` success (6/6 jobs).
+
+## [Unreleased] - feature flags card in the Team tab (P5-34)
+
+Administration, 2026-12-31:
+
+- The Team tab now shows a **Feature flags** card (admin-only; a separate `GET /api/feature-flags` fetch so a non-admin simply does not see the card) listing the catalogue with each flag's effective value (`Enabled`/`Disabled`, `(default)` or `(organisation override)`, state) and description, and an Enable/Disable button for `available` flags only (`POST /api/feature-flags`, then a re-read). Planned flags stay disabled — they cannot be enabled. Notice `Feature flag <key> enabled/disabled.`; failures through AlertLine.
+- `e2e/product.spec.ts` toggles `follow_ups.create` off → notice → on again → enabled; product + accessibility + WCAG 2.2 + theme run **50/50 passed**.
+- No new unit tests — `bun run test` 901 tests / 67 files / 13 652 assertions, 0 fail; `tsc`, `eslint`, `next build` clean; API 686.
+
+## [Unreleased] - medication history card in the Patients panel (P5-33)
+
+Patient workflows, 2026-12-31:
+
+- The Patients panel now shows a **Medication history** card for the active patient from `GET /api/patients/history`: a totals line (`N plans · N medicines · N doses`) and, per plan, its label, status, date and medicines (`brand (molecule) · dose mg frequency · taken/total doses taken`); stale results for a previous active patient are ignored; skeleton (`aria-busy`), unavailable state and a `No therapy plans yet.` empty state.
+- `e2e/product.spec.ts` asserts the card, its empty state and `0 plans · 0 medicines · 0 doses` for a freshly created patient; product + accessibility + WCAG 2.2 + theme run **50/50 passed**.
+- No new unit tests — `bun run test` unchanged at 901 tests / 67 files / 13 652 assertions, 0 fail; `tsc`, `eslint`, `next build` clean; API 686.
+
+## [Unreleased] - medication reconciliation card in the Patients panel (P5-32)
+
+Patient workflows, 2026-12-31:
+
+- The Patients panel now shows a **Medication reconciliation** card for the active patient from `GET /api/reconciliation`: a counts line (`N reported · N matched · N unmatched · N on the plan, not reported`), the reported list with each item's match state and a **Remove** button (`POST /api/reconciliation/remove`), and an add form (reported medicine + optional dose → `POST /api/reconciliation`). Stale results for a previous active patient are ignored; skeleton (`aria-busy`), unavailable state and notices through the existing StatusLine/AlertLine.
+- `e2e/product.spec.ts` drives add → `1 reported · 0 matched · 1 unmatched` → Remove → `0 reported · 0 matched`; product + accessibility + WCAG 2.2 + theme run **50/50 passed**.
+- No new unit tests — `bun run test` unchanged at 901 tests / 67 files / 13 652 assertions, 0 fail; `tsc`, `eslint`, `next build` clean; API 686.
+
+## [Unreleased] - caregiver notification outbox with consent gate (P5-31)
+
+Adherence, 2026-12-31:
+
+- Added `NotificationOutbox` (org-scoped; patient FK cascade; kind; caregiver link id + name snapshot; `ready | suppressed`; reason; `consentRecordId`; optional creator FK SetNull) and additive migration `20261231000003_notification_outbox`.
+- Added `src/lib/notifications.ts`: `enqueueCaregiverNotification` evaluates the gate — an active caregiver link (explicit or latest unrevoked), then the **latest** `caregiver_sharing` consent must be `granted` → `ready`, otherwise `suppressed` with the reason — and records the decision. Audit `notification.outbox_recorded` carries ids and status only. The response always says `delivered: false`, `deliveryEnabled: false`: **no delivery channel exists**.
+- Routes `GET/POST /api/notifications`; `tests/notifications.test.ts` (6 / 40); `docs/NOTIFICATIONS.md`.
+
+### Gates
+`bun run test` **901 tests / 67 files / 13 652 assertions, 0 fail**; `bun run typecheck`, `bun run lint` clean; API 686.
+
+## [Unreleased] - release gate: migrations and route-guard gates (P7-6)
+
+Release engineering, 2026-12-31:
+
+- `tools/release_gate.py` composes two more static gates into the one verdict: `migrations_safe` (no `DROP TABLE`/`DELETE FROM`/`TRUNCATE`/`DROP COLUMN` in any Prisma migration; a `CREATE TABLE` for every schema model — 33 models / 3 migrations) and `route_guards` (every non-public `/api/**` route calls `guard()`/`guardWith()` and honours the refusal — 56 routes). Both PASS today; the two human gates still FAIL by design (HRD list).
+- `apps/api/tests/test_release_gate.py` 8 → 12 tests (gate table, repository pass, missing table, destructive statement, unguarded route, public/auth exemptions).
+
+### Gates
+`pytest` **686 passed**; `ruff check` clean; `bun run test` unchanged at 895 tests / 66 files / 13 609 assertions, 0 fail.
+
+## [Unreleased] - approval receipts per resolved review field (P5-30)
+
+Pharmacist workflows, 2026-12-31:
+
+- Added `ApprovalRecord` (org nullable, prescriptionId, fieldIndex, decision, actorId, actorLabel snapshot, note, decidedAt, recordHash) and additive migration `20261231000002_approval_record`. `resolveQueueField` writes the record inside the same `db.$transaction` as the item update and the `QueueTransition`; the hash is a SHA-256 receipt over the canonical decision tuple (v1) — tamper-evident, not a signature; a replay writes no second record.
+- Added `src/lib/approvals.ts` (`approvalRecordHash`, `receiptValid`, `listApprovalRecords` — org-scoped, `read`, oldest first, max 200, per-row `receiptValid`/`allValid`) and `GET /api/approvals?prescriptionId=`.
+- `tests/approval-records.test.ts` (6 tests) and `docs/APPROVAL_RECORDS.md`. Not built: no cryptographic signature, no UI, no export.
+
+### Gates
+`bun run test` **895 tests / 66 files / 13 609 assertions, 0 fail**; `bun run typecheck`, `bun run lint` clean; API 682.
+
+## [Unreleased] - medication history endpoint (P5-29)
+
+Patient workflows, 2026-12-31:
+
+- Added `src/lib/medication-history.ts`: `medicationHistory(principal, { patientId })` returns the patient's therapy plans newest first (max 100) with each plan's medicines (brand, molecule, atcClass, doseMg, frequencyCode, parsed `times[]`, durationDays, instructions) and per-medicine `doseCounts` from a `Dose` groupBy plus `totals`. Clinical roles, organisation-scoped 404, missing patientId 400, a patient with no plans returns zeros.
+- Added `GET /api/patients/history?patientId=`.
+- Added `tests/medication-history.test.ts` (5 tests) and `docs/MEDICATION_HISTORY.md`.
+
+### Gates
+`bun run test` **889 tests / 65 files / 13 577 assertions, 0 fail**; `bun run typecheck`, `bun run lint` clean; API 682.
+
+## [Unreleased] - reconciliation activity in organisation analytics (P5-28)
+
+Institutional analytics, 2026-12-31:
+
+- `OrgAnalytics.reconciliation` = `{ reportedActive, reportedAddedInWindow, reportedRemovedInWindow }` from `ReportedMedication` by organisation (active = `removedAt` null; added by `createdAt` / removed by `removedAt` in the window); the org CSV gains the three `reconciliation` rows; the Insights operational card shows **Reported medicines (active)**, **Reported added in window**, **Reported removed in window**.
+- `tests/org-analytics.test.ts` seeds reported medicines (A: two active, one removed in window; B: one active) and asserts per-organisation counts, window filtering and empty-organisation zeros.
+
+### Gates
+`bun run test` **884 tests / 64 files / 13 552 assertions, 0 fail**; `bun run typecheck`, `bun run lint` clean; API 682.
+
+## [Unreleased] - medication reconciliation (P5-27)
+
+Patient workflows, 2026-12-31:
+
+- Added `ReportedMedication` (org-scoped; patient FK cascade; soft `removedAt`; optional recorder FK SetNull) with `Patient.reportedMedications` / `User.reportedMedicationsRecorded`, plus the additive migration `20261231000001_reported_medication` (CREATE TABLE + 2 indexes).
+- Added `src/lib/reconciliation.ts`: `addReportedMedication` (clinical roles, name 1..120, dose/frequency ≤ 60, source patient_report | caregiver_report | clinician_note), `reconciliationSummary` (text match by brand or molecule ≥ 3 chars against ACTIVE plan medicines → `matchedMedicationId`, `onPlanNotReported`, counts), `removeReportedMedication` (soft, 409 on repeat). Audit rows carry ids only. Routes `GET/POST /api/reconciliation`, `POST /api/reconciliation/remove`.
+- `tests/reconciliation.test.ts` (6 tests / 60 assertions); `tests/migrations-baseline.test.ts` now checks the union of all migrations equals the schema's models and that no migration drops or deletes. `docs/MEDICATION_RECONCILIATION.md`. Not built: Patients-panel card, interaction screening, analytics, fuzzy matching.
+
+### Gates
+`bun run test` **884 tests / 64 files / 13 547 assertions, 0 fail**; `bun run typecheck`, `bun run lint` clean; API 682.
+
+## [Unreleased] - environment-reference register (P5-26)
+
+Configuration management, 2026-12-31:
+
+- Added `tools/build_env_reference.py`: scans `MEDISAATHI_*`/`NEXT_PUBLIC_*` names in the code, records where each is referenced and whether it also appears in `.env.example` / `apps/web/.env.example` / `docker-compose.yml`; writes `data/env_reference.json` and the generated `docs/ENVIRONMENT_REFERENCE.md`. `--check` fails on drift; `make env-reference-check`; CI step in the API job.
+- 41 variables recorded; the doc lists the 12 that are read by code but appear in neither example file nor compose (a visible gap, not a documentation claim).
+- Added `apps/api/tests/test_env_reference.py` (6 tests).
+
+### Gates
+`pytest` **682 passed** (+6); `ruff check` clean; `bun run test` unchanged at 878 tests / 63 files / 13 486 assertions, 0 fail.
+
+## [Unreleased] - API version contract on both tiers (P5-25)
+
+Platform foundation, 2026-12-31:
+
+- Python API: `x-medisaathi-api-version: 1` on every response (including 401/404/429) from the latency middleware; `API_VERSION = "1"` constant; the versioned routers live under `/api/v1`.
+- Web API: the same header is stamped by `ok()`/`fail()` (`WEB_API_VERSION`, `API_VERSION_HEADER`), and public `GET /api/version` returns `{ apiVersion: "1", tier: "web" }` (`/api/version` added to `PUBLIC_PATHS`).
+- `docs/API_VERSIONING.md`: the contract table, the rules (additive does not bump; a breaking change moves to `/api/v2` and keeps the old surface documented for a release), and what is not built (no v2, no schema-diff additivity gate, web routes that build their own Response are not stamped).
+- Tests: `apps/api/tests/test_api_version.py` (3), `apps/web/tests/api-version.test.ts` (2) + one `isPublicPath("/api/version")` assertion in `auth-gate.test.ts`.
+
+### Gates
+`bun run test` **878 tests / 63 files / 13 486 assertions, 0 fail**; `ruff check` clean; `bun run typecheck`, `bun run lint` clean; API **676 passed**.
+
+## [Unreleased] - admin security digest (P3-19)
+
+Security monitoring, 2026-12-31:
+
+- Added `src/lib/security-digest.ts`: admin-only, organisation-scoped digest of security audit rows over a window (default 7 days, clamped 1..90) — `byAction` counts over a fixed allow-list (logins, failed logins, logouts, password changes, session revocations, staff role/deactivation changes, invitations, organisation registration), `failedLogins` volume by email (top 5, from the normalised email the failed-login row carries; corrupt metadata tolerated) and the newest 25 security events with a `metaUnreadable` flag.
+- Added `GET /api/audit/security?days=` (admin).
+- Added `tests/security-digest.test.ts` (6 tests / 37 assertions) and `docs/SECURITY_MONITORING.md`. No alerting, no notification, no UI.
+
+### Gates
+`bun run test` **876 tests / 62 files / 13 473 assertions, 0 fail**; `bun run typecheck`, `bun run lint` clean; API 673.
+
+## [Unreleased] - CI repair: tracked-only web measurement, ruff fixes, migrate-diff path
+
+CI, 2026-12-31:
+
+- `tools/check_claims.py` measured the web suite with `bun test tests/`, which also picked up an untracked test file from a parallel session in the shared worktree — so the documented counts were one file too high for CI, which checks out only tracked files. It now runs `bun test` over `git ls-files tests/*.test.ts` (fallback: `tests/`), so the local measurement equals CI's. Documented counts corrected to the tracked-tree measurement: **870 tests / 61 files / 13 436 assertions**.
+- Fixed 7 ruff findings in `tools/check_data_room_index.py` (RUF046 x2, B905) and `apps/api/tests/{test_data_room_index,test_governance_files}.py` (B905, unused import, E741 x2).
+- The migration-baseline CI step used a relative `file:./migrate-check.db` for `migrate diff --from-url`, which resolves from the working directory (P1003 after `migrate deploy` created the file next to the schema); it now uses an absolute `$RUNNER_TEMP` path.
+- `playwright.config.ts` now raises `MEDISAATHI_RATE_READ` to 600 for the local test server (the auth config already did): the pwa-delivery journey's `GET /api/plans` once 429'd on the shared 'anon' read bucket late in the CI e2e run. Production defaults untouched. CI run `53109755917` **success** on `b0dac1b` (6/6 jobs).
+
+### Gates
+ `bun run test` (tracked files) **901 tests / 67 files / 13 652 assertions, 0 fail**; `ruff check` clean; API 686.
+
+## [Unreleased] - Prisma migration baseline (P5-24)
+
+Database migrations, 2026-12-31:
+
+- Added the baseline migration `prisma/migrations/20261231000000_init/migration.sql` (568 lines: every table, index and foreign key for the committed `schema.prisma`; additive, no `DROP`/`DELETE`) and `migration_lock.toml` (`sqlite`). Verified: `migrate deploy` on a fresh file + `migrate diff --exit-code` → *No difference detected*.
+- CI web job now applies `migrate deploy` to a fresh SQLite file and runs `migrate diff --exit-code`, so drift fails the build.
+- `tests/migrations-baseline.test.ts` (3 tests / 7 assertions): lock pinned, every schema model has a `CREATE TABLE` in the migrations, the init migration creates exactly the schema's tables and is non-destructive.
+- `docs/DATABASE_MIGRATIONS.md` documents fresh-DB deploy, baselining a `db push` database (`migrate resolve --applied`), and adding the next migration. `bun run db:push` unchanged.
+
+### Gates
+`bun run test` **870 tests / 61 files / 13 436 assertions, 0 fail**; `bun run typecheck`, `bun run lint` clean; API 673.
+
+## [Unreleased] - read-only data-age inventory (P3-18)
+
+Privacy foundation, 2026-12-31:
+
+- Added `tools/retention_report.py`: a read-only (`?mode=ro`) SQLite data-age inventory for every table with a `createdAt` column — total/dated/null rows, age buckets (≤30 d, 31–365 d, >365 d, future) relative to `--now`, oldest/newest timestamps; tables without `createdAt` are listed as undated; `--json`; exit 2 on a missing DB. `make retention-report`.
+- It deletes nothing and applies no schedule: retention schedule, deletion/anonymisation workflow and legal hold remain NOT implemented (open privacy decision). `docs/DATA_RETENTION.md` written; `docs/PRIVACY_ARCHITECTURE.md` points to it.
+- Added `apps/api/tests/test_retention_report.py` (3 tests).
+
+### Gates
+`pytest` **673 passed** (+3); `bun run test` unchanged at 868 tests / 61 files / 13 440 assertions, 0 fail.
+
+## [Unreleased] - per-organisation feature flags (P5-23)
+
+Platform foundation, 2026-12-31:
+
+- Added `FeatureFlag` (org-scoped, unique `[organizationId, key]`, optional updater FK SetNull) and `src/lib/feature-flags.ts`: a code catalogue (available `follow_ups.create` default on; planned `caregiver_notifications`, `consent_enforcement`, `branch_scoped_access` which are NOT BUILT and cannot be enabled), `isFeatureEnabled` (unknown/planned read false), `listFeatureFlags`, `setFeatureFlag` (admin only; unknown key 400; non-boolean 400; enabling a planned flag 422; audit `feature_flag.updated` with key and value only).
+- Consumer: `createFollowUp` refuses new tasks (403) while `follow_ups.create` is off; existing follow-ups stay readable and resolvable.
+- Routes `GET/POST /api/feature-flags`; `tests/feature-flags.test.ts` (5 tests / 41 assertions); `docs/FEATURE_FLAGS.md`. Not built: admin UI, percentage rollouts, caching.
+
+### Gates
+`bun run test` **868 tests / 61 files / 13 440 assertions, 0 fail**; `bun run typecheck`, `bun run lint` clean; API 670.
+
+## [Unreleased] - follow-up status in institutional analytics (P5-22)
+
+Institutional analytics, 2026-12-31:
+
+- `OrgAnalytics` gains `followUps: { open, overdueOpen, doneInWindow, cancelledInWindow }`, computed from `FollowUp` by organisation (`overdueOpen` = open with `dueAt` before now; `doneInWindow` / `cancelledInWindow` by `completedAt` in the window); the CSV export gains the four `followUps` rows.
+- The Insights panel's operational analytics shows **Open follow-ups**, **Overdue follow-ups**, **Follow-ups done in window** and **Follow-ups cancelled in window**.
+- `tests/org-analytics.test.ts` now seeds follow-ups (clinic A: three open — one overdue, one future, one without due date — one done in window, one cancelled out of window; clinic B: one overdue) and asserts per-organisation isolation and empty-organisation zeros.
+
+### Gates
+`bun run test` **863 tests / 60 files / 13 399 assertions, 0 fail**; `bun run typecheck`, `bun run lint` and `next build` clean; API 670.
+
+## [Unreleased] - follow-ups card in the Patients panel (P5-20/P5-21)
+
+Patient workflows, 2026-12-31:
+
+- The Patients panel shows the active patient's follow-ups from `GET /api/follow-ups` (counts line, list with status and due date, **Done** / **Cancel** per open item posting `POST /api/follow-ups/resolve`) and an add form (reason, optional due date) posting `POST /api/follow-ups`; a stale result for a previous active patient is ignored; skeleton (`aria-busy`) and unavailable states, notices through the existing `StatusLine`/`AlertLine`.
+- `e2e/product.spec.ts` drives add → `1 open · 0 done · 0 cancelled` → Mark done → `0 open · 1 done · 0 cancelled`; product + accessibility + WCAG 2.2 + theme run 50/50 passed.
+- No new unit tests — `bun run test` unchanged at 863 tests / 60 files / 13 392 assertions, 0 fail; `tsc`, `eslint`, `next build` clean; API 670.
+
+## [Unreleased] - patient follow-up workflow (P5-20)
+
+Patient workflows, 2026-12-31:
+
+- Added `FollowUp` (org-scoped; patient FK cascade; optional creator/completer FKs SetNull; `dueAt` nullable; status `open | done | cancelled`; `outcomeNote`) and the `Patient.followUps` relation.
+- Added `createFollowUp` / `listFollowUps` / `resolveFollowUp` in `src/lib/follow-ups.ts`: clinical roles, organisation-scoped (one 404 for a foreign/missing patient or follow-up), reason 1..200 chars, `dueAt` as `YYYY-MM-DD` (09:00 UTC) or ISO 2000..2100, newest-first list with per-status counts and an optional status filter, one-shot resolution (409 on repeat) with an optional outcome note. Audit rows `followup.created` / `followup.resolved` carry ids and status only — never the free text.
+- Added `GET/POST /api/follow-ups` and `POST /api/follow-ups/resolve`.
+- Added `tests/follow-ups.test.ts` (5 tests / 58 assertions); `docs/FOLLOW_UPS.md`; `docs/USER_WORKFLOWS.md` refreshed. Not built: Patients-panel card, reminders/notifications/overdue sweep, follow-up status in analytics.
+
+### Gates
+`bun run test` **863 tests / 60 files / 13 392 assertions, 0 fail**; `bun run typecheck` and `bun run lint` clean; API 670.
+
+## [Unreleased] - repository governance files (P11-3/P11-4)
+
+Governance, 2026-12-31:
+
+- Added `.github/CODEOWNERS` (default code owner `@humoge7502`) and `.github/dependabot.yml` (weekly Dependabot PRs for github-actions, pip `apps/api`, bun `apps/web` and both Dockerfiles; Dependabot opens PRs and cannot merge).
+- Added `docs/GITHUB_GOVERNANCE.md`: the in-repo governance files, the recommended GitHub settings that are **not applied** (branch protection, required checks, secret scanning, Dependabot alerts — P11-3 needs repository authorisation), the release-tagging/changelog process (no release tags exist yet; `tools/release_gate.py` is the precondition) and what a human still has to do.
+- Added `apps/api/tests/test_governance_files.py` (5 tests) pinning the files, the four Dependabot ecosystems, the CODEOWNERS owner and the required-check names against `ci.yml`.
+
+### Gates
+`pytest` **670 passed** (+5); `bun run test` unchanged at 858 tests / 59 files / 13 334 assertions, 0 fail.
+
+## [Unreleased] - accessibility and performance re-run (P7-5)
+
+Verification, 2026-12-31:
+
+- Re-ran the browser accessibility tier after the P5-19 change: `product + accessibility + wcag22 + theme` **50/50 passed** (51/51 with `team.spec.ts`) — 5 light axe scans, 3 dark axe scans over 8 surfaces, 6 theme-rendering gates, 14 WCAG 2.2 geometry gates, no serious/critical violations.
+- Re-ran the API bench on both transports: `tools/bench.py --requests 400 --transport both` (asgi p50 `/healthz` 0.998 ms, POST RX 2.4–4.3 ms; live p50 2.219 ms / 3.5–5.9 ms; socket floor ~1.22 ms, framework ~0.8–1.0 ms). Table recorded in `docs/PERFORMANCE.md` with the run's caveats (local API-auth escape, store growth, quiet host).
+- No code change and no test-count change: web 858 tests / 59 files / 13 334 assertions; API 665 passed.
+
+## [Unreleased] - investor data-room index gate (P10-4)
+
+Investor readiness, 2026-12-30:
+
+- Added `tools/check_data_room_index.py`: parses `docs/fundraising/DATA_ROOM_INDEX.md` and fails when a backticked `Location` path does not exist, a row with no location does not say ABSENT, a row that lists a path says ABSENT, or the completeness summary differs from a recount of the rows above it (`Repository` counts as a location). Wired into `make data-room-check` and a named CI step.
+- Corrected the index: `NOTICE` is present (the index said absent); the summary is re-derived to **35 present / 30 absent (54%)** (Corporate 2/7, IP 4/3, Financial 2/5, Clinical 12/3, Technical 9/4, Commercial 5/4, Team 1/4); the header states the gate's scope. The data room itself is still closed — corporate, financial-history and customer documents are ABSENT as facts about the company.
+- Added `apps/api/tests/test_data_room_index.py` (7 tests).
+
+### Gates
+`pytest` **665 passed** (+7); `bun run test` unchanged at 858 tests / 59 files / 13 334 assertions, 0 fail.
+
+## [Unreleased] - commingled strata register (P1-10)
+
+Data licensing, 2026-12-30:
+
+- Added `tools/build_strata_register.py`, which derives `data/strata_register.json` from the provenance columns of the two commingled tables: `brands.csv` `source` (2,836 rows = 2,218 `jan_aushadhi_family` across 54 label values + 606 `indian_market_brand` + 12 `medisaathi_curated`, 0 unclassified) and `salad_confusables.csv` `type` (318 = 196 `ismp_derived` + 122 `repo_derived`, 0 unclassified), with a sha256 per file. `--check` fails when the committed register drifts from the files or a row carries an unrecognised provenance value; wired into `make data-check` and CI.
+- Finding recorded in `docs/DATASET_REGISTER.md`, `docs/DATA_LICENSING_MATRIX.md` and `docs/HUMAN_REQUIRED_DECISIONS.md` (HRD-01): the brands `source` label does **not** reconcile with `sources.json`'s 1,498 PMBJP + 1,338 DataPack summary, so it is a discriminator, not proof of upstream origin. HRD-01 / HRD-08 remain open; no licence decision is made and no commercial build switch is added.
+- Added `apps/api/tests/test_strata_register.py` (6 tests).
+
+### Gates
+`pytest` **658 passed** (+6); `bun run test` unchanged at 858 tests / 59 files / 13 334 assertions, 0 fail; `make data-check` and the new CI step pass.
+
+## [Unreleased] - getting-started checklist (P8-2)
+
+Onboarding, 2026-12-30:
+
+- Added `getOnboardingStatus` in `src/lib/onboarding.ts`: five setup steps derived from organisation-scoped counts — branch > 0, staff > 1, patient > 0, consent record > 0, claimed prescription > 0 — with `doneCount`/`total`/`allDone`. Nothing is stored; aggregate counts only.
+- Added `GET /api/onboarding` (`read`).
+- The Team panel gains a **Getting started** card (n of 5 steps done; Done · count / To do · hint per step; skeleton `aria-busy` while loading, unavailable message on failure).
+- Added `tests/onboarding.test.ts` (4 tests / 28 assertions); `e2e/team.spec.ts` asserts the card.
+
+### Gates
+`bun run test` **858 tests / 59 files / 13 334 assertions, 0 fail**; `bun run typecheck` and `bun run lint` clean; API 658.
+
+## [Unreleased] - care team UI in the Patients panel (P5-19)
+
+Patient workflows, 2026-12-30:
+
+- The Patients panel shows the active patient's care team from `GET /api/patients/care-team` (member email and role via the organisation's reviewer list, or an id prefix when the reviewer list does not include them), with **Remove** per member and an add picker of clinical reviewers not yet on the team posting `POST /api/patients/care-team {patientId, userId, assigned: true}`.
+- A care-team result fetched for a previous active patient is treated as not loaded; skeleton (`aria-busy`) while loading, unavailable message on failure, notices through the panel's existing `StatusLine`/`AlertLine`.
+- `e2e/product.spec.ts` asserts the Care team card renders for the active patient; product + accessibility + WCAG 2.2 + theme run 50/50 passed.
+- Not built: notifications; any access derived from the care team.
+
+### Gates
+`bun run test` unchanged at 854 tests / 58 files / 13 305 assertions, 0 fail (no new unit tests); `bun run typecheck`, `bun run lint` and `next build` clean; API 652.
+
+## [Unreleased] - per-patient care team assignment (P5-18)
+
+Patient workflows, 2026-12-30:
+
+- Added `PatientCareAssignment` (patient/user FK cascade, optional `assignedBy` FK SetNull, unique `(patientId, userId)`) and the `Patient.careTeam` relation.
+- Added `setCareTeamMember` / `listCareTeam` in `src/lib/care-team.ts`: clinical roles, organisation-scoped (one 404 for a foreign/missing patient), the target must be a same-organisation `clinical_write` user who is not disabled (one 422 anti-oracle); assign and remove are idempotent and audit `patient.care_assigned`/`patient.care_removed` once on change; the list returns ids, roles and timestamps only — no staff email.
+- Added `GET/POST /api/patients/care-team`.
+- Added `tests/care-team.test.ts` (4 tests / 42 assertions).
+- Coordination label only: no route derives access from a care-team row. Not built: care-team UI, notifications.
+
+### Gates
+`bun run test` **854 tests / 58 files / 13 305 assertions, 0 fail**; `bun run typecheck` and `bun run lint` clean; API 652.
+
+## [Unreleased] - consent records UI in the Patients panel (P5-16/P5-17)
+
+Patient workflows, 2026-12-30:
+
+- The Patients panel now shows the active patient's consent summary (current state, policy version and decision count per type) from `GET /api/consents` and a form to record a decision `{type, status: granted|withdrawn, policyVersion, note?}` through `POST /api/consents`.
+- A consent result fetched for a previous active patient is treated as not loaded; a skeleton (`aria-busy`) shows while loading and an unavailable message on failure. The panel's existing `StatusLine`/`AlertLine` announce the result and any refusal.
+- `e2e/product.spec.ts` records a consent decision through the UI and asserts the summary changes to `Granted · clinic-consent-e2e` (product 17/17; combined browser run 50/50).
+- Not built: consent enforcement, withdrawal sweep, retention schedule.
+
+### Gates
+`bun run test` unchanged at 850 tests / 57 files / 13 262 assertions, 0 fail (no new unit tests); `bun run typecheck`, `bun run lint` and `next build` clean; API 652.
+
+## [Unreleased] - consent record register (P5-16)
+
+Patient workflows, 2026-12-30:
+
+- Added `ConsentRecord` (append-only; patient FK cascade; optional recorder FK SetNull; index on patient/type/createdAt) and the `Patient.consents` / `User.recordedConsents` relations.
+- Added `recordConsent` / `listConsents` in `src/lib/consents.ts`: clinical roles, organisation-scoped (one 404 for a foreign or missing patient), validated `type` (`care_management | caregiver_sharing | follow_up_contact`), `status` (`granted | withdrawn`), `policyVersion` (1..60 chars) and optional `note` (≤ 280 chars). `listConsents` returns newest-first history plus the current state per type and always `enforced: false` — no workflow consults these rows. Audit `consent.recorded` carries ids/type/status, never the note.
+- Added `GET/POST /api/consents`.
+- Added `tests/consents.test.ts` (5 tests / 53 assertions).
+- Not built: consent UI, consent enforcement, withdrawal sweep, retention schedule (consent policy is a human decision).
+
+### Gates
+`bun run test` **850 tests / 57 files / 13 262 assertions, 0 fail**; `bun run typecheck` and `bun run lint` clean; API 652.
+
+## [Unreleased] - escalation routing to a senior reviewer (P5-2)
+
+Pharmacist review workflow, 2026-12-30:
+
+- Added `ConfirmQueueItem.escalatedToId` (nullable FK, `onDelete: SetNull`, indexed) and the `User.routedEscalations` back-relation.
+- `setQueueEscalation` accepts an optional `routeToId`: the target must be a same-organisation user with the `clinical_write` capability who is not disabled (one 422 for every failure, same anti-oracle law as assignment; malformed ids 400). Re-escalating without a route clears a previous route, and clearing the escalation clears the route; the `queue.escalated` audit meta gains `routedToId`.
+- `listEscalatedQueueRecords` returns `routedToId`/`routedToRole`; the console **Escalated reviews** section shows "Routed to <role>".
+- Added 3 tests in `tests/queue-review.test.ts` (file 37 tests / 206 assertions).
+- Not built: escalation notifications (no email delivery), separate senior-review workflow/status. See `docs/REVIEW_WORKFLOW.md`.
+
+### Gates
+`bun run test` **845 tests / 56 files / 13 209 assertions, 0 fail**; `bun run typecheck` and `bun run lint` clean; API 652.
+
+## [Unreleased] - self-service organisation registration (P8-1)
+
+Onboarding, 2026-12-30:
+
+- Added `registerOrganisation` in `src/lib/org-onboarding.ts`: creates the organisation and its first `owner` in one transaction (email normalised, scrypt hash, same password policy as staff invitations), issues a session and audits `org.registered` with the organisation name and role only. A duplicate email is a 409 and writes no orphan organisation.
+- Added `POST /api/auth/register` (public by necessity under the `/api/auth/` allowlist), a `/register` page with a `RegisterForm`, and a "Create an organisation" link on the login page.
+- Added a dedicated register rate bucket in `src/proxy.ts` (`MEDISAATHI_RATE_REGISTER` default 5, window 3600 s per client, key prefix `g:`) and documented it in both `.env.example` files.
+- Added 4 tests in `tests/org-onboarding.test.ts`, 2 proxy-budget tests and 1 e2e-auth HTTP test (19/19). `docs/ONBOARDING_PLAYBOOK.md` rewritten to the current state. No email verification, no consent records, no onboarding wizard.
+
+### Gates
+`bun run test` **842 tests / 56 files / 13 170 assertions, 0 fail**; `bun run typecheck` and `bun run lint` clean; API 652.
+
+## [Unreleased] - service authentication for the FastAPI tier (P3-3 partial)
+
+Security, 2026-12-30:
+
+- Added `ApiAuthMiddleware`: every FastAPI route except `/healthz`, `/readyz`
+  and CORS preflight requires `Authorization: Bearer <MEDISAATHI_API_KEY>`
+  (at least 32 characters, constant-time compare). An unset or short key fails
+  closed with 503. The key is never logged.
+- `MEDISAATHI_API_AUTH_DEV_OPEN=1` is the explicit local/test escape used by
+  the pytest harness and local demo, benchmark and cache-baking tools; it must
+  never be set in a deployment.
+- Compose passes the key through and defaults dev-open to 0; the API remains
+  loopback-bound and the web tier does not call it.
+- Tests: 6 new tests in `apps/api/tests/test_api_auth.py` cover public health,
+  anonymous 401 with `WWW-Authenticate` and security headers, valid key,
+  malformed/wrong credentials without secret echo, unset/short key 503, explicit
+  dev-open and CORS preflight. Full API **652 passed**; offline demo-check
+  passes. Web code is unchanged at **835 tests / 54 files / 13 106 assertions**.
+- Residual: one shared service key only; no per-user API identity or
+  authorisation, key rotation/expiry, mTLS or TLS termination.
+
+### Gates
+`bun run test` **835 tests / 54 files / 13 107 assertions, 0 fail**. API 652
+passed. Python Ruff, the full API suite and the offline demo check pass.
+
+## [Unreleased] - apply the population gate to the longitudinal regimen screens (P2-14 partial)
+
+Clinical safety, 2026-12-30:
+
+- `screen_regimen` (Python) and `screenRegimen` (web) now apply the existing
+  population gate before any field or finding rule. A gated patient receives
+  `verdict: "refused"`, no interaction/contraindication findings and explicit
+  provenance instead of a pass or composed harm. `ml/regimen.py` now passes
+  declared contexts into `assemble` for the single-prescription evaluation arm.
+- Tests loop every `POPULATION_GATE_CODES` entry over a clean read and a
+  would-be combination contraindication; combination-contraindication coverage
+  is preserved with the non-gated `long_qt_history` context.
+- This is engineering evidence only. The population boundary and wording
+  remain HRD-10; the broader missing-input, coverage, contradiction and
+  unknown-product controls remain HUMAN_REVIEW_REQUIRED in P2-14.
+
+### Gates
+`bun run test` **835 tests / 54 files / 13 106 assertions, 0 fail**. API 646
+passed. Python lint, regimen-corpus rebuild, corpus verify, rule-registry
+checks, web typecheck and lint pass.
+
+## [Unreleased] - SQLite restore drill and Prisma-schema recovery proof (P7-5)
+
+Operations, 2026-12-30:
+
+- Added `drill` to `tools/backup_sqlite.py`: it takes a throwaway online
+  backup, verifies it, restores it to a second temporary file, checks SQLite
+  integrity, compares the schema SHA-256, every table's row count and an
+  order-independent digest of every row, and runs `PRAGMA foreign_key_check`.
+  It returns non-zero and writes `"ok": false` on a mismatch or foreign-key
+  violation, refuses to overwrite a report, logs no row contents and leaves the
+  source untouched.
+- Python tests grow from 7 to 9: a healthy open-WAL relational round trip and a
+  deliberate foreign-key violation that the drill must report as failed.
+- Added `apps/web/tests/backup-restore.test.ts` (2 tests / 25 assertions):
+  bootstraps the real Prisma web schema, seeds synthetic patient,
+  prescription and audit-chain rows, runs the drill, then reads the restored
+  copy through the Prisma client.
+- Residual: this is a local synthetic drill only. There is still no scheduled
+  or off-host backup, encryption at rest, backup access control, retention
+  policy, RPO/RTO decision or drill against real production data.
+
+### Gates
+`bun run test` **834 tests / 54 files / 12 864 assertions, 0 fail**. API 644
+passed. `bun run typecheck` and full lint pass. No production build claim is
+made for this tooling/docs-only change.
+
+## [Unreleased] - patient profile edit from the Patients tab (P5-13 UI)
+
+Patient workflow, 2026-12-30:
+
+- Added an **Edit** action to each patient row in the Patients tab. It opens an
+  "Edit patient" form prefilled with the stored name, age, sex and declared
+  contexts and saves through the existing organisation-scoped
+  `PATCH /api/patients` (`src/lib/client.ts` gains a `patch()` helper; the
+  route/service are unchanged).
+- Validation matches the create form (name 1-120 chars, whole age 0-120 or
+  blank to clear, sex female/male/other/blank, recognised contexts). A no-op
+  save sends identical values and the server writes no audit row; a real change
+  audits `patient.updated` with the changed field NAMES only. Inputs have
+  distinct labels (`Edit patient name`, `Edit age (years)`, `Edit sex`), the
+  form has Cancel, and results are announced through the existing
+  StatusLine/AlertLine primitives. No clinical rule, threshold or population
+  boundary changed.
+- Tests: the existing product e2e patient journey was extended in place to
+  edit the created patient's name and age and assert the updated registry row
+  (17/17 product journeys); accessibility + WCAG 2.2 geometry suites 24/24;
+  typecheck, lint and build pass; the unit/route suite count is unchanged.
+- Residual: no patient delete/archive, consent records or per-patient staff
+  assignment; edit remains clinical-role only (server-enforced `clinical_write`).
+
+### Gates
+`bun run test` **832 tests / 53 files / 12 838 assertions, 0 fail**. API 642
+passed. Product e2e 17/17, accessibility + WCAG 2.2 24/24. `bun run typecheck`,
+`bun run lint` and `bun run build` pass.
+
+## [Unreleased] - require browser CSRF evidence on cookie-authenticated mutations (P3-17)
+
+Security, 2026-12-30:
+
+- Added `cookieMutationAllowed` in `src/proxy.ts`: a provided `Origin` must
+  match `Host`; a provided `Sec-Fetch-Site` must be `same-origin` or `none`
+  (sibling `same-site` and `cross-site` are refused); a session-cookie mutation
+  with neither signal is refused before any handler runs. Cookie-less
+  non-browser calls such as public login POSTs remain allowed.
+- Shared the exact session-cookie name from the Prisma-free
+  `src/lib/session-cookie.ts` module, so the proxy never duplicates or bundles
+  database code to recognise a session.
+- The auth-enforced HTTP fixture carries an explicit same-origin Origin header
+  via `playwright.auth.config.ts`; the cross-origin rejection case overrides it.
+- Tests: six new proxy CSRF tests, proxy/auth-gate 63/63, auth-enforced
+  HTTP/browser E2E 18/18, full web **832 tests / 53 files / 12 838 assertions**,
+  API 642 passed. Typecheck, full lint and build pass.
+- Corrected `SECURITY.md` to the current posture: web auth/RBAC and patient
+  records exist; the unauthenticated API tier is loopback-only; cookie and CSRF
+  controls are documented; encryption at rest, scheduled off-host backup,
+  central monitoring and independent certification remain absent.
+- Residual: no separate CSRF-token path; a non-browser client using the session
+  cookie must send `Origin` on mutations. SameSite/HttpOnly remain defense in
+  depth, not a substitute for the proxy policy.
+
+### Gates
+`bun run test` **832 tests / 53 files / 12 838 assertions, 0 fail**. API 642
+passed. `bun run typecheck`, `bun run lint` and `bun run build` pass.
+
+## [Unreleased] - per-branch analytics CSV export (P5-14)
+
+Organisation reporting, 2026-12-30:
+
+- Added `branchAnalyticsCsv` in `src/lib/org-analytics.ts`: the same four-column CSV (`section,metric,key,value`) as the organisation export — meta rows, per-branch rows (name, patients, open reviews, escalated, resolved, turnaround samples/median/mean/p90) and unassigned rows — with RFC-4180 quoting and formula-prefix neutralisation.
+- Added `GET /api/analytics/branches/export` (`read`, organisation from the principal): `text/csv; charset=utf-8`, `attachment; filename="branch-analytics-<org>.csv"`, `cache-control: no-store`, `x-content-type-options: nosniff`, audit `analytics.branch_exported` (`{windowDays, format}`).
+- Insights **Branch operations** card carries a **Download branch CSV** link.
+- Added 2 tests in `tests/branch-analytics.test.ts` (file 7 tests / 59 assertions).
+
+### Gates
+`bun run test` **832 tests / 53 files / 12 838 assertions, 0 fail**; `bun run typecheck` and `bun run lint` clean; API unchanged at 642.
+
+## [Unreleased] - organisation-scoped patient profile edit (P5-13)
+
+Patient registry, 2026-12-30:
+
+- Added `updatePatient` in `src/lib/patients.ts`: clinical roles only, organisation-scoped (a foreign or missing patient is one 404), the same field validation as `createPatient`, an empty patch is a 400, and a patch whose values already match the stored row is a no-op with no audit row. Audit `patient.updated` carries the changed **field names only** — never patient values.
+- Added `PATCH /api/patients`.
+- Added 4 tests in `tests/patients.test.ts` (file 8 tests / 89 assertions).
+- Not built: patient edit UI (API only), patient delete/archive, consent records. `docs/USER_WORKFLOWS.md` refreshed to the current built surface.
+
+### Gates
+`bun run test` **824 tests / 53 files / 12 807 assertions, 0 fail**; `bun run typecheck` and `bun run lint` clean; API unchanged at 642.
+
+## [Unreleased] - harden caregiver bearer join codes (P3-16)
+
+Security, 2026-12-30:
+
+- Family join codes are now 26 symbols from the 31-symbol no-confusable
+  alphabet — `26 × log2(31) = 128.9` bits, replacing the ~29.7-bit six-symbol
+  code. The generator remains rejection-sampled and unbiased.
+- `GET /api/family` accepts the code only as `Authorization: Bearer <code>`.
+  A `?code=` query is refused with 400, including alongside a valid header; the
+  Caregiver UI sends the bearer header and accepts the longer code.
+- The proxy adds a per-code sliding window (`MEDISAATHI_RATE_FAMILY`, default
+  20 per 60 s) whose bucket key is a SHA-256 hash of the valid-format code,
+  separate from the existing per-client read budget. It uses the same
+  memory/same-host SQLite limiter today; no cross-host store is added.
+- Legacy six-symbol codes are retired: they are rejected and hidden from the
+  active circle. Their rows are retained and affected caregivers must be
+  re-linked; no relocation tool is provided.
+- New tests: `family.test.ts` adds query-string refusal and legacy-code tests;
+  `proxy.security.test.ts` adds per-code budget, hash shape and default tests.
+  Focused family/API/proxy/status suites pass **83/83** (579 assertions); full
+  web **820 tests / 53 files / 12 760 assertions**, 0 fail; API 642 passed.
+  The focused caregiver browser journey passes on the new transport.
+- Residual: no hard lockout (a sliding throttle gates attempts); legacy short
+  links need reissue; the per-code limiter uses the existing same-host store
+  and the code remains a bearer credential.
+
+### Gates
+`bun run test` **820 tests / 53 files / 12 760 assertions, 0 fail**. API 642
+passed. `bun run typecheck`, `bun run lint` and `bun run build` pass.
+
+## [Unreleased] - block implicit legacy prescription adoption (P3-15)
+
+Security, 2026-12-30:
+
+- `prescriptionClaimable` now allows only claim-stamp repair on a row that
+  already names the caller's patient. A NULL-owner legacy row (`patientId=null`,
+  `claimedAt=null`) is never claimable by any patient or tenant scope.
+- `/api/plans` no longer contains the NULL-owner adoption branch. Its repair
+  transaction matches only `id`, `patientId=patient.id` and `claimedAt=null`, and
+  stamps only `claimedAt`; unowned, foreign and missing ids share the same 404
+  with no ownership or plan write.
+- `tests/ownership.test.ts` now proves served, foreign and arbitrary scopes
+  reject an unowned prescription and that the route returns the same 404 as a
+  missing id. Same-patient legacy claim-stamp repair remains a control.
+- Existing unclaimed rows are quarantined and require operator-led attribution;
+  no relocation workflow is built. Focused ownership/tenancy/api/limits suites
+  pass 69/69 tests (209 assertions). Full web **810 tests / 52 files / 12 693
+  assertions**, 0 fail; API 642 passed. Typecheck, lint and build pass.
+
+### Gates
+`bun run test` **810 tests / 52 files / 12 693 assertions, 0 fail**. API 642
+passed. `bun run typecheck`, `bun run lint` and `bun run build` pass.
+
+## [Unreleased] - per-branch operational analytics (P5-12)
+
+Organisation reporting, 2026-12-30:
+
+- Added `getBranchAnalytics` in `src/lib/org-analytics.ts`: per-branch `patients`, `openReviews`, `escalatedOpen`, `resolvedInWindow` and `turnaround` (median/mean/p90 from matching transitions), empty branches included alphabetically, and an `unassigned` bucket covering patients with no branch or a foreign-org branch id (counted, never dropped). `days` clamps 1..365, default 30.
+- Added route `GET /api/analytics/branches` (`read`, organisation from the principal, aggregate counts only).
+- Insights panel adds a **Branch operations** card (table with an Unassigned row, skeleton/unavailable/empty states, `overflow-x-auto` wrapper).
+- Added `tests/branch-analytics.test.ts` (5 tests / 42 assertions).
+- Not built: per-branch CSV export, branch-scoped access (assignment is a label). See `docs/ORG_ANALYTICS.md`.
+
+### Gates
+`bun run test` **820 tests / 53 files / 12 760 assertions, 0 fail**; `bun run typecheck` and `bun run lint` clean; API unchanged at 642.
+
+## [Unreleased] - escalated review case list (P5-11)
+
+Pharmacist review workflow, 2026-12-30:
+
+- Added `listEscalatedQueueRecords` in `src/lib/queue-review.ts`: served-patient scope, `read` capability, pending queue rows with `escalatedAt != null`, newest escalation first, limit clamped 1..50 (default 25). Escalator role is resolved only for same-organisation users and no staff email is returned; resolved rows with a retained flag are excluded; the read never changes queue state, assignment, verdict or plan access.
+- Added route `GET /api/queue/escalated` and a Review console **Escalated reviews** section (skeleton loading, unavailable and empty states).
+- Added 3 tests in `tests/queue-review.test.ts` (file 34 tests / 167 assertions).
+- Not built: senior-reviewer routing/assignment, notifications, review-status beyond queue state. See `docs/REVIEW_WORKFLOW.md`.
+
+### Gates
+`bun run test` **810 tests / 52 files / 12 693 assertions, 0 fail**; `bun run typecheck` and `bun run lint` clean; API unchanged at 642.
+
+## [Unreleased] - H-09 stored patient context enforcement
+
+Patient safety, 2026-12-30:
+
+- Added `src/lib/patient-contexts.ts`: the selected patient's stored `contexts`
+  and age-derived existing `age_under_*` gate band are merged with additive
+  visit declarations. Browser toggles can no longer remove stored safety
+  context. No new age threshold or population boundary was introduced.
+- `/api/verify` applies and persists the merged contexts and records
+  `populationReason` in `verify.run` audit metadata.
+- `/api/plans` re-screens legacy `pass` prescriptions against the current
+  selected profile and returns 409 if the screen refuses; the event is
+  `plan.screen_refused`.
+- `applyRegimenEscalation` now returns no regimen sub-verdict when the base
+  report is refused, so the UI cannot announce a regimen pass beside a
+  population refusal.
+- The Verify panel explains that the stored patient profile is applied
+  automatically and its toggles are additional visit context.
+- Existing clean-adult route fixtures now create an explicit patient instead of
+  relying on the demo patient's stored `heart_failure` context.
+- New `tests/verify-patient-context.test.ts` — 8 tests / 45 assertions. The eight
+  affected route/population/regimen/ownership suites pass 100/100. Full web
+  suite **807 tests / 52 files / 12 670 assertions**, 0 fail; API 642 passed.
+  Typecheck, full lint and production build pass.
+- Limits: boundary and wording remain unapproved (**HRD-10**); missing/undeclared
+  age/context and the other completeness gaps recorded in P2-14 and
+  `docs/CLINICAL_SAFETY_DECISION_BRIEF.md` remain open. No clinical or
+  regulatory approval is claimed.
+
+### Gates
+`bun run test` **807 tests / 52 files / 12 670 assertions, 0 fail**. API 642
+passed. `bun run typecheck`, `bun run lint` and `bun run build` pass.
+
+## [Unreleased] - staff and patient branch assignment (P5-1/P5-10)
+
+Enterprise workspace, 2026-12-30:
+
+- Added additive nullable `User.branchId` and `Patient.branchId` (FK to `Branch`, `onDelete: SetNull`, indexed) and `Branch.users` / `Branch.patients` relations.
+- Added `assignStaffToBranch` and `assignPatientToBranch` in `src/lib/org-branches.ts`: admin-only, authenticated actor, target and branch must belong to the caller's organisation; foreign or missing ids share one `404 "Not found"`; `null` unassigns; an unchanged assignment is a no-op; audits `org.branch_*_assigned` / `org.branch_*_unassigned` with ids only.
+- Added routes `POST /api/org/branches/staff` and `POST /api/org/branches/patients` (`admin`); `listOrgBranches` now returns `staffCount`/`patientCount`; `GET /api/staff/users` returns `branchId`/`branchName`.
+- Team tab: branch rows show `N staff · N patients`; Staff members rows carry a branch select. Patient assignment is API-only.
+- Tests: `tests/org-branch-assignment.test.ts` (6 tests / 60 assertions), `staff-management.test.ts` directory-shape assertion updated, auth e2e adds the two admin routes. Not built: branch-scoped access/RLS (the assignment is a label), per-branch analytics, branch delete, patient-assignment UI. See `docs/ORGANISATION_BRANCHES.md`.
+
+### Gates
+`bun run test` **807 tests / 52 files / 12 670 assertions, 0 fail** (the tree also carries the patient-context change; this increment is 6 tests). API **642 passed**; `bun run typecheck` and `bun run lint` clean.
+
+## [Unreleased] - per-organisation audit hash chains (P3-14)
+
+Audit integrity, 2026-12-30:
+
+- Added additive `AuditLog.chainId`, nullable `seq` / `prevHash` / `entryHash`,
+  a unique `(chainId, seq)` constraint, and `AuditChainHead`. Existing rows keep
+  their content and stay readable with `chain: null`.
+- Added `src/lib/audit-chain.ts`: domain-separated SHA-256 links per
+  organisation, local append serialization plus bounded transaction-conflict
+  retries, and `verifyAuditChain`. It detects changed content/head, sequence
+  gaps, broken links, unsigned insertions and a truncated tail.
+- `audit()` now appends through the chain writer (all application audit writes
+  already used this helper). Appends remain best-effort under database failure
+  and cannot break a clinical request.
+- Added admin-only `GET /api/audit/verify`, scoped to the caller's organisation.
+  It returns structural findings only. Audit list/export events now expose the
+  `chain` metadata for new rows.
+- Added `tests/audit-chain.test.ts` (8 tests / 86 assertions): link construction,
+  legacy rows, central helper, content/head tamper, middle deletion, tail
+  truncation, unsigned insertion, 12 concurrent local appends, empty chain, and
+  admin route/service scope.
+- Limit stated in docs: chain and head share the SQLite database, so a full
+  database administrator can rewrite both. There is no external head anchor,
+  scheduled verification, alerting, or multi-process contention test.
+
+### Gates
+`bun run test` **793 tests / 50 files / 12 564 assertions, 0 fail**. API code
+unchanged; API suite 634 passed on the same working tree. `bun run typecheck`, `bun run lint` and
+`bun run build` pass.
+
+## [Unreleased] - one-command release gate (Phase Seven, P7-6)
+
+Release engineering, 2026-12-30:
+
+- Added `tools/release_gate.py` (`make release-gate`): composes the commercial dataset gate, the commercial rule-registry gate, `data/manifest.json` verification and rule-registry staleness into one verdict with `--json` output; blockers carry their human-decision refs (HRD-01..06, HRD-08, HRD-12 today).
+- Today the gate reports **NOT READY** — the two engineering gates pass, the two human gates (dataset rights, rule approval) fail, by design and honestly.
+- Added `tests/test_release_gate.py` (8 tests, API 634 -> 642) and `docs/RELEASE_GATE.md`; added the tracker row P7-6.
+- It is deliberately not a CI step and does not re-run the suites: CI owns those.
+
+## [Unreleased] - clinical rule registry: per-rule provenance and approval gate (P2-7)
+
+Clinical governance, 2026-12-30:
+
+- Added `data/rule_registry.json`: 23 rule families (7 corpus, 16 code) covering **17,300 rules**; every rule has a stable id derived from its content key (`CR-<FAMILY>-<10 hex>`), every family carries the approval-workflow fields plus the gap-register rule_provenance fields. Counts, evidence splits and corpus hashes are computed from the shipped files.
+- Added `data/rule_approvals.json`: human-owned approval overlay, empty by design (no appointed clinical reviewer; T6 = 0).
+- Added `tools/rule_registry.py` (identity law, corpus reader, `--lookup`), `tools/build_rule_registry.py` (`--check` fails on drift) and `tools/check_rule_registry.py` (structural CI gate; commercial release gate that fails today: 23 unapproved families, 7 uncleared datasets).
+- Added `tests/test_rule_registry.py` (34 tests) — API suite 600 -> 634; wired the structural gate into `make data-check` and a named CI step.
+- Added `docs/CLINICAL_RULE_REGISTRY.md`. No rule is approved; the engine does not yet consume `approval_state` at runtime.
+
+### Gates
+`pytest apps/api -q` **634 passed**; `tools/check_rule_registry.py --structural-only` PASS, commercial mode FAIL by design; `tools/build_rule_registry.py --check` OK. Web tier unchanged by this change.
+
+## [Unreleased] - organisation branch registry foundation (P5-1/P5-9)
+
+Enterprise workspace, 2026-12-30:
+
+- Added an additive `Branch` model (`organizationId` cascade FK, unique
+  organisation+name, index) and `Organization.branches`. Branches start empty;
+  no staff/patient branch assignment, branch-scoped access, per-branch analytics
+  or branch deletion is modelled yet.
+- Added `src/lib/org-branches.ts` (`listOrgBranches`, `createOrgBranch`,
+  `renameOrgBranch`) and admin-only `GET/POST/PATCH /api/org/branches`. Names
+  trim to 1–80 characters with no control characters; duplicates are 409;
+  foreign/missing branches are 404; mutations require a real authenticated actor
+  and audit `org.branch_created` / `org.branch_renamed` with org/actor. The
+  dev-open anonymous owner can list but cannot write.
+- Team tab **Branches** section lists the organisation's branches and offers an
+  **Add branch** form (maxLength 80, `canManage` gating, existing
+  StatusLine/AlertLine). Rename is API-only; there is no delete API.
+- Extended `tests/org-settings.test.ts` to **8 tests / 75 assertions** (four
+  branch tests). Auth e2e adds branch-route viewer/caregiver/clinician 403 and
+  owner 200 (18/18); Team e2e seeds a temporary branch and asserts Branches/Add
+  branch plus axe (1/1); WCAG 2.2 + theme **26/26**. Full web suite **785 tests
+  / 49 files / 12 478 assertions**, 0 fail; API unchanged at 600. Typecheck,
+  lint and next build pass.
+- Docs updated: ORGANISATION_BRANCHES, ORGANISATION_SETTINGS,
+  ARCHITECTURE_CURRENT, ACCESS_CONTROL_MATRIX, SECURITY_TEST_REPORT, tracker
+  P5-1/P5-9/P7-1, TECH_DEBT RES-74, RELEASE_READINESS, counts and CHANGELOG.
+  Release decision unchanged: NOT READY FOR EXTERNAL PILOT; human decisions
+  remain blocked.
+
+### Gates
+`bun run test` **785 tests / 49 files / 12 478 assertions, 0 fail**. API
+unchanged at 600. `bun run typecheck`, `bun run lint` and `bun run build` pass.
+
+## [Unreleased] - reviewer-workload CSV export (P5-3)
+
+Operational reporting, 2026-12-30:
+
+- Added `reviewerWorkloadCsv` in `src/lib/org-analytics.ts` and admin-only
+  `GET /api/analytics/reviewers/export?days=N`: a tidy
+  `section,metric,key,value` CSV with meta rows and per-reviewer
+  email-keyed role, disabled, assignedOpen, resolvedInWindow and
+  turnaround samples/median/mean/p90 rows. Same admin capability, org scope and
+  days clamp; RFC-4180 quoting and formula-prefix neutralisation via the shared
+  `csvCell`; no patient data.
+- The download writes an attributed `analytics.reviewer_workload_exported` audit
+  event with `{ windowDays, format: "csv" }` and org/actor; an audit write
+  failure never blocks the CSV. The Team Reviewer workload panel adds a
+  **Download reviewer CSV** link and the Team e2e asserts the link/route.
+- Extended `tests/org-analytics.test.ts` to **18 tests / 106 assertions**
+  (reviewer CSV rows/formula neutralisation and export headers/audit row).
+  Auth e2e adds the route to viewer/caregiver/clinician 403 and owner 200 checks
+  (18/18). Team e2e 1/1 (one run timed out during axe under host load; immediate
+  rerun passed in 4.1 s), WCAG 2.2 + theme 26/26. Full web suite **781 tests / 49
+  files / 12 437 assertions**, 0 fail; API unchanged at 600. Typecheck, lint
+  and next build pass.
+- Docs updated: ORG_ANALYTICS, ACCESS_CONTROL_MATRIX, SECURITY_TEST_REPORT,
+  tracker P5-3/P7-1, TECH_DEBT RES-73, RELEASE_READINESS, counts and CHANGELOG.
+  Release decision unchanged: NOT READY FOR EXTERNAL PILOT; human decisions
+  remain blocked.
+
+### Gates
+`bun run test` **781 tests / 49 files / 12 437 assertions, 0 fail**. API
+unchanged at 600. `bun run typecheck`, `bun run lint` and `bun run build` pass.
+
+## [Unreleased] - audit export provenance and Team download link (P3/P5-3)
+
+Auditability, 2026-12-29:
+
+- `GET /api/audit/export` now writes an attributed `audit.exported` audit row
+  after building the attachment: `{ limit, actionFilter, count, truncated }`
+  with `organizationId` / `actorId`; the response is unchanged (same
+  attachment/no-store).
+- `GET /api/analytics/org/export` now writes `analytics.org_exported` with
+  `{ windowDays, format: "csv" }` and org/actor attribution; an audit write
+  failure never blocks the CSV (shared audit helper). Neither audit row carries
+  patient data.
+- Team tab Audit activity adds a **Download audit export** link to the existing
+  admin-only JSON export. Team e2e asserts the link and axe; auth e2e already
+  proves the admin-only route boundary.
+- Extended existing audit-query and org-analytics route tests with self-audit
+  assertions (audit-query 6 tests / 47 assertions; org-analytics 16 tests / 90
+  assertions; test count unchanged). Full web suite **779 tests / 49 files /
+  12 421 assertions**, 0 fail; API unchanged at 600. Typecheck, lint and next
+  build pass.
+- Docs updated: SECURITY_TEST_REPORT, ACCESS_CONTROL_MATRIX, ORG_ANALYTICS,
+  tracker P3-8/P5-3/P7-1, TECH_DEBT RES-72, RELEASE_READINESS, counts and
+  CHANGELOG. Release decision unchanged: NOT READY FOR EXTERNAL PILOT; human
+  decisions remain blocked.
+
+### Gates
+`bun run test` **779 tests / 49 files / 12 421 assertions, 0 fail**. API
+unchanged at 600. `bun run typecheck`, `bun run lint` and `bun run build` pass.
+
+## [Unreleased] - per-reviewer turnaround in workload report (P5-3)
+
+Operational reporting, 2026-12-29:
+
+- Extended `getReviewerWorkload` in `src/lib/org-analytics.ts` to compute
+  per-reviewer turnaround using the same in-window resolved-item/transition
+  matching as the organisation report: each row now includes `turnaround {
+  samples, medianMs, meanMs, p90Ms }`, with missing/negative samples excluded
+  and no cross-organisation data. The API still returns no patient rows or
+  staff emails; the admin-only read boundary and `days` clamp are unchanged.
+- Added a **Median turnaround** column to the Team Reviewer workload table
+  (`src/components/app/reviewer-workload.tsx`), formatted as a duration (— when
+  no resolved samples). The Team e2e now creates a temporary clinician, asserts
+  the workload table, Median turnaround column and reviewer row, uses an exact
+  Role selector to avoid colliding with the new row, and removes the user
+  afterwards.
+- Extended `tests/org-analytics.test.ts` to **16 tests / 87 assertions** with
+  per-reviewer turnaround coverage. Browser: Team e2e 1/1 (8.0 s), WCAG 2.2 +
+  theme 26/26 (the dark multi-panel axe scan timed out under host load and
+  passed on an individual 37.4 s rerun; the first run passed the other 25
+  checks). Full web suite **779 tests / 49 files / 12 415 assertions**, 0 fail;
+  API unchanged at 600. Typecheck, lint and next build pass.
+- Docs updated: ORG_ANALYTICS, tracker P5-3/P7-1, SECURITY_TEST_REPORT,
+  TECH_DEBT RES-71, RELEASE_READINESS, counts and CHANGELOG. Release decision
+  unchanged: NOT READY FOR EXTERNAL PILOT; human decisions remain blocked.
+
+### Gates
+`bun run test` **779 tests / 49 files / 12 415 assertions, 0 fail**. API
+unchanged at 600. `bun run typecheck`, `bun run lint` and `bun run build` pass.
+
+## [Unreleased] - resolved review records in Review console (P5-2)
+
+Review workflow, 2026-12-29:
+
+- Added `listResolvedQueueRecords` in `src/lib/queue-review.ts` and read-only
+  `GET /api/queue/resolved` (`read`, served-patient scope). It joins terminal
+  `ConfirmQueueItem` rows (`confirmed`/`rejected`) to their matching resolution
+  `QueueTransition` and returns `{ id, prescriptionId, fieldIndex, rawText,
+  resolvedBrand, state, resolvedAt, actor, actorId, actorRole, note }`. Terminal
+  rows with no transition are omitted; `actorRole` is matched only within the
+  caller's organisation and no staff email is returned.
+- The Review console now renders a read-only **Resolved reviews** region below
+  the queue with skeleton/unavailable/empty states, showing decision/field, raw
+  read → resolved brand, reviewer role/user id, timestamp and note; it refreshes
+  after resolution. The product e2e review journey asserts the region contains
+  the resolved Fakezol 500 record. This is transition-derived approval evidence,
+  not a separate signed attestation; no schema change and no queue-state law
+  change.
+- Extended `tests/queue-review.test.ts` to **31 tests / 152 assertions**
+  (resolved-record service tests plus the route envelope). Browser checks:
+  **44 passed** (review-workflow 1/1, product 17/17, WCAG 2.2 + theme 26/26).
+  Full web suite **778 tests / 49 files / 12 413 assertions**, 0 fail; API
+  unchanged at 600. Typecheck, lint and next build pass.
+- Docs updated: REVIEW_WORKFLOW, ARCHITECTURE_CURRENT, ACCESS_CONTROL_MATRIX,
+  SECURITY_TEST_REPORT, tracker P5-2/P7-1, TECH_DEBT RES-70, RELEASE_READINESS,
+  README/TESTING/repository-audit/audit counts and CHANGELOG. Release decision
+  unchanged: NOT READY FOR EXTERNAL PILOT; human decisions remain blocked.
+
+### Gates
+`bun run test` **778 tests / 49 files / 12 413 assertions, 0 fail**. API
+unchanged at 600. `bun run typecheck`, `bun run lint` and `bun run build` pass.
+
+## [Unreleased] - admin-only reviewer workload in Team (P5-3)
+
+Operational reporting, 2026-12-29:
+
+- Added `getReviewerWorkload` in `src/lib/org-analytics.ts` and guarded
+  `GET /api/analytics/reviewers?days=N` (`admin` capability, owner/admin only,
+  organisation from principal, days default/clamp). It returns `unassignedOpen`
+  plus one row per `clinical_write` user: `{ id, email, role, disabled,
+  assignedOpen, resolvedInWindow }`, sorted by email. `assignedOpen` counts
+  pending items assigned to that user; `resolvedInWindow` counts
+  confirmed/rejected transitions by that reviewer matched to in-window resolved
+  items (same window law as turnaround). Disabled reviewers remain listed with
+  a flag; non-clinical users are excluded. No patient identifiers, review
+  reasons or patient-level rows are returned; staff emails/roles are visible
+  only to admins.
+- Added read-only `src/components/app/reviewer-workload.tsx` mounted in the
+  Team tab: unassigned-open and reviewer counts, a table of reviewer email,
+  role, assigned open, resolved in window and deactivated marker; skeleton
+  loading and unavailable/restricted failure state.
+- Extended `tests/org-analytics.test.ts` to **15 tests / 85 assertions**
+  (active/disabled/viewer-exclusion/org-isolation/window workload coverage and
+  the admin route envelope). Team e2e asserts the heading and admin route
+  envelope; auth e2e asserts viewer/caregiver/clinician 403 and owner 200
+  (18/18). WCAG 2.2 + theme **26/26**. Full web suite **775 tests / 49 files /
+  12 401 assertions**, 0 fail; API unchanged at 600. Typecheck, lint and next
+  build pass.
+- Docs updated: ORG_ANALYTICS, REVIEW_WORKFLOW, ARCHITECTURE_CURRENT,
+  ACCESS_CONTROL_MATRIX, SECURITY_TEST_REPORT, tracker P5-2/P5-3/P7-1,
+  TECH_DEBT RES-69, RELEASE_READINESS, README/TESTING/repository-audit/audit
+  counts and CHANGELOG. Release decision unchanged: NOT READY FOR EXTERNAL
+  PILOT; human decisions remain blocked.
+
+### Gates
+`bun run test` **775 tests / 49 files / 12 401 assertions, 0 fail**. API
+unchanged at 600. `bun run typecheck`, `bun run lint` and `bun run build` pass.
+
+## [Unreleased] - organisation analytics CSV export (P5-3)
+
+Operational reporting, 2026-12-29:
+
+- Added `orgAnalyticsCsv` in `src/lib/org-analytics.ts` and guarded
+  `GET /api/analytics/org/export?days=N` (same `read` capability, principal
+  organisation scope and days default/clamp as the JSON report). It returns a
+  `text/csv; charset=utf-8` attachment named
+  `org-analytics-<safe-org-id>.csv` with `cache-control: no-store` and
+  `x-content-type-options: nosniff`.
+- The CSV uses four columns (`section,metric,key,value`), CRLF rows and sections
+  `meta`, `review`, `prescriptions` and `followUp`. Text cells are RFC-4180
+  quoted; spreadsheet-formula prefixes (`=`, `+`, `-`, `@`, tab or CR, allowing
+  leading whitespace) are prefixed with `'`. No patient identifiers, review
+  reasons or staff identities are exported. The Insights Organisation
+  operations panel now has a **Download CSV** link.
+- Extended `tests/org-analytics.test.ts` to **12 tests / 69 assertions** (stable
+  CSV rows, formula neutralisation/comma quoting, export route headers and
+  days clamp). Product e2e asserts the Download CSV link and export response.
+  Local product **17/17**, WCAG 2.2 + theme **26/26** (the dark multi-panel axe
+  scan timed out under host load and passed on an individual rerun). Full web
+  suite **772 tests / 49 files / 12 383 assertions**, 0 fail; API unchanged at
+  600. Typecheck, lint and next build pass.
+- Docs updated: ORG_ANALYTICS, ARCHITECTURE_CURRENT, ACCESS_CONTROL_MATRIX,
+  SECURITY_TEST_REPORT, tracker P5-3/P7-1, TECH_DEBT RES-68,
+  RELEASE_READINESS, README/TESTING/repository-audit/audit counts and CHANGELOG.
+  Release decision unchanged: NOT READY FOR EXTERNAL PILOT; human decisions
+  remain blocked.
+
+### Gates
+`bun run test` **772 tests / 49 files / 12 383 assertions, 0 fail**. API
+unchanged at 600. `bun run typecheck`, `bun run lint` and `bun run build` pass.
+
+## [Unreleased] - isolate web test files (CI reliability)
+
+Test-harness reliability, 2026-12-29:
+
+- Root cause: with Bun's default shared test process, `tests/evals-gate.test.ts`
+  imported an API route that constructed the cached Prisma client before any
+  database test set `DATABASE_URL`. CI (where no ambient `DATABASE_URL` exists)
+  then failed later SQLite suites with `Environment variable not found:
+  DATABASE_URL`; local shells with an ambient environment masked the ordering
+  bug. Reproduced locally with `DATABASE_URL` unset, then verified fixed.
+- Added `--isolate=global` to the `apps/web` `test` script and to the web
+  measurement command in `tools/check_claims.py`. Each test file now gets a
+  fresh global object and module registry, so its top-level temp `DATABASE_URL`
+  is in force before its own Prisma import. This supersedes the shared-database
+  assumption recorded in `TECH_DEBT` RES-26; RES-67 documents this fix.
+  `docs/TESTING.md` now describes per-file SQLite isolation and clean-run
+  timing.
+- Full suite with `DATABASE_URL` unset: **769 tests / 49 files / 12 364
+  assertions**, 0 fail. The shared-process measurement was 12 366 assertions;
+  the test count is unchanged. API unchanged at 600; typecheck/lint pass. App
+  code is unchanged from the build-verified preceding commit. Release decision
+  unchanged: NOT READY FOR EXTERNAL PILOT.
+
+### Gates
+`bun run test` **769 tests / 49 files / 12 364 assertions, 0 fail**. API
+unchanged at 600. `bun run typecheck` and `bun run lint` pass.
+
+## [Unreleased] - escalated-open workload in org analytics (P5-3)
+
+Operational reporting, 2026-12-29:
+
+- Added `review.escalatedOpen` to `getOrgAnalytics` in
+  `src/lib/org-analytics.ts`. It counts pending (`state: "pending"`) queue
+  items with `escalatedAt` set, scoped through the patient's organisation.
+  Resolved rows retaining historical escalation fields are excluded, and
+  another organisation's flagged rows never enter the count. The API returns
+  only the aggregate count — no escalation reasons, reviewer identities or
+  patient identifiers — and the existing `GET /api/analytics/org` route and
+  `read` capability are unchanged.
+- The Insights Organisation operations **Open reviews** card subtext now shows
+  `${assignedOpen} assigned · ${escalatedOpen} escalated`. Loading and
+  unavailable states are unchanged.
+- Extended `tests/org-analytics.test.ts` to **9 tests / 50 assertions** with a
+  focused pending-only plus org-isolation test; fixtures include resolved rows
+  whose retained escalation flags must not count. Extended the existing product
+  e2e workspace assertion to require the assigned/escalated subtext. Local
+  product **17/17**, WCAG 2.2 + theme **26/26**. Full web suite **769 tests / 49
+  files / 12 366 assertions**, 0 fail; API unchanged at 600. Typecheck, lint and
+  next build pass.
+- Docs updated: `ORG_ANALYTICS`, `REVIEW_WORKFLOW`, `ARCHITECTURE_CURRENT`,
+  tracker P5-3/P7-1, `TECH_DEBT` RES-66, `RELEASE_READINESS`,
+  `SECURITY_TEST_REPORT`, counts and CHANGELOG. Release decision unchanged:
+  NOT READY FOR EXTERNAL PILOT; human decisions remain blocked.
+
+### Gates
+`bun run test` **769 tests / 49 files / 12 366 assertions, 0 fail**. API
+unchanged at 600. `bun run typecheck`, `bun run lint` and `bun run build` pass.
+
+## [Unreleased] - pharmacist queue escalation flag (P5-2)
+
+Review workflow, 2026-12-29:
+
+- Added additive `ConfirmQueueItem.escalatedAt`, `escalatedById` (relation
+  `QueueEscalator`, `onDelete: SetNull`, indexed) and `escalationReason`.
+  `setQueueEscalation` in `src/lib/queue-review.ts` plus guarded
+  `POST /api/queue/escalate` (`clinical_write`) flags or clears a pending queue
+  item with a trimmed 1–1000-character reason. The same org/patient scope and
+  anti-oracle 404 as assignment apply; resolved items are 409 and invalid input
+  is 400. The flag never changes queue state, assignment, verdict or plan
+  blocking. Audit actions `queue.escalated` / `queue.escalation_cleared` carry
+  org/actor and only `{prescriptionId, fieldIndex}` (no free-text reason).
+- `GET /api/queue` now returns `escalatedAt`, `escalatedById` and
+  `escalationReason`. The Review console renders each item's flag and adds a
+  labelled escalation-reason input, **Flag for escalation** and **Clear
+  escalation** buttons with existing StatusLine/AlertLine announcements. It
+  does not route to a senior reviewer, create a separate case or send
+  notifications.
+- Extended `tests/queue-review.test.ts` with 5 escalation tests (file now
+  **28 tests / 141 assertions**; targeted pass). Extended
+  `e2e/review-workflow.spec.ts` to assign → flag escalation → verify API →
+  comment → axe → clear → unassign; local review-workflow **1/1**, WCAG 2.2 +
+  theme **26/26**. Full web suite **768 tests / 49 files / 12 362 assertions**,
+  0 fail; API unchanged at 600. Typecheck, lint and next build pass.
+- Docs updated: `REVIEW_WORKFLOW`, `ARCHITECTURE_CURRENT`, tracker P5-2/P5-8,
+  `ACCESS_CONTROL_MATRIX`, `SECURITY_TEST_REPORT`, `RELEASE_READINESS`,
+  `TECH_DEBT` RES-65, counts and CHANGELOG. Release decision unchanged:
+  NOT READY FOR EXTERNAL PILOT; human decisions remain blocked.
+
+### Gates
+`bun run test` **768 tests / 49 files / 12 362 assertions, 0 fail**. API
+unchanged at 600. `bun run typecheck`, `bun run lint` and `bun run build` pass.
+
+## [Unreleased] - read-only billing overview in Team (P9-2)
+
+Commercial foundation UI, 2026-12-29:
+
+- Added `apps/web/src/components/app/billing-overview.tsx` and mounted it in
+  the Team tab. It reads the admin-only `GET /api/billing/overview` and renders
+  payment-collection status, subscription, plan (price/limits shown as
+  "not configured" when null), usage totals, recent invoices and support
+  cases. Loading uses skeleton blocks; an API failure shows an unavailable
+  message. The panel is read-only: no plan/subscription creation, price or
+  limit invention, usage recording or payment button.
+- Extended the existing Team e2e to assert the Billing overview heading and
+  "Payment collection: disabled". Local Team 1/1, WCAG 2.2 + theme 26/26.
+  No new unit test file; the component is picked up by the placeholder/status
+  structural tests (three additional assertions). Full web suite **763 tests
+  / 49 files / 12 311 assertions**, 0 fail; API 600. Typecheck, lint and next
+  build pass.
+- Docs updated: `docs/BILLING_FOUNDATIONS.md`, `docs/ARCHITECTURE_CURRENT.md`,
+  tracker P9-2, release readiness, `docs/TECH_DEBT.md` RES-64 and CHANGELOG.
+  Payment collection remains disabled; no plans, prices, subscriptions or
+  terms are seeded or approved (HRD-15/16). Release decision unchanged:
+  NOT READY FOR EXTERNAL PILOT.
+
+### Gates
+`bun run test` **763 tests / 49 files / 12 311 assertions, 0 fail**. API
+unchanged at 600. `bun run typecheck` and `bun run lint` pass.
+
+## [Unreleased] - organisation name setting (P5-7)
+
+Enterprise/settings, 2026-12-29:
+
+- Added `src/lib/org-settings.ts` and admin-only `GET/POST /api/org/settings`.
+  The organisation always comes from the authenticated principal; there is no
+  organisation id in the request. Reads return `{id, name}`; POST `{name}`
+  requires an authenticated actor, trims and validates 1–120 characters with no
+  control characters, updates only the caller's organisation and audits
+  `org.name_updated` with old/new name and actor. The dev-open anonymous owner
+  can read but gets 401 on update; non-admins get 403; missing org 404.
+- Added an **Organisation name** form to the Team tab, disabled with a sign-in
+  hint when `/api/staff/users` reports `canManage:false`; existing
+  StatusLine/AlertLine announcements are reused, and the form participates in
+  the existing Team data load.
+- Tests: new `tests/org-settings.test.ts` — 4 tests / 35 assertions; auth e2e
+  18 extended in place (owner GET/rename/restore and viewer 403). Local browser
+  checks: Team 1/1, product 17/17, auth e2e 18/18, WCAG 2.2 + theme 26/26 (two
+  checks timed out in the bulk run under host load and passed individually on
+  rerun). Full web **763 tests / 49 files / 12 308 assertions**, 0 fail; API 600;
+  typecheck, lint, next build pass.
+- Docs updated: `docs/ORGANISATION_SETTINGS.md`, `ARCHITECTURE_CURRENT.md`,
+  tracker P5-1/P5-7, access-control matrix, security report, release readiness
+  and `TECH_DEBT` RES-63. No branches, registration UI, other org fields,
+  per-patient assignment or email delivery. Release decision unchanged:
+  NOT READY FOR EXTERNAL PILOT.
+
+### Gates
+`bun run test` **763 tests / 49 files / 12 308 assertions, 0 fail**. API
+unchanged at 600. `bun run typecheck` and `bun run lint` pass.
+
+## [Unreleased] - active sessions and sign out other sessions
+
+Security/account, 2026-12-29:
+
+- Added `src/lib/session-management.ts` and the account routes
+  `GET /api/account/sessions` and `POST /api/account/sessions/revoke`
+  (`{ sessionId }` or `{ allOthers: true }`). A signed-in user sees only their
+  own live sessions with `createdAt`/`lastSeenAt`/`expiresAt` and can revoke
+  another session or all other sessions; the current session stays alive and
+  answers 409 if targeted singly. Foreign/missing ids answer 404. The raw
+  cookie is re-verified to a live, owned, non-disabled session; no token hash
+  or raw token is returned. Actions audit `account.session_revoked` and
+  `account.other_sessions_revoked` with organisation/actor attribution.
+- Added an **Active sessions** section to the Account tab with skeleton loading
+  (not a prose placeholder), current/other session rows, per-row Revoke and
+  **Sign out other sessions**; existing StatusLine/AlertLine announcements are
+  reused. Password change still revokes all sessions and clears the displayed
+  list. Dev-open has no account and shows the server's fail-closed message.
+- Tests: new `tests/session-management.test.ts` — 4 tests / 34 assertions;
+  auth e2e 18 tests extended in place with real HTTP list/revoke/current-
+  protection/allOthers and Account-tab UI assertions; local product/WCAG
+  2.2/theme suites **43 passed**. Full web **759 tests / 48 files / 12 272
+  assertions**, 0 fail; API 600. Typecheck, lint and next build pass.
+- Docs updated: `docs/SESSION_MANAGEMENT.md`, `docs/PASSWORD_MANAGEMENT.md`,
+  threat model T5, access-control matrix, repository audit F-28, tracker
+  P3-13, security report, release readiness, `docs/TECH_DEBT.md` RES-62 and
+  synced counts. Release unchanged: NOT READY FOR EXTERNAL PILOT.
+
+### Gates
+`bun run test` **759 tests / 48 files / 12 272 assertions, 0 fail**. API
+unchanged at 600. `bun run typecheck` and `bun run lint` pass.
+
+## [Unreleased] - staff lifecycle: role changes and deactivation
+
+Security/enterprise, 2026-12-29:
+
+- Added nullable `User.disabledAt` (additive; existing users stay active) and
+  the staff lifecycle service/routes `GET /api/staff/users`,
+  `POST /api/staff/users/role`, `POST /api/staff/users/status`.
+- Deactivation revokes live sessions and pending password-reset tokens; a
+  disabled account is refused at login with the same public 401 (audited as
+  `auth.login_failed` reason `account_disabled`) and by session lookup;
+  `createSession` refuses disabled users. Reactivation does not revive old
+  sessions. Role changes revoke the target's sessions.
+- Guards: admin capability plus an authenticated actor; org scope with 404 for
+  foreign/missing ids; owner-only management of owner accounts; no self role
+  change or self-deactivation; last-active-owner removal refused; disabled users
+  excluded from the queue reviewer directory and assignment.
+- Team tab Staff members UI: role select and Deactivate/Reactivate controls,
+  disabled for self/disabled rows and for the anonymous dev-open `canManage:false`
+  view; existing StatusLine/AlertLine announcements.
+- Tests: new `tests/staff-management.test.ts` — 8 tests / 80 assertions;
+  affected unit suites pass (session 8, account-security 10, staff-invitation
+  18, queue-review 23); auth e2e 18 extended in place with staff list/role/
+  deactivation/self-refusal and viewer 403 checks. Local product 17/17, Team
+  1/1, WCAG 2.2 + theme 26/26. Full web **755 tests / 47 files / 12 236
+  assertions**, 0 fail; API 600. Typecheck, lint, next build and schema push
+  pass.
+- Docs updated: `docs/STAFF_MANAGEMENT.md`, `docs/STAFF_INVITATIONS.md`,
+  `docs/ARCHITECTURE_CURRENT.md`, threat model T5, access-control matrix,
+  repository audit F-27, tracker P5-1/P5-6, security report, release readiness,
+  `docs/TECH_DEBT.md` RES-61 and synced counts. Release decision unchanged:
+  NOT READY FOR EXTERNAL PILOT.
+
+### Gates
+`bun run test` **755 tests / 47 files / 12 236 assertions, 0 fail**. API
+unchanged at 600. `bun run typecheck` and `bun run lint` pass.
+
+## [Unreleased] - organisation operations UI on Insights (P5-3)
+
+Product/analytics, 2026-12-29:
+
+- Added `apps/web/src/components/app/org-analytics.tsx` and mounted it below
+  the patient adherence view in the Insights tab. It reads the existing
+  `GET /api/analytics/org?days=30` endpoint and renders aggregate KPI cards
+  (open reviews, resolved, median turnaround, prescriptions), follow-up
+  workload and prescription-verdict counts. No patient identifiers are
+  rendered. Loading has skeleton cards; failure shows an explicit unavailable
+  message rather than zeros. The patient view still renders for a new patient
+  with no adherence data.
+- Extended the existing product e2e workspace test to open Insights and assert
+  the organisation panel. Local product suite 17/17; WCAG 2.2 + theme 26/26.
+  Web unit suite **747 tests / 46 files / 12 154 assertions**, 0 fail (two
+  additional structural assertions are exercised by the new component); API 600. `bun run typecheck`, `bun run lint`, `next build` pass.
+- Docs updated: `docs/ORG_ANALYTICS.md`, `docs/REVIEW_WORKFLOW.md`,
+  `docs/ARCHITECTURE_CURRENT.md`, tracker P5-3 and `TECH_DEBT` RES-60.
+  Release decision unchanged: NOT READY FOR EXTERNAL PILOT.
+
+### Gates
+`bun run test` **747 tests / 46 files / 12 154 assertions, 0 fail**. API
+unchanged at 600. `bun run typecheck` and `bun run lint` pass.
+
+## [Unreleased] - failed sign-in audit event (T15)
+
+Security/observability, 2026-12-28:
+
+- `POST /api/auth/login` now writes an `auth.login_failed` audit row on invalid
+  credentials: normalized email capped at 254 chars, reason `invalid_credentials`,
+  `actorId` null, and `organizationId` only when the account exists. The password
+  and token are never stored. Missing-field 400s are not logged.
+- The existing auth e2e test was extended in place to assert both wrong-password
+  and unknown-email rows, org attribution, null actor and absence of the password;
+  auth e2e ran **18/18** locally. Web unit suite unchanged at **747 tests /
+  46 files / 12 152 assertions**, API 600. Typecheck, lint and next build pass.
+- Docs updated: threat model T15, access-control matrix, repository audit F-26,
+  tracker P3-12, security report, release readiness and `TECH_DEBT` RES-59.
+  No central alerting/dashboard/tamper-evidence; unknown-email rows have null org
+  and are not exposed through org-scoped audit read. Release decision unchanged:
+  NOT READY FOR EXTERNAL PILOT.
+
+### Gates
+`bun run test` **747 tests / 46 files / 12 152 assertions, 0 fail**. API
+unchanged at 600. `bun run typecheck` and `bun run lint` pass.
+
+## [Unreleased] - login-specific proxy rate budget (T6)
+
+Security, 2026-12-28:
+
+- `POST /api/auth/login` now has a dedicated proxy bucket (`l:`) and budget
+  `MEDISAATHI_RATE_LOGIN` (default 10 per `MEDISAATHI_RATE_LOGIN_WINDOW`
+  default 60 s), read via `envPositiveNumber`, separate from the generic
+  write/read limits. All login POSTs count; this is not an account lockout and
+  per-client keys still require `MEDISAATHI_TRUST_PROXY=1`.
+- Env examples (root + web), the `docker-compose.yml` web service,
+  `docs/DEPLOYMENT.md` and the auth e2e harness carry the new values;
+  e2e-auth sets 600 for its high-volume local login tests.
+- Tests: `tests/proxy.security.test.ts` +2 tests - a fresh proxy admits 3 login
+  POSTs, refuses the 4th with 429, and leaves the generic bucket separate; a
+  structural check pins the production defaults. Targeted proxy + env-hygiene
+  33 tests / 93 assertions; full web suite **747 tests / 46 files /
+  12 152 assertions**, 0 fail; API unchanged at 600. `bun run typecheck`,
+  `bun run lint`, `next build` pass.
+- Docs: `docs/THREAT_MODEL.md` T6, `docs/ACCESS_CONTROL_MATRIX.md`,
+  `docs/REPOSITORY_AUDIT.md` F-25, tracker P3-11, security report, deployment
+  table, release-readiness history and `TECH_DEBT` RES-58 updated. Release
+  decision unchanged: NOT READY FOR EXTERNAL PILOT.
+
+### Gates
+`bun run test` **747 tests / 46 files / 12 152 assertions, 0 fail**. API
+unchanged at 600. `bun run typecheck` and `bun run lint` pass.
+
+## [Unreleased] - authenticated eval run cost gate (T14)
+
+Security/access control, 2026-12-28:
+
+- `POST /api/evals` now calls `guardWith("admin")` and returns a 401/403
+  refusal before reading the request body; `GET /api/evals` remains public
+  because it returns only the published, labelled case list and spends no
+  model calls.
+- The single-flight + reuse guard remains as an independent cost control; an
+  authorised run still records `evals.run` / `evals.failed` audit rows, now
+  attributed with `{organizationId, actorId}`.
+- Tests: new `tests/evals-gate.test.ts` — 8 tests / 17 assertions (401 and 403
+  zero model calls, authorised run reaches the suite once, public GET, source
+  ordering law). `tests/limits.test.ts` cost laws updated to use the direct-
+  handler test seam and still pass (17 tests). Full web suite **745 tests /
+  46 files / 12 142 assertions**, 0 fail; API unchanged at 600. `bun run
+  typecheck` and `bun run lint` pass.
+- `docs/THREAT_MODEL.md` T14, `docs/ACCESS_CONTROL_MATRIX.md`,
+  `docs/INCIDENT_RESPONSE_PLAN.md`, `docs/AI_EVALUATION_PLAN.md` and
+  `docs/MASTER_EXECUTION_TRACKER.md` updated. Release decision unchanged:
+  NOT READY FOR EXTERNAL PILOT.
+
+### Gates
+`bun run test` **745 tests / 46 files / 12 142 assertions, 0 fail**. API
+unchanged at 600. `bun run typecheck` and `bun run lint` pass.
+
+## [Unreleased] - pinned web AI model and eval egress guard
+
+AI governance/security, 2026-12-28:
+
+- Added `apps/web/src/lib/ai/model-config.ts`: every web `z-ai-web-dev-sdk`
+  chat call (copilot, extraction and eval judge) now requires
+  `MEDISAATHI_AI_MODEL` and sends it as the explicit request `model`. Unset or
+  malformed values fail closed with `ConfigError` (`AI_MODEL_UNSET` /
+  `AI_MODEL_INVALID`); a provider/SDK default is never used silently.
+- The eval judge now honours `MEDISAATHI_DISABLE_MODEL_EGRESS`, closing the
+  previous path that could call a model after the kill switch. A configuration
+  error is not counted towards the provider circuit breaker.
+- Configuration is carried through `apps/web/.env.example`, the root
+  `.env.example`, the web service in `docker-compose.yml`, `docs/DEPLOYMENT.md`,
+  `docs/AI_GOVERNANCE.md` and `docs/AI_MODEL_REGISTER.md`. No deployment model
+  identifier, version/hash or provider contract is invented or recorded; the
+  operator must supply the actual value.
+- Tests: new `tests/ai-model-config.test.ts` — 4 tests / 28 assertions. Full web
+  suite **737 tests / 45 files / 12 125 assertions**, 0 fail; API unchanged at
+  600. `bun run typecheck` and `bun run lint` pass. No clinical-performance
+  claim.
+
+### Gates
+`bun run test` **737 tests / 45 files / 12 125 assertions, 0 fail**. API
+unchanged at 600. `bun run typecheck`, `bun run lint` pass.
+
+## [Unreleased] - patient e2e row locator
+
+Test fix, 2026-12-28:
+
+- `apps/web/e2e/product.spec.ts` now asserts the patient-registry `<li>` row and
+  its Active badge via `getByRole("listitem").filter({ hasText: patientName })`.
+  The old `getByText(patientName)` matched both the StatusLine announcement and
+  the row, failing Playwright strict mode in CI runs 52292717505 (`d64d2af`) and
+  52303119430 (`b6a43dd`). No product code changed.
+- This corrects the multi-patient block below: its claim that the
+  product/WCAG/theme suites passed was not true when written. The failed CI job
+  otherwise passed 68 of 69 browser tests. The affected 43-test
+  product/WCAG/theme run after the fix passed 42/43: the patient journey and all
+  WCAG/theme tests passed; the landing-page test hit its 30s timeout under
+  unrelated heavy host load and then passed in isolation.
+- `bun run typecheck` and `bun run lint` pass after the test fix. The unit suite
+  is unchanged.
+
+### Gates
+`bun run test` **733 tests / 44 files / 12 097 assertions, 0 fail** (unchanged;
+e2e locator fix only). API unchanged at 600. `bun run typecheck`, `bun run lint`
+pass.
+
+## [Unreleased] - CDSCO MDSW guidance primary source verified
+
+Regulatory/evidence, 2026-12-28:
+
+- Fetched the official CDSCO **Guidance Document on Medical Device Software**
+  (Doc No. CDSCO/MD/GD/MDSW/01/2026) from cdsco.gov.in (HTTP 200; 1,626,215
+  bytes; 92 PDF pages; SHA-256
+  `1733B7A1F2F58A92B89A066D22678A3735B00518A3C6C66EA8BAB98553EBBFFE`). The
+  official CDSCO Public Notices page lists it with release date **2026-Jul-21**.
+  The image-only first PDF page is the issuing circular: F. No.
+  MED-16028/2/2025-eoffice, dated 21 JUL 2026, signed by the Drugs Controller
+  General (I); OCR-read and matched to the listing and PDF metadata.
+  Verified the title, issuer, scope/definitions, §5.2 illustrative exclusions
+  and their medical-function qualification, intended-use expectations, Classes
+  A–D and the standalone risk-class matrix, QMS/lifecycle expectations,
+  technical-file and V&V requirements, risk management/ACP, AI/ML dataset and
+  drift controls, clinical evidence, licensing-route descriptions and PMS/
+  vigilance/change-notification obligations.
+- Updated `docs/regulatory/INDIA_REGULATORY_ASSESSMENT.md` to v0.2 with the
+  primary-source record (§2.1), guidance criteria, updated consultant questions
+  and a readiness-gap table. Updated the India pointer, R-3 evidence,
+  repository-audit F-16, tracker P4-4 (VERIFIED), research log §7 and
+  release-readiness records. No classification, licence route, clinical
+  validation or regulatory approval is created by this verification.
+- No application code, API, schema or data changed. The text-verification task
+  is complete; HRD-13 classification and licence-route decisions remain open
+  for a qualified regulatory professional. Release decision unchanged:
+  **NOT READY FOR EXTERNAL PILOT**.
+
+### Gates
+`bun run test` **733 tests / 44 files / 12 097 assertions, 0 fail** (unchanged).
+No code changed; typecheck/lint/build were not re-run for this docs-only pass.
+API unchanged at 600. `tools/check_claims.py --tier all` run after the docs
+update.
+
+## [Unreleased] - multi-patient registry and active-patient selection
+
+Product/enterprise, 2026-12-28:
+
+- `scopeFor(principal)` now honours an HttpOnly `medisaathi_patient` cookie for
+  owner/admin/clinician/reviewer accounts, re-verifying on every request that
+  the selected patient belongs to the principal's organisation. Viewer and
+  caregiver roles keep the legacy first-patient scope; direct-handler/dev-open
+  callers with no request scope are unchanged. No schema change.
+- New `src/lib/patients.ts` and endpoints `GET/POST /api/patients` and
+  `POST /api/patients/select` — `clinical_write` only, organisation-scoped from
+  the principal: validated name/age/sex/contexts (contexts restricted to the
+  declared `CONTEXT_LABELS` and deduped), select verifies same-organisation
+  membership and sets the HttpOnly SameSite=Lax patient cookie (30 days), and
+  audits `patient.created` / `patient.selected` with ids only.
+- Workspace **Patients** tab: patient list with Active badge and Switch button,
+  Add patient form (name, age, sex, declared context checkboxes), shared
+  EmptyState, StatusLine/AlertLine announcements. Writer law now pins 14 files;
+  product/WCAG/theme tab loops include Patients.
+- Tests: `tests/patients.test.ts` (4 tests / 42 assertions); auth-e2e owner
+  test extended in place (create → select → `/api/patients` active id →
+  `/api/plans` returns the new patient); product e2e creates/selects a patient;
+  dark theme axe tour covers Patients (aria-label corrected to “Switch to …”
+  after `label-content-name-mismatch`); WCAG reflow includes Patients.
+- Not yet built: per-patient staff assignment, consent records, organisation
+  registration/branches/settings, patient edit/delete. Verify still asks for
+  visit contexts explicitly; profile contexts are stored for the patient record
+  and family view.
+
+### Gates
+`bun run test` **733 tests / 44 files / 12 097 assertions, 0 fail**.
+`bun run typecheck`, `bun run lint`, `next build` clean. API unchanged at 600.
+Auth-e2e 18 passed. CI exposed a strict-mode locator collision in the new
+product e2e assertion; see the newer patient-e2e fix block.
+## [Unreleased] - Team panel audit and AI-failure visibility
+
+Observability/UI, 2026-12-28:
+
+- Team panel now loads `/api/audit?limit=20` and `/api/ai/failures?limit=20`
+  alongside invitations, and renders read-only **Audit activity** and **AI
+  failure log** sections with empty states. Only action/actor/time and the
+  already-sanitized failure fields are displayed; audit metadata values are
+  not shown (the admin JSON export carries the full record).
+- Invitation create/revoke refreshes all three admin datasets; failures still
+  surface through the existing AlertLine and the panel remains a single writer
+  file (status law unchanged).
+- Team e2e asserts both new headings, so its existing axe scan covers them;
+  WCAG 2.2 reflow at 320px still passes for the Team tab.
+- No new bun tests: web suite remains **729 tests / 43 files / 12 046
+  assertions**. Auth e2e remains 18. Team + WCAG browser suites: **17 passed**.
+
+### Gates
+`bun run test` **729 tests / 43 files / 12 046 assertions, 0 fail**.
+`bun run typecheck`, `bun run lint`, `next build` clean. API unchanged at 600.
+
+## [Unreleased] - revocable caregiver links
+
+Security/privacy, 2026-12-28:
+
+- `CaregiverLink.revokedAt` (nullable) and an index on `patientId`. The
+  patient view lists active links only; `GET /api/family?code=` and
+  `acknowledge_by_code` refuse a revoked code with the same generic 403 as an
+  invalid code.
+- New `POST /api/family/revoke` `{ linkId }` — `care_write`, scoped to the
+  patient served for the caller's organisation, conditional update on
+  `revokedAt: null`; another patient's/missing/already-revoked id answers 404.
+  Audit `family.revoked` carries the code hint, never the full code.
+- Family panel now has a per-caregiver **Revoke** button, announces the result
+  via StatusLine, reloads the active list, and clears a fresh code if revoked.
+  Entering an invalid/revoked caregiver code now leaves the caregiver view and
+  surfaces the API error instead of hanging on a skeleton.
+- Tests: 3 new cases in `tests/family.test.ts` (file now 21 tests / 294
+  assertions) — revoked code read + acknowledgement refused, hidden from list,
+  audit no-code, foreign link 404/stays live, malformed linkId 400. Product
+  browser journey now revokes the minted code and confirms `GET ?code` → 403.
+
+### Gates
+`bun run test` **729 tests / 43 files / 12 046 assertions, 0 fail**.
+`bun run typecheck`, `bun run lint`, `next build` clean. API unchanged at 600.
+
+## [Unreleased] - admin audit and AI-failure read APIs
+
+Security monitoring / auditability, 2026-12-28:
+
+- `src/lib/audit-query.ts`: admin-only, organisation-scoped audit reader with
+  exact action filtering, clamped limits (list max 200; export max 5,000),
+  corrupt-metadata tolerance (`meta: null, metaUnreadable: true`), and an
+  honest `truncated` flag on export.
+- `GET /api/audit?limit=&action=` — recent audit events for the caller's
+  organisation; admin capability only; never accepts an org id from the caller.
+- `GET /api/audit/export?limit=&action=` — admin-only JSON attachment
+  (`audit-<org>.json`, `no-store`) with the same org-scoped view. No CSV
+  string-building, therefore no spreadsheet-formula injection surface.
+- `GET /api/ai/failures?limit=` — admin-only, org-scoped read of the existing
+  privacy-safe AI failure log (allowlisted metadata only; no prompt/answer/
+  prescription text columns).
+- Auth-enforced HTTP e2e now asserts viewer 403 and owner 200 on `/api/audit`,
+  `/api/audit/export` and `/api/ai/failures` (no new e2e test count; suite
+  remains 18).
+- Still absent: a monitoring UI/dashboard, alerting, centralised log shipping,
+  and audit tamper-evidence hash chain. This makes the existing log readable
+  and exportable; it does not claim the database is tamper-proof.
+
+### Gates
+`bun run test` **726 tests / 43 files / 12 025 assertions, 0 fail** — new
+`tests/audit-query.test.ts` (6 tests / 44 assertions). `bun run typecheck`,
+`bun run lint`, `next build` clean. API unchanged at 600.
+
+## [Unreleased] - sign-in and password-management UI
+
+Auth UX, 2026-12-28:
+
+- Public `/login` page (`LoginForm`) with the existing credentialed login API,
+  sanitised local-only `next` redirect, HttpOnly-cookie flow, StatusLine /
+  AlertLine announcements, and a "Sign in" link in the landing hero.
+- Public `/reset/[token]` page (`ResetPassword`) with new/confirm password,
+  shared password policy client checks, success state and `/login` link; it
+  creates no session.
+- Workspace **Account** tab (`AccountPanel`) for password change with
+  current-password verification, explicit sign-out, and a post-change sign-in
+  link. Workspace tab list/product tab loop/WCAG 2.2 loop/dark tour include it.
+- Team panel gains a **Password reset** section: admin enters the colleague's
+  email and receives the one-time `/reset/<token>` link once. In the dev-open
+  demo the service's fail-closed 401 is shown through AlertLine.
+- Status-message writer law updated to the thirteen writer files
+  (`account.tsx`, `auth/login-form.tsx`, `auth/reset-password.tsx` added).
+- Browser tests: auth e2e suite now **18 passed** (new login page → Account
+  tab and reset page → login → Account tab flows, both with axe scans);
+  affected main suites (product, team, WCAG 2.2 reflow, theme/dark axe)
+  **43 passed**.
+
+### Gates
+`bun run test` **720 tests / 42 files / 11 981 assertions, 0 fail** — no new
+bun tests; the browser tier grew instead. `bun run typecheck`, `bun run lint`,
+`next build` clean. API unchanged at 600.
+
+## [Unreleased] - password change and admin-issued password reset
+
+Security/account management, 2026-12-28:
+
+- `POST /api/account/password`: self-service password change for any
+  authenticated user. Verifies the current password, applies the shared
+  policy (length/repetition/email/different-from-current), rehashes with the
+  existing scrypt KDF, revokes every session, clears the cookie, and audits
+  `auth.password_changed`.
+- `POST /api/staff/password-resets`: authenticated admin-issued reset for a
+  user in the same organisation (owner-only for an owner account). Raw
+  32-byte token returned once; stored only as SHA-256; 30-minute TTL;
+  single-use; issuing revokes older pending tokens and the target's live
+  sessions; audit `auth.password_reset_issued`.
+- `POST /api/auth/reset-password`: public single-use reset acceptance. Same
+  password policy, rejects the current password, conditional token claim in a
+  transaction, revokes sessions and other pending tokens, creates no session;
+  generic 400 for invalid/expired tokens, 409 for replay; audit
+  `auth.password_reset_completed`.
+- Shared helpers extracted to `src/lib/email.ts` and
+  `passwordProblemForEmail()` in `src/lib/password.ts`; staff invitation
+  acceptance now uses the same policy function.
+- New Prisma model `PasswordResetToken` (hash, expiry, used/revoked stamps,
+  creator, user relation). Additive only.
+- No email delivery and no UI yet; admin delivers the token out-of-band.
+  See `docs/PASSWORD_MANAGEMENT.md`.
+- Tests: `tests/account-security.test.ts` (10 tests / 78 assertions) and two
+  new auth-enforced HTTP e2e tests (suite now 16).
+
+### Gates
+`bun run test` **720 tests / 42 files / 11 964 assertions, 0 fail**.
+`bunx playwright test --config playwright.auth.config.ts` **16 passed**.
+`bun run typecheck`, `bun run lint`, `next build` clean. API unchanged at 600.
+
+## [Unreleased] - shared web-tier rate limiting (opt-in SQLite)
+
+SEC-005 / TD-18, 2026-12-28:
+
+- The web proxy (`src/proxy.ts`) now supports an opt-in shared sliding-window
+  limiter using a new Prisma `RateLimitHit` table:
+  `MEDISAATHI_RATE_STORE=sqlite` plus `MEDISAATHI_RATE_KEY_SECRET` (at least
+  16 characters). The default remains the existing in-memory limiter.
+- Buckets are stored as HMAC-SHA256 under the deployment secret, never as a
+  raw client address. Admission is ONE SQLite statement (`INSERT ... SELECT
+  ... WHERE count < limit`), so concurrent callers cannot both pass a
+  check-then-insert race; a 20-call concurrency test admits exactly the limit.
+- A store error falls back to the in-memory limiter for a 30-second cooldown
+  and increments `sharedRateState().failures`; the ceiling is never removed.
+  A periodic stale-row sweep is best-effort and never turns an admitted
+  request into a denial.
+- `sharedRateConfig` refuses a missing/short secret or any mode other than
+  `sqlite` (default `memory`), matching the API tier's fail-safe posture.
+- `.env.example`, `apps/web/.env.example`, `docker-compose.yml` and
+  `docs/DEPLOYMENT.md` document the new variables for both tiers.
+- Verified beyond unit tests with a standalone production build and a
+  throwaway SQLite database: three reads returned 200, the next two returned
+  429, and the database held three HMAC bucket rows (no raw client key).
+- Cross-host sharing (Redis or equivalent) and per-process API counters remain
+  open; this is same-host / shared-database-file sharing only.
+
+### Gates
+`bun run test` **710 tests / 41 files / 11 886 assertions, 0 fail** — new
+`tests/rate-config.test.ts` (6) and `tests/rate-store.test.ts` (5). `bun run
+typecheck`, `bun run lint` and `next build` clean. API unchanged at 600.
+
+## [Unreleased] - atomic dose actions and caregiver codes resolve their own patient
+
+Safety and security hardening, 2026-12-28:
+
+- `POST /api/doses/action` now claims a pending dose with a conditional
+  `updateMany` (`where: { id: doseId, status: "pending" }`). Concurrent
+  `taken`/`skipped` requests, and duplicate `taken` requests on the
+  guardrail-skip branch, cannot both succeed, cannot create duplicate
+  escalation events, and cannot report a second successful action. The loser
+  re-reads the row and returns `already_acted`. The route uses the principal
+  already validated by `guardWith("care_write")` instead of re-reading
+  `currentPrincipal()`.
+- `GET /api/family?code=...` now resolves the caregiver link by code and
+  returns that link's own patient. It no longer resolves the default
+  organisation's first patient first, which refused every code minted for any
+  other patient or clinic. The code remains the only bearer credential; the
+  no-code path still requires an authenticated `read` principal.
+- `POST /api/family` accepts `acknowledge_by_code` with a valid join code
+  without requiring a separate session, matching the caregiver GET capability.
+  The event is still scoped to `link.patientId` and audited against that
+  patient's organisation with `actorId: null`; every other POST action still
+  requires `care_write`.
+- Regression tests: 2 cross-clinic join-code tests and 2 concurrent-dose tests
+  in `tests/family.test.ts` (4 new tests).
+
+### Gates
+`bun run test` **699 tests / 39 files / 11 589 assertions, 0 fail** — the new
+`tests/family.test.ts` cases add 4 tests. `bun run typecheck` and `bun run lint`
+are clean. API `pytest` unchanged at 600 on its last run (no API code touched).
+
+## [Unreleased] - the clinic gets an operations report
+
+Phase Five F (tracker P5-3): `src/lib/org-analytics.ts` — `getOrgAnalytics(orgId,
+{days, now})` — and `GET /api/analytics/org?days=N` (`read` capability, org from
+the principal, safe 503 on failure). The report is scoped to one organisation
+through the patient relation and covers: review queue (open, assigned open,
+resolved/confirmed/rejected in window, turnaround median/mean/p90 from
+`QueueTransition.createdAt − ConfirmQueueItem.createdAt`, unmatched samples
+skipped — `updatedAt` is not used because assignment writes it), prescriptions
+by verdict in window, active plans, alerts in window / unacknowledged, and
+doses scheduled in window by status. `normalizeWindowDays` defaults to 30,
+clamps 1–365 and treats non-numeric input as the default; `turnaroundStats`
+handles empty/odd/even/invalid samples. 8 new tests in
+`tests/org-analytics.test.ts` (46 assertions): helpers, clinic A counts,
+clinic B isolation, `days=1` boundary filtering, empty-org zeros, route wiring
+(`days=abc` → 30, `days=9999` → 365). `docs/ORG_ANALYTICS.md` added. No UI,
+export, scheduled report, per-branch breakdown or staff-performance reporting.
+
+### Gates
+`bun run test` **695 tests / 39 files / 11 573 assertions, 0 fail** — the new
+`tests/org-analytics.test.ts` adds 8 tests. `tsc --noEmit` clean, `eslint`
+clean. API `pytest` unchanged at 600 on its last run (no API code touched).
+
+## [Unreleased] - AI failures are logged without the patient's text
+
+Phase Six: new `AiFailureEvent` model + `src/lib/ai/failure-log.ts`. The record is
+an allowlist — organisation id (nullable), stage, provider, optional model
+label, pattern-checked error name/code, breaker state and bounded latency —
+and has **no content columns**; extra properties on the input object (prompt,
+question, answer, prescription text, provider response) are ignored. The
+copilot model-call catch (`answerCopilot`, org id passed from `/api/copilot`)
+and the extraction catch (`extractPrescriptionLines(text, orgId?)`, org id
+passed from `/api/verify`) call `recordAiFailure`, which swallows its own write
+errors so logging can never alter a safety path or the deterministic fallback.
+`listAiFailures` reads one organisation's bucket; `configuredModelLabel` reads
+an optional `MEDISAATHI_AI_MODEL` label (pattern-checked, null when unset).
+11 new tests in `tests/ai-failure-log.test.ts` (no content in persisted rows,
+org scoping/order/limit, write-failure swallowed, label validation). Still no
+central dashboard/alerting, no read API/UI for failures, no pinned model
+version, and no cross-tier correlation id.
+
+### Gates
+`bun run test` **695 tests / 39 files / 11 573 assertions, 0 fail** — the new
+`tests/ai-failure-log.test.ts` adds 11 tests. `tsc --noEmit` clean, `eslint`
+clean. API `pytest` unchanged at 600 on its last run (no API code touched).
+
+## [Unreleased] - a Team tab for invitations
+
+Phase Five A/B admin UI: the workspace gains a **Team** tab
+(`src/components/app/team.tsx`, lazily loaded like the other panels). It loads
+the caller's organisation's invitations into a skeleton-then-list view, offers
+an Email + Role form (roles now come from a client-safe `src/lib/roles.ts`
+that `session.ts` re-exports — still one authority), shows the resulting
+one-time `/invite/<token>` link in a read-only field with "shown once, not
+stored" copy, lists invitations with role / status / expiry, and lets pending
+invitations be revoked through `POST /api/staff/invitations/revoke`. Success
+is announced through the shared `StatusLine`, failures through `AlertLine`;
+the empty state is the shared `EmptyState`; no new live regions. It is the
+tenth pinned UI writer (status test updated). The Team tab was added to the
+workspace TABS (`isTabId` deep links now accept `?task=team`), the
+product-spec section loop (now "all eight sections") and the wcag22 reflow tab
+list.
+
+E2E `e2e/team.spec.ts`: Team → create invitation → one-time link shape →
+pending row → axe scan (wcag2a/2aa/21a/21aa/22aa; no serious/critical) →
+revoke → revoked; cleans its own row via Prisma. Local Playwright runs on
+2026-12-28: team 1 passed (28.6 s), product 17 passed, wcag22 15 passed. No
+email delivery still; an operator must send the link out-of-band.
+
+### Gates
+`bun run test` **695 tests / 39 files / 11 573 assertions, 0 fail** (the +10
+assertions are from the tree-walking status/placeholder laws; no new bun test
+file — the browser test is Playwright). `tsc --noEmit` clean, `eslint` clean.
+API `pytest` unchanged at 600 on its last run (no API code touched).
+
+## [Unreleased] - an invitation has a page now
+
+The staff-invitation API gets its invitee-facing page: `/invite/[token]`
+renders `src/components/invite-accept.tsx` (client) — labelled password and
+confirm fields with a hint, client-side validation (min 12 characters, the two
+must match), POST `/api/auth/accept-invite`, success announced through
+StatusLine ("Invitation accepted. You are signed in.") with "Your account is
+ready" and an Open Vaidya link, failures through AlertLine. No new `aria-live`
+regions. The page is the ninth UI writer, so the pinned writer set in
+`tests/status.test.ts` is updated deliberately (and its docstring says nine).
+The page inherits the root layout's nonce CSP and owns `<main id="main">` (the
+skip-link target); it is `robots: noindex` and links back to `/`.
+
+The auth-enforced e2e suite gains test 14: an owner creates an invitation via
+the API, a fresh browser context opens `/invite/<token>` (axe scan with
+`wcag2a/2aa/21a/21aa/22aa`, no serious/critical violations), sets a password,
+sees the accepted status, the new clinician's session then gets 200 from
+`/api/metrics`, and the user exists in `org_e2e_auth` with role `clinician`.
+`playwright.auth.config.ts` timeout raised 30 s → 120 s because the browser
+test measured ~24–36 s (the full auth suite: 14 passed, 1.5 m incl. server
+boot). Admin invitation management UI and email delivery are still absent.
+
+### Gates
+`bun run test` **695 tests / 39 files / 11 573 assertions, 0 fail** (the +5
+assertions are the status-law writer set; no bun test was added — the browser
+test is Playwright). `tsc --noEmit` clean, `eslint` clean. API `pytest`
+unchanged at 600 on its last run (no API code touched).
+
+## [Unreleased] - clinics can invite staff without sharing a password
+
+Phase Five A/B: new `StaffInvitation` model (organisation, email, role,
+SHA-256 `tokenHash`, invitedBy, 7-day expiry, `acceptedAt`/`revokedAt`) and
+service `src/lib/staff-invitation.ts`. An admin-role principal creates an
+invitation via `POST /api/staff/invitations {email, role}` (only an owner may
+invite an owner; an email that is already a user is a 409; re-inviting the
+same email revokes the earlier pending token). The raw 32-byte token is
+returned **once** for out-of-band delivery and never stored. `GET` lists the
+caller's organisation's invitations (status pending/accepted/revoked/expired,
+never the token); `POST /api/staff/invitations/revoke` revokes a pending one
+(foreign id 404, accepted 409, idempotent). The public
+`POST /api/auth/accept-invite {token, password}` validates the password with
+the existing policy, claims the invitation in a conditional update inside one
+transaction (single use; concurrent/replayed acceptance is 409), creates the
+user with a scrypt hash in the inviting organisation with the invited role,
+mints a session and sets the same HttpOnly SameSite=Lax cookie as login.
+Audit rows `staff.invitation.created` / `.revoked` / `.accepted` are
+attributed. `docs/STAFF_INVITATIONS.md` documents it; `ACCESS_CONTROL_MATRIX`,
+`ONBOARDING_PLAYBOOK`, `USER_WORKFLOWS`, `ARCHITECTURE_CURRENT` and tracker
+P5-1 updated. No invitation UI, no email delivery, no organisation
+registration/branches/multi-patient selection yet.
+
+### Gates
+`bun run test` **695 tests / 39 files / 11 573 assertions, 0 fail** — the new
+`tests/staff-invitation.test.ts` adds 18 tests. `tsc --noEmit` clean, `eslint`
+clean. API `pytest` unchanged at 600 on its last run (no API code touched).
+
+## [Unreleased] - audit rows name the organisation and the actor
+
+SEC-009 groundwork continues the attribution pass beyond the queue route. The
+guarded routes `verify`, `plans`, `family`, `reminders`, `seed` and `copilot`
+now write `auditLog` rows with `{organizationId, actorId}`: `verify.refused` and
+`verify.run`, `plan.unreadable_record`, `plan.start_failed` (joining the
+already-attributed `plan.started`), `family.acknowledged`,
+`family.acknowledged_by_caregiver`, `family.linked`, `reminders.updated`,
+`seed.force_denied` and `seed.demo` (plus the already-attributed
+`copilot.query`). `family`, `reminders`, `seed` and `copilot` now take the
+principal from the auth gate instead of a second `currentPrincipal()` read.
+`actorId` is the validated session's user id when there is one and NULL on the
+anonymous demo/dev-open path — never a guessed id. `evals` and the auth routes
+are unchanged (`evals` is unauthenticated by design; login/logout were already
+attributed). New `tests/audit-attribution.test.ts` (3 tests) drives verify,
+reminders and family directly and asserts the audit rows carry
+`organizationId: org_demo` (and `actorId: null` in that no-session context);
+the queue-review tests cover authenticated `actorId` at the service level.
+
+### Gates
+`bun run test` **658 tests / 36 files / 11 573 assertions, 0 fail** — the new
+`tests/audit-attribution.test.ts` adds 3 tests. `tsc --noEmit` clean, `eslint`
+clean. API `pytest` unchanged at 600 on its last run (no API code touched).
+
+## [Unreleased] - the review console can assign reviewers and carry comments
+
+Phase Five D UI (follows the review-workflow backend): `src/components/app/console.tsx`
+now renders, for each open confirm-queue item, a reviewer select populated from
+`GET /api/queue/reviewers` (with the current assignee kept as an option even if
+the directory fails to load), and a Comments panel that loads
+`GET /api/queue/comment`, shows "No comments yet." when empty, and posts an
+append-only comment (2000-char limit) with "Comment recorded." announced. Both
+actions reuse the console's existing `StatusLine`/`AlertLine` — no new live
+regions; the writer/status-message law in `tests/status.test.ts` still passes.
+Assignment is announced ("Reviewer assigned." / "Assignment cleared.");
+failures are assertive. Read-only roles get the reviewer-directory 403 message
+and an empty select.
+
+E2E `e2e/review-workflow.spec.ts` (main dev-open Playwright suite; run locally
+1 passed, 16.7 s): creates one temporary clinician in org_demo via Prisma,
+verifies an invented brand to queue it, assigns that clinician, asserts
+`/api/queue` carries the `assignedToId`, adds and reads a comment, runs axe
+(wcag2a/2aa/21a/21aa/22aa) with the new controls open (no serious/critical
+violations), then unassigns; the fixture user is deleted afterwards.
+`docs/REVIEW_WORKFLOW.md`, tracker P5-2, `ARCHITECTURE_CURRENT`,
+`USER_WORKFLOWS` and `docs/TESTING.md` updated.
+
+### Gates
+`bun run test` **655 tests / 35 files / 11 573 assertions, 0 fail** (assertion
+count moved from 11 347 as the new controls enter tree-walking checks; test
+count unchanged — the e2e spec is Playwright, not `bun test`). `tsc --noEmit`
+clean, `eslint` clean. Local Playwright: `product.spec.ts` + `wcag22.spec.ts`
+31 passed; `review-workflow.spec.ts` 1 passed.
+
+## [Unreleased] - review queue gains assignment, comments and real attribution
+
+Phase Five D slice: the confirm queue (which blocks plan generation until a
+human resolves each uncertain field) can now record **who is reviewing** a
+pending item and **what reviewers said about it**. Additive Prisma changes:
+`ConfirmQueueItem.assignedToId` (optional FK to a user, `SetNull`),
+`QueueComment` (append-only: prescription, field index, author user id + role,
+body, timestamp) and `QueueTransition.actorId` (the authenticated principal's
+user id, NULL when there is none). New org-scoped service
+`src/lib/queue-review.ts` and guarded routes `POST /api/queue/assign`
+(clinical_write), `GET/POST /api/queue/comment` (read / clinical_write) and
+`GET /api/queue/reviewers` (clinical_write). An assignee must be a user of the
+**caller's own organisation** holding clinical_write; missing, foreign and
+unclaimed queue rows all answer with the same 404 text as before; resolved
+items cannot be assigned. `GET /api/queue` and `queueStatus` now include
+`assignedToId`.
+
+**Attribution fix (SEC-009 groundwork):** `POST /api/queue` used to trust the
+free-text `actor` from the request body and wrote queue audit rows without an
+organisation or actor. It now takes the principal from the auth gate: an
+authenticated caller's actor/actorId is their session user id (the body's
+`actor` is honoured only on the anonymous demo/dev-open path), transitions
+store `actorId`, and the queue audit rows (`queue.resolve`, `queue.replayed`,
+`queue.unreadable_record`, plus the new `queue.assigned`/`queue.unassigned`/
+`queue.comment`) carry `{organizationId, actorId}`.
+
+No UI was added for assignment/comments in this change (the panel writer and
+accessibility laws make that a separate increment); no escalation/approval
+record workflow yet. See `docs/REVIEW_WORKFLOW.md`.
+
+### Gates
+`bun run test` **655 tests / 35 files / 11 573 assertions, 0 fail** — the new
+`tests/queue-review.test.ts` adds 23 tests. `tsc --noEmit` and `eslint` clean.
+API `pytest` unchanged at 600 on its last run (no API code touched).
+
+## [Unreleased] - authentication and roles proven over real HTTP
+
+The auth gate and role policy had unit tests with injected I/O edges and
+session logic tested against Prisma, but nothing had driven a real HTTP request
+with a forged, expired or revoked cookie against a running server. Added
+`apps/web/e2e-auth/auth.spec.ts` — 13 Playwright tests run by
+`playwright.auth.config.ts` against the production standalone build on its own
+port (`:3458`) with `MEDISAATHI_AUTH_DEV_OPEN` **unset** (authentication
+enforced) and a throwaway database built by `scripts/auth-e2e-server.mjs`
+(schema push + one org with owner/viewer/clinician/caregiver fixture accounts,
+no patient data). The spec uses real HTTP requests plus Prisma-created session
+rows: anonymous 401s on protected reads/writes; public endpoints 200; forged
+cookie 401; expired session 401; live session 200 then revoked row 401;
+wrong-password and unknown-email indistinguishable 401s; login sets an HttpOnly
+SameSite=Lax cookie and never echoes password or token; viewer can read but
+gets 403 on care/clinical/admin writes and billing overview; caregiver reaches
+care writes but not clinical/admin; clinician reaches clinical writes but not
+admin; owner reads billing overview (payment collection disabled); logout
+revokes the old cookie server-side; cross-origin mutation 403 before the
+handler. Wired into the CI `web-e2e` job as a step after the main e2e run.
+Local run 2026-12-28: **13 passed**. `docs/SECURITY_TEST_REPORT.md` updated.
+
+## [Unreleased] - billing foundations, without charging
+
+Phase Nine technical foundations (tracker P9-2): additive Prisma models
+`BillingPlan`, `OrganizationSubscription`, `UsageEvent`, `BillingInvoice` and
+`SupportCase`; an organisation-scoped service in `src/lib/billing/` (fail-closed
+entitlements from `limitsJson`, idempotent usage measurement, invoice history,
+support records); a `BillingProvider` interface whose only implementation
+refuses every operation; and an admin-only read route `GET /api/billing/overview`.
+No plan, price, subscription row or invoice is seeded; no existing product route
+enforces a plan limit yet; **payment collection is disabled** and no environment
+variable can enable it (pinned by tests). See `docs/BILLING_FOUNDATIONS.md`.
+
+### Gates
+`bun run test` **632 tests / 34 files / 11 256 assertions, 0 fail** — the new
+`tests/billing.test.ts` holds 22 of them. `tsc --noEmit` clean (`bun run lint`
+clean). API `pytest` unchanged at 600 on its last run (no API code touched).
+
+## [Unreleased] - the tenant stopped being "whichever row came first"
+
+`scopePatient()` was `db.patient.findFirst()`. Every route in the app asked it
+who the user was, and it answered with whatever patient row happened to come
+back first, unordered. One clinic on an instance served the other clinic's
+patients and there was no configuration that prevented it. The scope predicate
+landed earlier stopped a caller writing rows that were not the served patient's,
+but it could not establish *who the caller was*, because there was nobody to ask.
+
+`scopeFor(principal)` replaces it, and the parameter is **required**. That is the
+safety property, not a style choice: an optional organisation argument would let
+all six former call sites keep compiling while silently serving tenant 1 — a
+cross-tenant read with no build error. All six, plus nine further unscoped
+`db.patient.findFirst()` reads, are migrated. `Patient.organizationId` is
+required, indexed and foreign-keyed; `Organization` roots it; `Metric` moves from
+`@unique(key)` to `@@unique([organizationId, key])`, because two clinics both
+counting `plans_started` were previously fighting over one row.
+
+Two of those nine were clinical-correctness defects rather than authorisation
+gaps. `regimen-state.ts` read the active plan with no tenant filter, and its
+result is the baseline a *new* prescription is screened against — so one clinic's
+medicines could raise or suppress a contraindication in another clinic's verdict.
+`POST /api/copilot` grounded answers in whichever active plan came back first,
+so on a shared instance it answered questions about a stranger's regimen.
+
+The credential substrate is in place and unused: `User`, `Session`,
+`src/lib/password.ts` (scrypt from `node:crypto`, parameters encoded per row as
+`scrypt$N$r$p$salt$hash`, chosen over Argon2id because this finding's own
+constraint forbids a network or native-build dependency in front of the safety
+plane), and `src/lib/session.ts` with `currentPrincipal`, `requirePrincipal`,
+`createSession` and the revoke pair. Tokens are 32 random bytes; the table stores
+only SHA-256, so a database read cannot mint a working cookie. **No route returns
+401 yet** — see TECH_DEBT. Gating a first statement would collapse the
+413/400/404 contract `tests/limits.test.ts` pins and would break Playwright's
+readiness probe on `/api/evidence`, so it waits for a login route.
+
+A defect the new suite found and fixed: `POST /api/queue` answered a missing
+prescription with "Prescription not found" and a foreign one with "No queue row
+for that field". Both 404, different bodies — a caller could learn whether a cuid
+was real. That is the existence oracle SEC-002 forbids; both branches share one
+constant now.
+
+### Gates
+`bun run test` **632 tests / 34 files / 11 256 assertions, 0 fail** — the
+current suite. This entry originally recorded 610 / 33 / 11 160 (the tenancy
+work added sixteen cases on a new file); the +22 since are the billing
+foundations in `tests/billing.test.ts` (Phase Nine, P9-2), and the count is
+refreshed here because `check_claims` treats the newest Gates line as current.
+`tsc --noEmit` clean. `tools/check_claims.py --tier all` re-derives every figure.
+API `pytest` unchanged at **509 passed** on this branch's last API run at the
+time of the entry (current: see README).
+
+## [Unreleased] - the clone stopped arriving armed
+
+`apps/web/.env.development` was tracked. It set one variable —
+`MEDISAATHI_ALLOW_DEMO_RESET=1`, the opt-in that unlocks `POST /api/seed
+{force:true}`, which archives the active therapy plan and rewrites the 14-day
+adherence timeline. The gate around that route is sound and was tested: it denies
+unless the flag is exactly `1` or a length-checked admin token matches in
+constant time. But the flag shipped armed in a tracked file, so every clone
+materialised a developer with the destructive route already unlocked, and the
+only remaining guard was remembering not to press the button.
+
+The file is untracked now (`git rm --cached`; it stays on disk for the local
+demo, where it belongs). The root `.gitignore` replaces the two exact-match lines
+`.env` and `.env.local` with a rule covering every variant Next.js loads at any
+depth — `.env`, `.env.local`, `.env.*.local`, `.env.development`,
+`.env.production`, `.env.test` — and `!**/.env.example` keeps the templates
+tracked. The templates and `docs/DEPLOYMENT.md` no longer claim that `next dev`
+"gets the opt-in" from a committed file; the opt-in is a file the operator
+creates, and nothing shipped sets it.
+
+`tests/env-hygiene.test.ts` is the part that keeps it fixed. It asserts the index
+holds only `.example` env files and that `apps/web/.env.development` is not among
+them, asks `git check-ignore --no-index` whether all six variants are ignored at
+the repo root and under both apps, and checks the templates ship
+`MEDISAATHI_ALLOW_DEMO_RESET` and `MEDISAATHI_ADMIN_TOKEN` blank with no
+secret-looking assignment anywhere in the tracked env surface.
+`tests/seed-gate.test.ts` still owns the runtime half — `forceAllowed` denies
+when neither variable is set — so the two together cover "cannot ship armed" and
+"cannot run armed by default".
+
+One defect in the test itself, caught before it landed: the first version
+re-implemented glob matching, and git's rule is not a glob — a bare `.env`
+pattern matches at any depth while an anchored pattern does not, so the test
+failed on `apps/web/.env` while git was ignoring it correctly. It asks git now.
+
+### Gates
+`bun run test` **534 tests / 28 files / 10 922 assertions, 0 fail** — up from
+526 / 27 / 10 908, the eight new cases being the env-hygiene law on a new file.
+`tsc --noEmit` clean. API `pytest` unchanged at **509 passed** on this branch's
+last API run; `tools/check_claims.py --tier all` re-derives every figure.
+
+## [Unreleased] - the scope check stopped trusting an absence
+
+`prescriptionInScope` read a NULL `patientId` as "in scope for everyone". The
+reasoning was real — on a fresh install the first `/api/verify` runs before any
+`Patient` row exists — but a predicate that treats "no owner" as "owned by the
+caller" is a fail-open default, and the queue read, the reviewer's work list, the
+history and the queue write all sat behind it. Today the database holds one
+patient, so nothing was disclosed. The next schema with two tenants would have
+turned it into a cross-tenant read on the day it shipped.
+
+So the predicate is inverted and "unclaimed" is now a modelled state rather than
+an absence. `Prescription.claimedAt` records when a row became a patient's, and a
+row is in scope only on an exact `patientId === scopeId` with a claim stamp; a
+NULL scope owns nothing. `prescriptionClaimable` is the one predicate that admits
+an unclaimed row, and `POST /api/plans` is the one route that calls it — it adopts
+the row and stamps both columns in the same transaction that writes the plan.
+
+The fresh-install deadlock the old predicate was avoiding is closed at the source
+instead: `/api/verify` resolves the served patient before its first write, and on
+an empty install creates the demo identity, so every verified row is born claimed.
+A first visit that lands in the confirm queue is therefore resolvable — under the
+old arrangement a strict predicate plus a provider-less install would have queued
+a field no route would show and no plan could bypass.
+
+`tests/ownership.test.ts` pins it from both sides: the predicate refuses an
+unclaimed row for every scope including another patient's; an unclaimed row is
+invisible to the queue read, work list and history and unresolvable through the
+queue write; the claim path adopts it and stamps `claimedAt`; a legacy row owned
+by this patient with no stamp is adopted rather than stranded; and a row owned by
+another patient is still answered exactly like an id that does not exist.
+
+### Gates
+`bun run test` **526 tests / 27 files / 10 908 assertions, 0 fail** — up from
+519 / 27 / 10 875, the seven new cases being the ownership law. `tsc --noEmit`
+clean; Prisma client regenerated for the new column. API `pytest` is unchanged at
+**509 passed** on this branch's last API run; `tools/check_claims.py --tier all`
+re-derives every figure and reports all registered doc sites OK.
+
+## [Unreleased] - the provenance record got honest
+
+The dataset manifest was believed rather than measured. Read line by line against the
+files it cites, `data/sources.json` was wrong five times and fabricated once:
+interactions were 9 660 not 9 673, contraindications 1 267 not 1 272, dose caps 305
+not 306, adherence rows 6 not 8 — and a `who_aware_classification.csv` with a
+"67 antibiotics" count that has never existed in this repository. The AWaRe data lives
+in `data/brands.csv`, in the `aware` column, on 2 836 rows across 583 molecules.
+
+`LICENSE` granted CC-BY 4.0 over everything in `data/`. That grant was broader than the
+rights held: DDInter is CC BY-NC-SA 4.0 and WHO AWaRe is CC BY-NC-SA 3.0 IGO, both
+NonCommercial, and CredibleMeds needs a production licence. A grant wider than the
+rights you hold is not a licence, it is a liability, so it was retracted rather than
+narrowed quietly. `NOTICE` records attribution per source and marks revenue-generating
+use **No** until those commercial licences exist.
+
+The safety plane matched declared conditions by exact string while
+`data/contraindications.csv` files one condition under two spellings. `sotalol`,
+`erythromycin` and `haloperidol` were reachable only through `long_qt_history`; a
+prescriber recording `qt_prolongation_history` got no warning at all. A clinical alias
+law now closes it in both engines — 84 QT rows under one condition, 10 G6PD rows, and a
+one-way implication from `alcohol_use_disorder` to `alcohol` where the severity differs.
+
+### Gates
+`bun run test` **519 tests / 27 files / 10 875 assertions, 0 fail** — up from 509 / 26 /
+10 845, the ten new cases being the alias law on the web tier. API `pytest` is **509
+passed**, up from 468: twelve alias cases and twenty-nine manifest cases, the latter
+reproducing every defect above so a green run cannot be vacuous. Dataset snapshot
+`cbcbc470c439ffd9` → `15eb2d1595a88f7d`. No decision-bearing byte moved in that snapshot
+— the counts on disk were always the counts above; only the record of them changed.
+
 ## [Unreleased] - the content guard stopped looking at a volume
 
 The `container` job's three image-contents assertions ran through a compose *service*,

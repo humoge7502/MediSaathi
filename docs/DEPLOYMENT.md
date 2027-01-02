@@ -76,11 +76,13 @@ because a fix nobody re-runs is a fix that can regress silently):
   container environment sets. `apps/web/Dockerfile` takes it as an ARG and
   `docker-compose.yml` passes it through `build.args`, so a hosted launch is
   `NEXT_PUBLIC_SITE_URL=https://your.origin docker compose up -d --build`.
-- **`:8000` is published on loopback only** (`127.0.0.1:8000:8000`). Nothing in
-  `apps/web/src` calls the API tier — the web app is self-contained — so that port
-  has no in-compose consumer, and the API has no authentication layer. A published
-  `8000:8000` binds an unauthenticated verification engine to every interface of
-  the host machine.
+- **`:8000` is published on loopback only and the API requires a service key.**
+  Every FastAPI route except `/healthz` and `/readyz` (and CORS preflight)
+  requires `Authorization: Bearer <MEDISAATHI_API_KEY>`; an unset or
+  shorter-than-32-character key fails closed (503). Nothing in `apps/web/src`
+  calls the API tier — the web app is self-contained — so that port has no
+  in-compose consumer. The loopback binding remains; keeping it prevents the
+  service from reaching a LAN even if an operator misconfigures the key.
 - **Both host ports must be free, and `make docker` fails out loud if they are not.**
   On the machine this was re-verified on, `3000` and `8000` were already held by other
   projects' containers, so `docker compose up` died with `Bind for 127.0.0.1:8000 failed:
@@ -108,6 +110,10 @@ because a fix nobody re-runs is a fix that can regress silently):
   compose file used to pass it only to `api`, so an operator who set it for a
   privacy demo silenced one egress path and left the other open — the MS-03 bug
   class exactly, and the worse variant because the switch looked like it worked.
+- **`MEDISAATHI_AI_MODEL` reaches the web container.** It is required for all
+  three web `z-ai-web-dev-sdk` chat calls; blank/unset fails closed inside the
+  app (never the SDK default). The operator must supply the actual model
+  identifier; it is not invented in this repository.
 - **Schema is never pushed at boot** (MS-05). Run `docker compose run --rm
   schema` once per fresh volume — it is a no-op when the schema already
   matches — or run `prisma migrate deploy` in your deploy pipeline. The
@@ -150,15 +156,23 @@ Both tiers read `.env` (gitignored). The complete, documented set is in
 | `NEXT_PUBLIC_SITE_URL` | web | Canonical origin for `/sitemap.xml`, `/robots.txt` and page metadata. **Read at BUILD time** — the routes are prerendered, so a container environment alone cannot change it (see the container notes) | `http://localhost:3000` |
 | `MEDISAATHI_VISION_KEY` | api | Live vision path (optional; sealed fixtures demo without it) | empty |
 | `MEDISAATHI_VISION_MODEL/BASE_URL/TIMEOUT_S` | api | Any OpenAI-compatible vision endpoint | gemini-2.0-flash via Google |
+| `MEDISAATHI_AI_MODEL` | web | **Required** model identifier for copilot, extraction and eval chat calls. Sent as the explicit request `model`; unset or malformed fails closed (deterministic extraction fallback, copilot unavailable, judge unavailable), never the SDK/provider default. `docker-compose.yml` passes it through; the identifier is not a secret | unset ⇒ LLM path unavailable |
 | `MEDISAATHI_CORS` | api | Allowed web origin | `http://localhost:3000` |
-| `MEDISAATHI_RATE_WRITE/READ` (+ `_WINDOW`s) | both | Per-client sliding-window limits. The web tier reads the same four names in `src/proxy.ts` through `envPositiveNumber`: a set-but-empty or non-numeric value falls back to the default instead of becoming `0`, which would deny every write | 60/300 per 60 s |
+| `MEDISAATHI_API_KEY` | api | Shared service bearer key (minimum 32 characters) required on every route except `/healthz`, `/readyz`, and CORS preflight; unset or short fails closed with 503. This is service authentication, not per-user identity or authorisation. Generate with `python -c "import secrets; print(secrets.token_urlsafe(32))"` | unset ⇒ protected routes 503 |
+| `MEDISAATHI_API_AUTH_DEV_OPEN` | api | `1` bypasses the API key for the local test harness and local tools only; never set in a deployment | 0 |
+| `MEDISAATHI_RATE_WRITE/READ` (+ `_WINDOW`s) | both | Per-client sliding-window limits. The web tier reads those names in `src/proxy.ts` through `envPositiveNumber`: a set-but-empty or non-numeric value falls back to the default instead of becoming `0`, which would deny every write | 60/300 per 60 s |
+| `MEDISAATHI_RATE_LOGIN` / `MEDISAATHI_RATE_LOGIN_WINDOW` | web | Dedicated budget for `POST /api/auth/login` (all attempts, not only failures), separate from the generic write/read buckets. Read through `envPositiveNumber`; blank/non-numeric falls back rather than zero. Not an account lockout — the proxy does not read the email. Per-client keys require `MEDISAATHI_TRUST_PROXY=1` | 10 per 60 s |
+| `MEDISAATHI_RATE_FAMILY` / `MEDISAATHI_RATE_FAMILY_WINDOW` | web | P3-16 per-code sliding budget for `GET /api/family` with `Authorization: Bearer <code>`, in addition to the per-client read budget. The bucket key is a SHA-256 hash of the valid-format token, so the raw credential is not stored in the limiter; blank/non-numeric falls back to the default. Legacy six-symbol codes are not bucketed and are rejected by the route | 20 per 60 s per code |
+| `MEDISAATHI_RATE_STORE` | both | `memory` (default, per-process) or `sqlite` (share one budget across worker processes on the same host / database file — SEC-005). API uses `MEDISAATHI_DB_PATH`; web uses its Prisma `DATABASE_URL` (`RateLimitHit` table, created by `db push`). Without `sqlite` the limiter is per-process | `memory` |
+| `MEDISAATHI_RATE_DB_PATH` | api | SQLite file for the shared limiter when `MEDISAATHI_RATE_STORE=sqlite`; defaults to `MEDISAATHI_DB_PATH` | path of main DB |
+| `MEDISAATHI_RATE_KEY_SECRET` | both | ≥16-char secret used to HMAC client keys before they are stored. **Required for `sqlite` mode** (missing/short ⇒ falls back to the in-memory limiter, never to an unshared "shared" one). Must be identical across workers; changing it resets every bucket | unset |
 | `MEDISAATHI_MAX_BODY_BYTES` | api | JSON body cap in **bytes** (413) | 1 MiB |
 | `MEDISAATHI_MAX_BODY_KB` | web | JSON body cap in **KiB** (`src/lib/api-helpers.ts`; a different name and unit from the API tier on purpose — the web surface takes extracted text, not photographs) | 64 KiB |
 | `MEDISAATHI_EVAL_REUSE_MS` | web | Evidence-suite cache window for `POST /api/evals`; unlike the limiter budgets an explicit `0` is honoured ("run every time") — but a **blank** value is not a `0`, it reads as unset and keeps the default | 120 000 |
 | `MEDISAATHI_TRUST_PROXY` | web | Honour `X-Forwarded-For` (per-client rate keys). `1` only behind a proxy that overwrites XFF, else a caller mints its own bucket | 0 |
 | `MEDISAATHI_JUDGE_OPEN` | api | judge route gate; **default `0` = closed (403)**. Set `1` only on a demo laptop | 0 |
 | `MEDISAATHI_DISABLE_MODEL_EGRESS` | both | `1` = hard-disable every outbound model call (deterministic tier only; zero third-party transmission). `docker-compose.yml` passes it to **both** containers — both tiers read it, and passing it to one was the MS-03 failure mode | 0 |
-| `MEDISAATHI_ALLOW_DEMO_RESET` | web | `1` unlocks the destructive demo reset (`POST /api/seed {force:true}`) — the **only** way it is allowed without a token. Set by `next dev` via `.env.development`; nothing sets it implicitly | empty = reset denied |
+| `MEDISAATHI_ALLOW_DEMO_RESET` | web | `1` unlocks the destructive demo reset (`POST /api/seed {force:true}`) — the **only** way it is allowed without a token. Nothing committed sets it: the opt-in is an untracked `apps/web/.env.development` you create yourself (SEC-004) | empty = reset denied |
 | `MEDISAATHI_ADMIN_TOKEN` | web | admin token for the same route (sent as `x-admin-token`); empty = never unlockable by header | — |
 | `MEDISAATHI_BUILD_TAG` | api | Stamped into eval JSON | dev |
 
@@ -189,9 +203,13 @@ tier server-side.
 
 ## AI provider
 
-- Web copilot: `z-ai-web-dev-sdk` (server-side only; keys never reach the
-  browser). When unavailable, the copilot **refuses visibly** — that is a
-  designed tier, not a failure.
+- Web copilot, extraction and eval judge: `z-ai-web-dev-sdk` (server-side only;
+  keys never reach the browser). **Model pin:** `MEDISAATHI_AI_MODEL` is
+  required and sent as the explicit `model`; unset/malformed disables the LLM
+  path (deterministic extraction fallback, copilot unavailable, judge
+  unavailable), never the SDK default. `MEDISAATHI_DISABLE_MODEL_EGRESS=1` stops
+  all three paths, including the eval judge. When unavailable, the copilot
+  **refuses visibly** — that is a designed tier, not a failure.
 - API vision: any OpenAI-compatible endpoint (Google Gemini, OpenAI, or local
   Ollama/vLLM for on-prem hospital deployments). Provider abstraction means
   no vendor lock-in; the safety plane is provider-agnostic.

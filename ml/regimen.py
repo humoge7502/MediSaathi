@@ -78,7 +78,7 @@ def run_case(engine: SafetyEngine, case: dict, arm: str) -> dict:
         kind = assemble(
             engine,
             ExtractionResult(sample_id=case["case_id"], fields=fields),
-            report, items).kind.value
+            report, items, contexts=ctx).kind.value
         return {"verdict": "pass" if kind == "pass_" else kind,
                 "fragility": 0.0, "queued": kind == "confirm_queue",
                 "crossing": False}

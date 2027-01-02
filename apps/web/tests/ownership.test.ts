@@ -10,16 +10,18 @@
  * also posted an escalation into their family feed.
  *
  * Every route that takes a row id from the request is covered here: the dose
- * action, /api/plans (which also CLAIMS an unowned prescription when it adopts
- * it), and the queue read, work list, history and resolution. What remains open
- * is the identity itself — `patient.findFirst()` is the tenant because there is
- * no authentication (TD-1); these predicates stop a caller writing to rows that
- * are not the served patient's, they do not establish who the caller is.
+ * action, /api/plans, and the queue read, work list, history and resolution.
+ * Since SEC-003 the predicate is fail-closed: a NULL-owner row (no patientId,
+ * no claimedAt) is in scope for nobody and is NEVER adoptable. `/api/plans` may
+ * repair only a missing claim stamp on a row that already names the served
+ * patient. Every verified row is born claimed (verify resolves or creates the
+ * served patient first).
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { execSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { servedPatient, createPatient } from "./helpers/fixtures";
 import { join } from "node:path";
 
 const dbDir = mkdtempSync(join(tmpdir(), "medisaathi-ownership-test-"));
@@ -34,6 +36,7 @@ const { POST: plansPOST } = await import("@/app/api/plans/route");
 const { GET: queueGET, POST: queuePOST } = await import("@/app/api/queue/route");
 const { GET: historyGET } = await import("@/app/api/queue/history/route");
 const { db } = await import("@/lib/db");
+const { prescriptionInScope, prescriptionClaimable } = await import("@/lib/api-helpers");
 
 beforeAll(async () => {
   execSync("bunx prisma db push --skip-generate", {
@@ -41,11 +44,12 @@ beforeAll(async () => {
     env: { ...process.env, DATABASE_URL: dbUrl },
     stdio: "pipe",
   });
-  // Same law as the routes: the FIRST patient row is the tenant. Insert the
-  // scoped one before any other, then a foreign patient whose rows the route
-  // must not be able to reach.
-  scope = (await db.patient.findFirst()) ?? (await db.patient.create({ data: { name: "Served", contexts: "" } }));
-  foreign = await db.patient.create({ data: { name: "Not served", contexts: "" } });
+  // Same law as the routes: the served patient is the one `scopeFor(principal)`
+  // resolves for the sentinel organisation. SEC-002 made `organizationId` a
+  // required foreign key, so the organisation row has to exist first — that is
+  // what `servedPatient()`/`createPatient()` mints.
+  scope = await servedPatient();
+  foreign = await createPatient({ name: "Not served" });
 }, 120_000);
 
 /** A pending dose under `patientId`, `hoursLate` in the past when given. */
@@ -137,9 +141,46 @@ describe("another patient's dose is not writable from this one", () => {
   });
 });
 
+describe("the scope predicate fails closed (SEC-003)", () => {
+  const unclaimed = { patientId: null, claimedAt: null };
+  const claimed = (id: string) => ({ patientId: id, claimedAt: new Date() });
+
+  test("an unclaimed row is out of scope for every scope", () => {
+    for (const scopeId of [null, "served", "someone-else"]) {
+      expect(prescriptionInScope(unclaimed, scopeId)).toBe(false);
+    }
+  });
+
+  test("a null scope owns nothing, claimed or not", () => {
+    expect(prescriptionInScope(claimed("served"), null)).toBe(false);
+    expect(prescriptionClaimable(unclaimed, null)).toBe(false);
+    expect(prescriptionClaimable(claimed("served"), null)).toBe(false);
+  });
+
+  test("only an exact owner match with a claim stamp is in scope", () => {
+    expect(prescriptionInScope(claimed("served"), "served")).toBe(true);
+    expect(prescriptionInScope(claimed("served"), "someone-else")).toBe(false);
+    // A row owned by this patient but missing its claim stamp is not readable
+    // until the claim path stamps it.
+    expect(prescriptionInScope({ patientId: "served", claimedAt: null }, "served")).toBe(false);
+  });
+
+  test("only same-patient claim-stamp repair is allowed; a null owner is never claimable", () => {
+    expect(prescriptionClaimable(unclaimed, "served")).toBe(false);
+    expect(prescriptionClaimable(unclaimed, "someone-else")).toBe(false);
+    expect(prescriptionClaimable({ patientId: "served", claimedAt: null }, "served")).toBe(true);
+    expect(prescriptionClaimable(claimed("served"), "served")).toBe(true);
+    expect(prescriptionClaimable(claimed("someone-else"), "served")).toBe(false);
+    expect(prescriptionClaimable({ patientId: "someone-else", claimedAt: null }, "served")).toBe(false);
+  });
+});
+
 describe("a prescription belongs to a patient", () => {
-  /** A plan-able prescription row, owned by `patientId` (null = unclaimed). */
-  async function prescriptionFor(patientId: string | null) {
+  /** A plan-able prescription row, owned by `patientId` (null = unclaimed).
+   *  An owned row is claimed (claimedAt stamped) unless `claimedAt` is passed
+   *  explicitly — the pre-SEC-003 legacy states are patientId set with no
+   *  claim stamp, or both null. */
+  async function prescriptionFor(patientId: string | null, claimedAt: Date | null = patientId === null ? null : new Date()) {
     const line = "Telma 40 mg OD 30 days";
     const row = await db.prescription.create({
       data: {
@@ -151,6 +192,7 @@ describe("a prescription belongs to a patient", () => {
         engineSnapshot: "ownership-test",
         contextsJson: "[]",
         patientId,
+        claimedAt,
       },
     });
     createdPrescriptionIds.push(row.id);
@@ -179,14 +221,76 @@ describe("a prescription belongs to a patient", () => {
     expect(await db.therapyPlan.count({ where: { prescriptionId: theirs.id } })).toBe(0);
   });
 
-  test("an unclaimed prescription is claimed by the plan that adopts it", async () => {
-    // The first-run order: verify happened before any Patient row existed, so
-    // the visit belongs to nobody yet. Starting a plan ends that, rather than
-    // leaving the row permanently outside every ownership check.
+  test("an unclaimed prescription cannot be adopted by any patient or tenant scope", async () => {
+    // A legacy row that predates SEC-003 has no organisation attribution. It is
+    // never implicitly adopted, because any caller could otherwise claim another
+    // clinic's clinical record. The owned-with-missing-stamp case below remains
+    // repairable for this patient only.
     const unowned = await prescriptionFor(null);
+    expect(unowned.patientId).toBe(null);
+    expect(unowned.claimedAt).toBe(null);
+    for (const scopeId of [scope.id, foreign.id, "another-tenant"]) {
+      expect(prescriptionClaimable(unowned, scopeId)).toBe(false);
+    }
     const res = await readBody(await plansPOST(jsonReq("http://localhost/api/plans", { prescriptionId: unowned.id })));
+    expect(res.ok).toBe(false);
+    expect(res.error).toBe("Prescription not found");
+    expect(res.error).toBe(
+      (await readBody(await plansPOST(jsonReq("http://localhost/api/plans", { prescriptionId: "no-such-legacy-id" })))).error,
+    );
+    const after = (await db.prescription.findUnique({ where: { id: unowned.id } }))!;
+    expect(after.patientId).toBe(null);
+    expect(after.claimedAt).toBe(null);
+    expect(await db.therapyPlan.count({ where: { prescriptionId: unowned.id } })).toBe(0);
+  });
+
+  test("a legacy row owned by this patient with no claim stamp is adopted and stamped", async () => {
+    // Pre-SEC-003 rows were written with patientId where a patient existed but
+    // had no claimedAt column. The claim path re-stamps that state, so an
+    // owned row missing its stamp is not permanently invisible.
+    const legacy = await prescriptionFor(scope.id, null);
+    expect(legacy.claimedAt).toBe(null);
+    const res = await readBody(await plansPOST(jsonReq("http://localhost/api/plans", { prescriptionId: legacy.id })));
     expect(res.ok).toBe(true);
-    expect((await db.prescription.findUnique({ where: { id: unowned.id } }))!.patientId).toBe(scope.id);
+    const after = (await db.prescription.findUnique({ where: { id: legacy.id } }))!;
+    expect(after.patientId).toBe(scope.id);
+    expect(after.claimedAt).not.toBe(null);
+  });
+
+  test("an unclaimed row is hidden from every queue route and cannot be resolved", async () => {
+    const orphan = await prescriptionFor(null);
+    const row = await db.confirmQueueItem.create({
+      data: { prescriptionId: orphan.id, fieldIndex: 0, rawText: "Telma 40 mg OD 30 days", state: "pending" },
+    });
+
+    const view = await readBody(await queueGET(getReq(`http://localhost/api/queue?prescriptionId=${orphan.id}`)));
+    expect(view.data!.pending).toBe(0);
+    expect(view.data!.blocked).toBe(false);
+    expect(view.data!.items).toEqual([]);
+
+    const hist = await readBody(await historyGET(getReq(`http://localhost/api/queue/history?prescriptionId=${orphan.id}`)));
+    expect(hist.data!.count).toBe(0);
+
+    const list = await readBody(await queueGET(getReq("http://localhost/api/queue")));
+    expect((list.data!.open as { id: string }[]).some((r) => r.id === row.id)).toBe(false);
+
+    const write = await queuePOST(jsonReq("http://localhost/api/queue", { prescriptionId: orphan.id, fieldIndex: 0, accepted: true }));
+    expect(write.status).toBe(404);
+    expect((await readBody(write)).error).toBe("No queue row for that field");
+    expect((await db.confirmQueueItem.findUnique({ where: { id: row.id } }))!.state).toBe("pending");
+  });
+
+  test("a legacy row owned by this patient but never claimed is not readable until it is adopted", async () => {
+    const legacy = await prescriptionFor(scope.id, null);
+    const row = await db.confirmQueueItem.create({
+      data: { prescriptionId: legacy.id, fieldIndex: 0, rawText: "Telma 40 mg OD 30 days", state: "pending" },
+    });
+    const view = await readBody(await queueGET(getReq(`http://localhost/api/queue?prescriptionId=${legacy.id}`)));
+    expect(view.data!.pending).toBe(0);
+    expect(view.data!.items).toEqual([]);
+    const write = await queuePOST(jsonReq("http://localhost/api/queue", { prescriptionId: legacy.id, fieldIndex: 0, accepted: true }));
+    expect(write.status).toBe(404);
+    expect((await db.confirmQueueItem.findUnique({ where: { id: row.id } }))!.state).toBe("pending");
   });
 
   test("a foreign queue row is unreadable, unresolvable and unlisted", async () => {

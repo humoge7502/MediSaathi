@@ -15,6 +15,7 @@ import {
   INTERACTIONS,
   MOLECULE_GROUPS,
   SNAPSHOT,
+  contextReaches,
   type BrandRow,
   type InteractionRow,
 } from "./dataset";
@@ -54,6 +55,7 @@ import {
   parseStrength,
   strengthMismatch,
 } from "./schedule-rules";
+import { gatingContexts, refusalDetail } from "./population";
 
 export type Severity = "none" | "mild" | "moderate" | "severe";
 
@@ -220,7 +222,7 @@ export function effectiveCap(
   if (!standing) return { limit: Infinity, lowering: null };
   let best: { limit: number; lowering: string } | null = null;
   for (const [code, limit] of Object.entries(CAP_LOWERED_BY[mol] ?? {})) {
-    if (!contexts.includes(code)) continue;
+    if (!contextReaches(contexts, code)) continue;
     if (!best || limit < best.limit) best = { limit, lowering: code };
   }
   if (best && best.limit < standing) return best;
@@ -516,6 +518,27 @@ export function runSafetyPlane(input: EngineInput): SafetyReport {
   const confirmQueue: ConfirmItem[] = [];
   const doseHazards: DoseHazardFinding[] = [];
 
+  // Population gate (hazard H-09). BEFORE every finding rule on purpose: a
+  // contraindication or interaction found for a patient outside the validated
+  // population is still a verdict this build cannot stand behind, because the
+  // rules it fired from were written for a different population. Mirrors the
+  // gate in apps/api/app/verdict.py; the two planes must agree. Over-inclusive
+  // by design — a false refusal costs a review, a false pass costs a patient.
+  // See ./population.ts and HRD-10.
+  const gated = gatingContexts(input.contexts);
+  if (gated.length > 0) {
+    return finish(
+      "refused",
+      refusalDetail(gated),
+      findings,
+      confirmed,
+      confirmQueue,
+      [],
+      {},
+      t0
+    );
+  }
+
   const meds = input.rawLines
     .filter((l) => l.trim().length > 0)
     .map((l, i) => normalizeLine(l, i + 1));
@@ -695,7 +718,7 @@ export function runSafetyPlane(input: EngineInput): SafetyReport {
   for (const idents of identities) {
     for (const mol of idents) {
       for (const rule of contraByMolecule.get(mol) ?? []) {
-        if (!input.contexts.includes(rule.condition)) continue;
+        if (!contextReaches(input.contexts, rule.condition)) continue;
         const key = `${mol}|${rule.condition}`;
         if (seenContras.has(key)) continue;
         seenContras.add(key);
@@ -897,7 +920,7 @@ function combinationRules(molecules: string[]): Finding[] {
       molecules: [...ssri, ...seroton],
       severity: "severe",
       mechanism: "SSRI with multiple serotonergic agents — serotonin syndrome risk",
-      source: "FDA/Stockley",
+      source: "FDA",
     });
   }
 

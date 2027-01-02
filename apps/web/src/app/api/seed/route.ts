@@ -1,5 +1,7 @@
 import { db } from "@/lib/db";
 import { ok, fail, audit, readJson, bodyError, BodyTooLargeError } from "@/lib/api-helpers";
+import { ensureScopePatient } from "@/lib/session";
+import { guardWith, isRefusal } from "@/lib/auth-gate";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -39,6 +41,11 @@ function forceAllowed(req: Request): boolean {
 }
 
 export async function POST(req: Request) {
+  // SEC-001: seeding writes a patient, a plan and 14 days of adherence history.
+  // It must never be reachable anonymously, even with `force` denied.
+  const gate = await guardWith("admin");
+  if (isRefusal(gate)) return gate;
+
   let force = false;
   try {
     const body = await readJson<{ force?: boolean }>(req);
@@ -51,22 +58,25 @@ export async function POST(req: Request) {
   if (force && !forceAllowed(req)) {
     // Which switch was missing, not what the token was: an audit row that
     // recorded the supplied header would put a credential in the database.
-    await audit("seed.force_denied", {
-      adminTokenConfigured: Boolean(process.env.MEDISAATHI_ADMIN_TOKEN),
-      demoResetOptIn: process.env.MEDISAATHI_ALLOW_DEMO_RESET ?? "",
-    });
+    await audit(
+      "seed.force_denied",
+      {
+        adminTokenConfigured: Boolean(process.env.MEDISAATHI_ADMIN_TOKEN),
+        demoResetOptIn: process.env.MEDISAATHI_ALLOW_DEMO_RESET ?? "",
+      },
+      { organizationId: gate.organizationId, actorId: gate.userId },
+    );
     return fail(
       "Force reset is disabled in this deployment — set MEDISAATHI_ALLOW_DEMO_RESET=1 for a local demo, or send x-admin-token",
       403,
     );
   }
 
-  let patient = await db.patient.findFirst();
-  if (!patient) {
-    patient = await db.patient.create({
-      data: { name: "Asha (demo patient)", ageYears: 67, sex: "female", contexts: "heart_failure" },
-    });
-  }
+  // Same resolver as every other write path (SEC-002): the seeded plan is
+  // stamped with this organisation, and a cold clone gets its org minted here
+  // rather than at the first verify.
+  const principal = gate;
+  let patient = await ensureScopePatient(principal);
 
   const active = await db.therapyPlan.findFirst({ where: { patientId: patient.id, status: "active" } });
   if (active && !force) {
@@ -162,6 +172,6 @@ export async function POST(req: Request) {
     ],
   });
 
-  await audit("seed.demo", { planId: plan.id, forced: force });
+  await audit("seed.demo", { planId: plan.id, forced: force }, { organizationId: principal.organizationId, actorId: principal.userId });
   return ok({ seeded: true, planId: plan.id, patientId: patient.id });
 }

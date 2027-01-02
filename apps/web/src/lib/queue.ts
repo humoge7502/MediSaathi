@@ -14,6 +14,7 @@
  */
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
+import { approvalRecordHash } from "@/lib/approvals";
 
 export class PlanBlockedError extends Error {
   pending: number;
@@ -54,6 +55,7 @@ export type QueueStatus = {
     resolvedBrand: string | null;
     actor: string;
     note: string;
+    assignedToId: string | null;
     createdAt: Date;
     updatedAt: Date;
   }[];
@@ -171,7 +173,7 @@ export async function resolveQueueField(
   prescriptionId: string,
   fieldIndex: number,
   accepted: boolean,
-  opts: { resolvedBrand?: string | null; actor?: string; note?: string } = {}
+  opts: { resolvedBrand?: string | null; actor?: string; actorId?: string | null; note?: string } = {}
 ): Promise<{ replayed: boolean; error?: string }> {
   const row = await db.confirmQueueItem.findUnique({
     where: { prescriptionId_fieldIndex: { prescriptionId, fieldIndex } },
@@ -180,27 +182,67 @@ export async function resolveQueueField(
   if (row.state !== "pending") return { replayed: true };
 
   const toState = accepted ? "confirmed" : "rejected";
-  await db.$transaction([
-    db.confirmQueueItem.update({
-      where: { id: row.id },
+  // P5-30 approval receipt: same transaction as the resolution, receipt hash
+  // over the decision tuple. Organisational scope comes from the prescription's
+  // patient; an unowned legacy row records with a null organisation and is not
+  // visible through any organisation's approval list.
+  const decidedAt = new Date();
+  const decisionNote = opts.note ?? "human resolved the queued field";
+  const owner = await db.prescription.findUnique({
+    where: { id: prescriptionId },
+    select: { patient: { select: { organizationId: true } } },
+  });
+  const organizationId = owner?.patient?.organizationId ?? null;
+  const recordHash = approvalRecordHash({
+    prescriptionId,
+    fieldIndex,
+    decision: toState,
+    actorId: opts.actorId ?? null,
+    decidedAt,
+    note: decisionNote,
+  });
+  // The pending check above is a read; the claim itself must be atomic so two
+  // concurrent resolutions cannot both win (one confirmed, one rejected) and
+  // write two contradictory receipts. `updateMany` with `state: "pending"` is
+  // the compare-and-set: exactly one caller sees count 1; everyone else replays.
+  const won = await db.$transaction(async (tx) => {
+    const claim = await tx.confirmQueueItem.updateMany({
+      where: { id: row.id, state: "pending" },
       data: {
         state: toState,
         resolvedBrand: opts.resolvedBrand ?? null,
         actor: opts.actor ?? "pharmacist",
         note: opts.note ?? "",
       },
-    }),
-    db.queueTransition.create({
+    });
+    if (claim.count !== 1) return false;
+    await tx.queueTransition.create({
       data: {
         prescriptionId,
         fieldIndex,
         fromState: "pending",
         toState,
         actor: opts.actor ?? "pharmacist",
-        note: opts.note ?? "human resolved the queued field",
+        actorId: opts.actorId ?? null,
+        note: decisionNote,
       },
-    }),
-  ]);
+    });
+    await tx.approvalRecord.create({
+      data: {
+        organizationId,
+        prescriptionId,
+        fieldIndex,
+        decision: toState,
+        actorId: opts.actorId ?? null,
+        actorLabel: opts.actor ?? "pharmacist",
+        note: decisionNote,
+        decidedAt,
+        recordHash,
+      },
+    });
+    return true;
+  });
+  if (!won) return { replayed: true };
   return { replayed: false };
 }
 
@@ -229,6 +271,7 @@ export async function queueStatus(prescriptionId: string): Promise<QueueStatus> 
       resolvedBrand: r.resolvedBrand,
       actor: r.actor,
       note: r.note,
+      assignedToId: r.assignedToId,
       createdAt: r.createdAt,
       updatedAt: r.updatedAt,
     })),

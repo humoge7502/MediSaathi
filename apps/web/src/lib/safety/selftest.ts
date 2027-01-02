@@ -52,11 +52,10 @@ export const ENGINE_TEST_CASES: EngineTestCase[] = [
   },
   {
     id: "T05",
-    label: "Doxycycline for a child (contraindication)",
+    label: "Doxycycline declared for a child — population gate refuses",
     lines: ["Doxy-1 100 mg BD 5 days"],
     contexts: ["age_under_12"],
-    expect: "contraindication",
-    expectFinding: "Dental staining",
+    expect: "refused",
   },
   {
     id: "T06",
@@ -84,11 +83,10 @@ export const ENGINE_TEST_CASES: EngineTestCase[] = [
   },
   {
     id: "T09",
-    label: "Metformin in severe renal disease",
+    label: "Metformin in severe renal disease — population gate refuses",
     lines: ["Glycomet 500 mg TDS 30 days"],
     contexts: ["renal_severe"],
-    expect: "contraindication",
-    expectFinding: "Lactic acidosis",
+    expect: "refused",
   },
   {
     id: "T10",
@@ -147,11 +145,10 @@ export const ENGINE_TEST_CASES: EngineTestCase[] = [
   },
   {
     id: "T17",
-    label: "Warfarin in pregnancy",
+    label: "Warfarin in pregnancy — population gate refuses",
     lines: ["Warf 5 mg OD 30 days"],
     contexts: ["pregnancy"],
-    expect: "contraindication",
-    expectFinding: "Teratogenic",
+    expect: "refused",
   },
   {
     id: "T18",

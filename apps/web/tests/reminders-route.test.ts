@@ -20,6 +20,7 @@ import { execSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { servedPatient, createPatient } from "./helpers/fixtures";
 
 const dbDir = mkdtempSync(join(tmpdir(), "medisaathi-reminders-test-"));
 const dbUrl = `file:${join(dbDir, "test.db")}`;
@@ -39,8 +40,11 @@ beforeAll(async () => {
     env: { ...process.env, DATABASE_URL: dbUrl },
     stdio: "pipe",
   });
-  scope = (await db.patient.findFirst()) ?? (await db.patient.create({ data: { name: "Served", contexts: "" } }));
-  foreign = await db.patient.create({ data: { name: "Not served", contexts: "" } });
+  // SEC-002: the sentinel organisation must exist before a patient can point at
+  // it, and the served patient must be resolved through the same organisation
+  // filter the route uses. See tests/helpers/fixtures.ts.
+  scope = await servedPatient();
+  foreign = await createPatient({ name: "Not served" });
 }, 120_000);
 
 const { GET, POST } = await import("@/app/api/reminders/route");

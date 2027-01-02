@@ -19,6 +19,7 @@ import { execSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { servedPatient, createPatient } from "./helpers/fixtures";
 
 const dbDir = mkdtempSync(join(tmpdir(), "medisaathi-family-test-"));
 const dbUrl = `file:${join(dbDir, "test.db")}`;
@@ -38,6 +39,8 @@ let stranger: { id: string };
 const createdPlanIds: string[] = [];
 const createdEventIds: string[] = [];
 const createdLinkCodes: string[] = [];
+const createdForeignPatientIds: string[] = [];
+const createdForeignOrgIds: string[] = [];
 
 beforeAll(async () => {
   // 120s hook budget: `bunx` resolution plus a cold Prisma start can exceed
@@ -47,19 +50,20 @@ beforeAll(async () => {
     env: { ...process.env, DATABASE_URL: dbUrl },
     stdio: "pipe",
   });
-  // Every route here resolves "the patient" with an unfiltered `findFirst()`
-  // (single-tenant demo; TD-1 is the auth debt), and bun's test workers share
-  // one module registry — so a file that inserts its own first patient would
-  // not be the patient the route answers for. Resolve it the way the route
-  // does, and create one only when the database has none.
-  owner = (await db.patient.findFirst())
-    ?? (await db.patient.create({ data: { name: "Owner", contexts: "" } }));
-  stranger = await db.patient.create({ data: { name: "Stranger", contexts: "" } });
+  // Every route here resolves "the patient" through `scopeFor(principal)`,
+  // which filters on the principal's organisation, and bun's test workers share
+  // one module registry — so a file that inserted its own first patient would
+  // not be the patient the route answers for. `servedPatient()` resolves it the
+  // same way the route does, and mints the sentinel organisation the patient's
+  // required foreign key points at (SEC-002).
+  owner = await servedPatient();
+  stranger = await createPatient({ name: "Stranger" });
 }, 120_000);
 
 const { GET, POST } = await import("@/app/api/family/route");
+const { POST: revokePOST } = await import("@/app/api/family/revoke/route");
 const { POST: dosePOST } = await import("@/app/api/doses/action/route");
-const { familyCode } = await import("@/lib/join-code");
+const { familyCode, CODE_LENGTH, CODE_ENTROPY_BITS, CODE_ALPHABET } = await import("@/lib/join-code");
 const { db } = await import("@/lib/db");
 
 const URL = "http://localhost/api/family";
@@ -74,16 +78,31 @@ async function post(body: unknown) {
   return { status: res.status, json: await read(res) };
 }
 
-/** GET /api/family[?query]. */
-async function get(query = "") {
-  const res = await GET(new Request(`${URL}${query}`) as unknown as Parameters<typeof GET>[0]);
+/** GET /api/family; the optional code is the bearer credential, never a query. */
+async function get(query = "", code?: string) {
+  const headers: Record<string, string> = {};
+  if (code) headers.authorization = `Bearer ${code}`;
+  const res = await GET(new Request(`${URL}${query}`, { headers }) as unknown as Parameters<typeof GET>[0]);
   return { status: res.status, json: await read(res) };
+}
+
+async function revoke(body: unknown) {
+  const res = await revokePOST(new Request(`${URL}/revoke`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  }) as unknown as Parameters<typeof revokePOST>[0]);
+  return {
+    status: res.status,
+    json: (await res.json()) as { ok: boolean; error?: string; data?: { revoked?: boolean } },
+  };
 }
 
 const read = async (res: Response) => (await res.json()) as {
   ok: boolean;
   error?: string;
   data?: {
+    patient?: { name: string; contexts: string } | null;
     joinCode?: string | null;
     links?: { id: string; caregiverName: string; relation: string; hint?: string; code?: string }[];
     events?: { id: string; acknowledged: boolean }[];
@@ -91,10 +110,13 @@ const read = async (res: Response) => (await res.json()) as {
 };
 
 describe("the join code", () => {
-  test("is six symbols from the read-aloud alphabet, and not a biased draw", () => {
+  test("is 26 symbols from the read-aloud alphabet, at least 128 bits, and not a biased draw", () => {
     const codes = Array.from({ length: 200 }, () => familyCode());
+    expect(CODE_LENGTH).toBe(26);
+    expect(CODE_ENTROPY_BITS).toBeGreaterThanOrEqual(128);
+    const codeShape = new RegExp(`^[${CODE_ALPHABET}]{${CODE_LENGTH}}$`);
     for (const c of codes) {
-      expect(c).toMatch(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/);
+      expect(c).toMatch(codeShape);
     }
     // 200 draws from a ~30-bit space: a repeat means the generator is not
     // drawing independently (a seeded PRNG, a constant, ...).
@@ -139,8 +161,8 @@ describe("a read path never returns a live code", () => {
     const invited = await post({ caregiverName: "Asha", relation: "spouse" });
     const code = invited.json.data!.joinCode as string;
 
-    for (const query of ["", `?code=${code}`]) {
-      const view = await get(query);
+    for (const authCode of [undefined, code]) {
+      const view = await get("", authCode);
       expect(view.json.ok).toBe(true);
       expect(view.json.data!.joinCode).toBeUndefined();
       expect(view.json.data!.links!.every((l) => l.code === undefined)).toBe(true);
@@ -162,18 +184,154 @@ describe("a read path never returns a live code", () => {
   test("minting discloses once; a re-read of the same circle never repeats it", async () => {
     const minted = await post({ caregiverName: "Priya", relation: "daughter" });
     const code = minted.json.data!.joinCode as string;
-    expect(code).toMatch(/^[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{6}$/);
+    expect(code).toMatch(new RegExp(`^[${CODE_ALPHABET}]{${CODE_LENGTH}}$`));
     for (let i = 0; i < 3; i++) expect(JSON.stringify((await get()).json)).not.toContain(code);
     // ... and the link still works, which is the point of the credential.
-    expect((await get(`?code=${code}`)).json.ok).toBe(true);
+    expect((await get("", code)).json.ok).toBe(true);
   });
 });
 
-describe("an unknown or malformed code is refused, and never a 500", () => {
+describe("the credential transport is bearer-only", () => {
+  test("a code in the URL is refused, even alongside a valid header", async () => {
+    const linked = await post({ caregiverName: "URL Refused", relation: "family" });
+    const code = linked.json.data!.joinCode as string;
+    createdLinkCodes.push(code);
+    expect((await get(`?code=${code}`)).status).toBe(400);
+    expect((await get(`?code=${code}`, code)).status).toBe(400);
+    expect((await get("", code)).status).toBe(200);
+  });
+});
+
+describe("an unknown or malformed bearer code is refused, and never a 500", () => {
   test("regexp-checked before any lookup", async () => {
-    expect((await get("?code=QQQQQQ")).status).toBe(403);
-    expect((await get("?code=%27%3B--")).status).toBe(403);
-    expect((await get("?code=short")).status).toBe(403);
+    for (const bad of ["A".repeat(CODE_LENGTH), "';--", "short", `${"A".repeat(CODE_LENGTH - 1)}!`]) {
+      expect((await get("", bad)).status).toBe(403);
+    }
+  });
+});
+
+describe("legacy six-symbol codes are retired", () => {
+  test("a short legacy code is rejected and hidden from the active circle", async () => {
+    const code = Array.from(
+      { length: 6 },
+      () => CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)],
+    ).join("");
+    createdLinkCodes.push(code);
+    await db.caregiverLink.create({
+      data: {
+        patientId: owner.id,
+        caregiverName: "Legacy relative",
+        relation: "family",
+        code,
+      },
+    });
+    expect((await get("", code)).status).toBe(403);
+    const view = await get();
+    expect(view.json.data!.links!.some((l) => l.caregiverName === "Legacy relative")).toBe(false);
+  });
+});
+
+describe("a join code resolves the patient it was minted for", () => {
+  test("a code for another clinic's patient returns that patient, not the default org's first patient", async () => {
+    const other = await createPatient({ name: "Meera (other clinic)", organizationId: "org_family_other" });
+    createdForeignPatientIds.push(other.id);
+    createdForeignOrgIds.push("org_family_other");
+    const event = await db.escalationEvent.create({
+      data: { patientId: other.id, kind: "manual", severity: "info", message: "other clinic event" },
+    });
+    createdEventIds.push(event.id);
+    const ownerEvent = await db.escalationEvent.create({
+      data: { patientId: owner.id, kind: "manual", severity: "info", message: "default clinic event" },
+    });
+    createdEventIds.push(ownerEvent.id);
+    const code = familyCode();
+    createdLinkCodes.push(code);
+    await db.caregiverLink.create({
+      data: { patientId: other.id, caregiverName: "Meera's son", relation: "son", code },
+    });
+
+    const view = await get("", code);
+    expect(view.status).toBe(200);
+    expect(view.json.data!.patient!.name).toBe("Meera (other clinic)");
+    expect(view.json.data!.events!.some((e) => e.id === event.id)).toBe(true);
+    expect(view.json.data!.events!.some((e) => e.id === ownerEvent.id)).toBe(false);
+  });
+
+  test("a code from another clinic acknowledges and audits against that clinic, not the caller's", async () => {
+    const other = await createPatient({ name: "Kabir (other clinic)", organizationId: "org_family_other2" });
+    createdForeignPatientIds.push(other.id);
+    createdForeignOrgIds.push("org_family_other2");
+    const event = await db.escalationEvent.create({
+      data: { patientId: other.id, kind: "dose_checkin", severity: "moderate", message: "needs acknowledgement" },
+    });
+    createdEventIds.push(event.id);
+    const code = familyCode();
+    createdLinkCodes.push(code);
+    await db.caregiverLink.create({
+      data: { patientId: other.id, caregiverName: "Kabir's daughter", relation: "daughter", code },
+    });
+
+    const res = await post({ action: "acknowledge_by_code", eventId: event.id, code });
+    expect(res.json.ok).toBe(true);
+    expect((await db.escalationEvent.findUnique({ where: { id: event.id } }))!.acknowledged).toBe(true);
+    const auditRow = await db.auditLog.findFirst({
+      where: { action: "family.acknowledged_by_caregiver" },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(auditRow?.organizationId).toBe("org_family_other2");
+    expect(auditRow?.actorId).toBe(null);
+    expect(auditRow?.metaJson).not.toContain(code);
+  });
+});
+
+describe("revocation kills the credential", () => {
+  test("revoking a link refuses its code for read and acknowledgement, hides it, and audits without the code", async () => {
+    const linked = await post({ caregiverName: "Revoke Me", relation: "family" });
+    const code = linked.json.data!.joinCode as string;
+    createdLinkCodes.push(code);
+    const row = (await db.caregiverLink.findUnique({ where: { code } }))!;
+    expect((await get("", code)).status).toBe(200);
+    const event = await db.escalationEvent.create({
+      data: { patientId: owner.id, kind: "manual", severity: "info", message: "revocation ack check" },
+    });
+    createdEventIds.push(event.id);
+    expect((await get()).json.data!.links!.some((l) => l.id === row.id)).toBe(true);
+
+    const res = await revoke({ linkId: row.id });
+    expect(res.status).toBe(200);
+    expect(res.json.data?.revoked).toBe(true);
+    expect((await db.caregiverLink.findUnique({ where: { id: row.id } }))!.revokedAt).not.toBeNull();
+    expect((await get("", code)).status).toBe(403);
+    const ack = await post({ action: "acknowledge_by_code", eventId: event.id, code });
+    expect(ack.status).toBe(403);
+    expect((await db.escalationEvent.findUnique({ where: { id: event.id } }))!.acknowledged).toBe(false);
+    expect((await get()).json.data!.links!.some((l) => l.id === row.id)).toBe(false);
+
+    const auditRow = await db.auditLog.findFirst({
+      where: { action: "family.revoked" },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(auditRow).not.toBeNull();
+    expect(auditRow!.organizationId).toBe((await db.patient.findUnique({ where: { id: owner.id } }))!.organizationId);
+    expect(auditRow!.metaJson).not.toContain(code);
+    expect((await revoke({ linkId: row.id })).status).toBe(404);
+  });
+
+  test("a link belonging to another patient is 404 and stays live", async () => {
+    const code = familyCode();
+    createdLinkCodes.push(code);
+    const foreign = await db.caregiverLink.create({
+      data: { patientId: stranger.id, caregiverName: "Stranger's son", relation: "son", code },
+    });
+    const res = await revoke({ linkId: foreign.id });
+    expect(res.status).toBe(404);
+    expect((await db.caregiverLink.findUnique({ where: { id: foreign.id } }))!.revokedAt).toBeNull();
+    expect((await get("", code)).status).toBe(200);
+  });
+
+  test("a malformed linkId is a 400", async () => {
+    expect((await revoke({ linkId: "bad" })).status).toBe(400);
+    expect((await revoke({})).status).toBe(400);
   });
 });
 
@@ -292,7 +450,7 @@ describe("a guardrail skip reaches the circle", () => {
     const link = await post({ caregiverName: "Sunita", relation: "daughter" });
     const code = link.json.data!.joinCode as string;
     createdLinkCodes.push(code);
-    const view = await get(`?code=${code}`);
+    const view = await get("", code);
     expect(view.json.data!.events!.some((e) => e.id === event!.id)).toBe(true);
 
     // The protected dose cannot be taken afterwards — it is persisted as skipped.
@@ -332,6 +490,79 @@ describe("a guardrail skip reaches the circle", () => {
   });
 });
 
+describe("dose actions are atomic under concurrent requests", () => {
+  test("concurrent taken and skipped: exactly one wins, one escalation event", async () => {
+    const plan = await db.therapyPlan.create({
+      data: {
+        patientId: owner.id,
+        status: "archived",
+        label: "concurrency fixture",
+        medications: {
+          create: [{
+            brand: "Amlopin 5", molecule: "amlodipine", doseMg: 5, frequencyCode: "OD",
+            timesJson: JSON.stringify(["09:00"]), durationDays: 7,
+            doses: { create: [{ scheduledAt: new Date(Date.now() - 3600_000), status: "pending" }] },
+          }],
+        },
+      },
+      include: { medications: { include: { doses: true } } },
+    });
+    createdPlanIds.push(plan.id);
+    const dose = plan.medications[0].doses[0];
+    const before = await db.escalationEvent.count({ where: { patientId: owner.id } });
+
+    const request = (action: string) => dosePOST(new Request("http://localhost/api/doses/action", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ doseId: dose.id, action }),
+    }) as unknown as Parameters<typeof dosePOST>[0]);
+    const responses = await Promise.all([request("taken"), request("skipped")]);
+    const payloads = await Promise.all(responses.map((r) => r.json() as Promise<{ data: { status: string } }>));
+    const statuses = payloads.map((p) => p.data.status).sort();
+    expect(statuses).toEqual(["already_acted", "updated"]);
+    expect(await db.escalationEvent.count({ where: { patientId: owner.id } })).toBe(before + 1);
+    expect((await db.dose.findUnique({ where: { id: dose.id } }))!.actedAt).not.toBe(null);
+  });
+
+  test("concurrent 'taken' on a guardrail-skip dose: one guarded, one already_acted, one event", async () => {
+    const plan = await db.therapyPlan.create({
+      data: {
+        patientId: owner.id,
+        status: "archived",
+        label: "guardrail concurrency fixture",
+        medications: {
+          create: [{
+            brand: "Amlopin 5", molecule: "amlodipine", doseMg: 5, frequencyCode: "BD",
+            timesJson: JSON.stringify(["08:00", "20:00"]), durationDays: 7,
+            doses: {
+              create: [
+                { scheduledAt: new Date(Date.now() - 7 * 3600_000), status: "pending" },
+                { scheduledAt: new Date(Date.now() + 2 * 3600_000), status: "pending" },
+              ],
+            },
+          }],
+        },
+      },
+      include: { medications: { include: { doses: true } } },
+    });
+    createdPlanIds.push(plan.id);
+    const [late] = plan.medications[0].doses.slice().sort((a, b) => a.scheduledAt.getTime() - b.scheduledAt.getTime());
+    const before = await db.escalationEvent.count({ where: { patientId: owner.id } });
+
+    const request = () => dosePOST(new Request("http://localhost/api/doses/action", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ doseId: late.id, action: "taken" }),
+    }) as unknown as Parameters<typeof dosePOST>[0]);
+    const responses = await Promise.all([request(), request()]);
+    const payloads = await Promise.all(responses.map((r) => r.json() as Promise<{ data: { status: string } }>));
+    const statuses = payloads.map((p) => p.data.status).sort();
+    expect(statuses).toEqual(["already_acted", "guarded"]);
+    expect(await db.escalationEvent.count({ where: { patientId: owner.id } })).toBe(before + 1);
+    expect((await db.dose.findUnique({ where: { id: late.id } }))!.status).toBe("skipped");
+  });
+});
+
 afterAll(async () => {
   // See the note on `createdPlanIds`: these rows are this file's debt to pay.
   const meds = await db.medication.findMany({ where: { planId: { in: createdPlanIds } }, select: { id: true } });
@@ -340,4 +571,6 @@ afterAll(async () => {
   await db.therapyPlan.deleteMany({ where: { id: { in: createdPlanIds } } });
   await db.escalationEvent.deleteMany({ where: { id: { in: createdEventIds } } });
   await db.caregiverLink.deleteMany({ where: { code: { in: createdLinkCodes } } });
+  await db.patient.deleteMany({ where: { id: { in: createdForeignPatientIds } } });
+  await db.organization.deleteMany({ where: { id: { in: createdForeignOrgIds } } });
 });

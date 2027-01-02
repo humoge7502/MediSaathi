@@ -1,12 +1,19 @@
 /** The family join code: the only credential on the caregiver surface.
  *
  *  Whoever presents it reads a relative's medication escalations, so it is
- *  drawn uniformly (no modulo bias), from an alphabet that survives being read
- *  aloud over the phone, and it is never logged or echoed in full.
+ *  drawn uniformly (no modulo bias), from a read-aloud alphabet, and never
+ *  logged or echoed in full. It is a 26-symbol opaque token: 26 × log2(31) =
+ *  128.9 bits, because the former six-symbol code had only about 29.7 bits.
+ *
+ *  Legacy six-symbol codes are intentionally retired: current routes require
+ *  CODE_LENGTH symbols in an Authorization: Bearer header, so existing short
+ *  links must be reissued. The rows themselves are retained (and hidden from
+ *  the active-circle view) rather than deleting data.
  */
 
 export const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no I/O/0/1
-export const CODE_LENGTH = 6;
+export const CODE_LENGTH = 26;
+export const CODE_ENTROPY_BITS = CODE_LENGTH * Math.log2(CODE_ALPHABET.length);
 export const CODE_RE = new RegExp(`^[${CODE_ALPHABET}]{${CODE_LENGTH}}$`);
 
 /** `b % 31` over a Uint32 is not uniform — 2^32 is not a multiple of the
@@ -28,7 +35,9 @@ export function familyCode(): string {
   return out;
 }
 
-/** Log enough to match an audit row to a link, never enough to re-use it. */
+/** Log a short fixed prefix to match an audit row to a link, never enough to
+ *  re-use it. Fixed width keeps the UI and audit hint compact despite the
+ *  longer token. */
 export function codeHint(code: string): string {
-  return `${code.slice(0, 2)}${"•".repeat(code.length - 2)}`;
+  return `${code.slice(0, 2)}${"•".repeat(4)}`;
 }

@@ -10,8 +10,11 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, post, type FamilyPayload } from "@/lib/client";
+import { CODE_LENGTH } from "@/lib/join-code";
 import { Skeleton, SkeletonCard, SkeletonHeading, SkeletonRows } from "@/components/ui/skeleton";
 import { AlertLine, StatusLine } from "@/components/ui/status-line";
+
+const CODE_MASK = "•".repeat(CODE_LENGTH);
 
 export function FamilyPanel({ refreshKey }: { refreshKey: number }) {
   const [data, setData] = useState<FamilyPayload | null>(null);
@@ -38,13 +41,20 @@ export function FamilyPanel({ refreshKey }: { refreshKey: number }) {
   const [reload, setReload] = useState(0);
   useEffect(() => {
     const seq = ++loadSeq.current;
-    const query = viewerCode ? `?code=${encodeURIComponent(viewerCode)}` : "";
-    api<FamilyPayload>(`/api/family${query}`)
+    api<FamilyPayload>(
+      "/api/family",
+      viewerCode ? { headers: { Authorization: `Bearer ${viewerCode}` } } : undefined,
+    )
       .then((d) => {
         if (seq === loadSeq.current) setData(d);
       })
-      .catch(() => {
-        if (seq === loadSeq.current) setData(null);
+      .catch((e) => {
+        if (seq !== loadSeq.current) return;
+        setData(null);
+        if (viewerCode) {
+          setErr(e instanceof Error ? e.message : "Invalid family code");
+          setViewerCode(null);
+        }
       });
   }, [refreshKey, viewerCode, reload]);
 
@@ -86,9 +96,25 @@ export function FamilyPanel({ refreshKey }: { refreshKey: number }) {
     }
   }
 
+  async function revoke(linkId: string, caregiverName: string) {
+    setBusy(true);
+    setMsg(null);
+    setErr(null);
+    setFreshCode(null);
+    try {
+      await post("/api/family/revoke", { linkId });
+      setMsg(`Caregiver access revoked for ${caregiverName}. Their code no longer works.`);
+      setReload((n) => n + 1);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Could not revoke caregiver access");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function openWithCode(e: FormEvent) {
     e.preventDefault();
-    const code = joinInput.trim().toUpperCase();
+    const code = joinInput.replace(/\s+/g, "").toUpperCase();
     if (!code) return;
     setMsg(null);
     setErr(null);
@@ -139,7 +165,7 @@ export function FamilyPanel({ refreshKey }: { refreshKey: number }) {
           <p className="vy-eyebrow">{isCaregiver ? "Caregiver view" : "Family circle"}</p>
           {isCaregiver ? (
             <>
-              <p className="vy-serif mt-2 text-2xl tracking-[0.25em]" style={{ color: "var(--vy-pine-ink)" }}>{viewerCode}</p>
+              <p className="vy-serif mt-2 break-all text-lg leading-relaxed tracking-[0.08em]" style={{ color: "var(--vy-pine-ink)" }}>{viewerCode}</p>
               <p className="mt-2 text-sm text-muted-foreground">You are reading this circle with an invite code. The feed and today&apos;s adherence are open to you; acknowledgements stay with the patient.</p>
               <button
                 onClick={leaveCaregiverView}
@@ -150,7 +176,7 @@ export function FamilyPanel({ refreshKey }: { refreshKey: number }) {
             </>
           ) : data.links.length > 0 ? (
             <>
-              <p className="vy-serif mt-2 text-4xl tracking-[0.3em]" style={{ color: "var(--vy-pine-ink)" }}>{freshCode ?? "••••••"}</p>
+              <p className="vy-serif mt-2 break-all text-2xl leading-relaxed tracking-[0.15em]" style={{ color: "var(--vy-pine-ink)" }}>{freshCode ?? CODE_MASK}</p>
               <p className="mt-2 text-sm text-muted-foreground">
                 {freshCode
                   ? "This code is shown once, right now, and never again by this app — write it down or send it before you leave the page. Their view shows the live escalation feed and today's adherence."
@@ -194,9 +220,20 @@ export function FamilyPanel({ refreshKey }: { refreshKey: number }) {
               {data.links.length > 0 && (
                 <ul className="mt-3 space-y-1">
                   {data.links.map((l) => (
-                    <li key={l.id} className="flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
+                    <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                       <span>{l.caregiverName} · {l.relation}</span>
-                      {l.hint && <span className="vy-numeral tracking-[0.2em]">{l.hint}</span>}
+                      <span className="flex items-center gap-2">
+                        {l.hint && <span className="vy-numeral tracking-[0.2em]">{l.hint}</span>}
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void revoke(l.id, l.caregiverName)}
+                          aria-label={`Revoke caregiver access for ${l.caregiverName}`}
+                          className="rounded-full border px-3 py-1 text-xs transition-colors hover:bg-secondary disabled:opacity-40"
+                        >
+                          Revoke
+                        </button>
+                      </span>
                     </li>
                   ))}
                 </ul>
@@ -210,9 +247,9 @@ export function FamilyPanel({ refreshKey }: { refreshKey: number }) {
             <input
               value={joinInput}
               onChange={(e) => setJoinInput(e.target.value)}
-              placeholder="6-character invite"
+              placeholder="26-character invite"
               aria-label="Family join code"
-              maxLength={8}
+              maxLength={CODE_LENGTH * 2}
               className="vy-numeral min-w-0 flex-1 rounded-lg border bg-background px-3 py-2 text-sm uppercase tracking-[0.2em] outline-none focus:ring-2 focus:ring-[color:var(--ring)]"
             />
             <button

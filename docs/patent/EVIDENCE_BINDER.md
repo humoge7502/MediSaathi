@@ -8,10 +8,10 @@ that reads as a legal conclusion requires review by a registered patent professi
 
 ## 0. Provenance of this binder
 
-- engine git SHA: `6a56dec-dirty`
+- engine git SHA: `d27810b-dirty`
 - dataset snapshot id: `a136fa96a4088d0c`
-- cross-engine parity corpus `eval/parity/golden.json` sha256: `48a134f9a70e864dd5716871bf71d95494d4bbf92cd62d0575a6bb4d74aa818e`
-- generated: 2026-12-26T08:39:00+00:00
+- cross-engine parity corpus `eval/parity/golden.json` sha256: `fa991d2661b92e5e018f3d364d181772a8a7c0566601062639eca36aa74bf45a`
+- generated: 2026-12-27T11:34:40+00:00
 - archived runs referenced: 83
 
 All eight experiments have an archived run; no gaps.

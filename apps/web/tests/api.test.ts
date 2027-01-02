@@ -21,7 +21,7 @@ const dbDir = mkdtempSync(join(tmpdir(), "medisaathi-test-"));
 const dbUrl = `file:${join(dbDir, "test.db")}`;
 process.env.DATABASE_URL = dbUrl;
 
-beforeAll(() => {
+beforeAll(async () => {
   // Test-isolation bootstrapping only: a throwaway tmpdir DB. Production
   // schema changes go through `prisma migrate` (audit MS-05).
   // 120s hook budget: `bunx` binary resolution plus a cold Prisma start can
@@ -31,6 +31,20 @@ beforeAll(() => {
     cwd: join(__dirname, ".."),
     env: { ...process.env, DATABASE_URL: dbUrl },
     stdio: "pipe",
+  });
+  // These route scenarios are about a clean adult. The production bootstrap
+  // patient carries a stored heart-failure context, which is now correctly
+  // applied to verification; do not rely on an undeclared/empty fixture by
+  // accident. Other suites create their own profiles as needed.
+  await db.organization.create({ data: { id: "org_demo", name: "API test clinic" } });
+  await db.patient.create({
+    data: {
+      organizationId: "org_demo",
+      name: "API clean adult",
+      ageYears: 30,
+      sex: "female",
+      contexts: "",
+    },
   });
 }, 120_000);
 
@@ -56,6 +70,7 @@ mock.module("@/lib/ai/extraction", () => ({
 }));
 
 // bun's mock.module is hoisted; route modules must be imported AFTER it.
+const { db } = await import("@/lib/db");
 const verifyPOST = (await import("@/app/api/verify/route")).POST;
 const plansPOST = (await import("@/app/api/plans/route")).POST;
 const plansGET = (await import("@/app/api/plans/route")).GET;
@@ -105,7 +120,11 @@ describe("POST /api/verify (safety plane over sealed perception)", () => {
     expect(b.ok).toBe(false);
   });
 
-  test("declared context reaches the plane: doxycycline + child -> contraindication", async () => {
+  test("declared context reaches the plane: doxycycline + child -> refused (population gate)", async () => {
+    // Hazard H-09: a declared child is outside the validated population, so the
+    // plane refuses BEFORE screening — no interaction, contraindication or dose
+    // assessment is presented. Before the gate this returned "contraindication"
+    // (the doxycycline dental-staining rule); the gate now answers first.
     const res = await verifyPOST(
       jsonReq("http://localhost/api/verify", {
         text: "Doxy-1 100 mg BD 5 days",
@@ -113,7 +132,7 @@ describe("POST /api/verify (safety plane over sealed perception)", () => {
       })
     );
     const b = await body(res);
-    expect(b.data!.verdict).toBe("contraindication");
+    expect(b.data!.verdict).toBe("refused");
   });
 });
 
@@ -187,11 +206,11 @@ describe("plan lifecycle (verify -> plan -> doses -> guardrail)", () => {
 });
 
 describe("family circle", () => {
-  test("linking a caregiver returns a 6-char CSPRNG join code", async () => {
+  test("linking a caregiver returns a 26-char CSPRNG join code", async () => {
     const res = await familyPOST(jsonReq("http://localhost/api/family", { caregiverName: "Ravi", relation: "son" }));
     const b = await body(res);
     expect(b.ok).toBe(true);
-    expect(b.data!.joinCode as string).toMatch(/^[A-Z2-9]{6}$/);
+    expect(b.data!.joinCode as string).toMatch(/^[A-Z2-9]{26}$/);
   });
 
   test("malformed eventId is rejected before any lookup", async () => {

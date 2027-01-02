@@ -53,7 +53,7 @@ function mapVerdict(v: VerdictKind): GoldenCase["expect"] {
 
 const goldenUrl = new URL("./golden.json", import.meta.url);
 
-export const PARITY_VERSION = 12;
+export const PARITY_VERSION = 13;
 
 export const GOLDEN: GoldenFile = JSON.parse(await Bun.file(goldenUrl).text());
 

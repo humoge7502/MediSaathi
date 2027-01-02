@@ -467,10 +467,12 @@ test.describe("axe in the scheme that could never be reached", () => {
     const panels = [
       { tab: "Verify", anchor: page.locator("#rx-text"), click: false },
       { tab: "Review", anchor: page.getByText("Pharmacist review console"), click: true },
+      { tab: "Patients", anchor: page.getByRole("heading", { name: "Patient registry" }), click: true },
       { tab: "Insights", anchor: page.getByText("Adherence (14d)"), click: true },
       { tab: "Copilot", anchor: page.getByRole("textbox", { name: "Ask the copilot" }), click: true },
       { tab: "Family", anchor: page.getByText("Escalation law"), click: true },
       { tab: "Evidence", anchor: page.getByText("Deterministic safety engine — self-test"), click: true },
+      { tab: "Account", anchor: page.getByRole("heading", { name: "Change password" }), click: true },
     ];
 
     const findings: Array<{ tab: string; id: string; impact: unknown; nodes: unknown[] }> = [];

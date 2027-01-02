@@ -165,6 +165,10 @@ export function post<T>(path: string, body: unknown): Promise<T> {
   return api<T>(path, { method: "POST", body: JSON.stringify(body) });
 }
 
+export function patch<T>(path: string, body: unknown): Promise<T> {
+  return api<T>(path, { method: "PATCH", body: JSON.stringify(body) });
+}
+
 export const SAMPLE_RX: { id: string; label: string; text: string; contexts: string[] }[] = [
   {
     id: "clean",

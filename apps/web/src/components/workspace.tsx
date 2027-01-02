@@ -17,15 +17,21 @@ const CopilotPanel = dynamic(() => import("@/components/app/copilot").then((m) =
 const FamilyPanel = dynamic(() => import("@/components/app/family").then((m) => m.FamilyPanel));
 const EvidencePanel = dynamic(() => import("@/components/app/evidence").then((m) => m.EvidencePanel));
 const ReviewConsole = dynamic(() => import("@/components/app/console").then((m) => m.ReviewConsole));
+const TeamPanel = dynamic(() => import("@/components/app/team").then((m) => m.TeamPanel));
+const PatientsPanel = dynamic(() => import("@/components/app/patients").then((m) => m.PatientsPanel));
+const AccountPanel = dynamic(() => import("@/components/app/account").then((m) => m.AccountPanel));
 
 const TABS = [
   { id: "verify", label: "Verify" },
   { id: "review", label: "Review" },
+  { id: "team", label: "Team" },
+  { id: "patients", label: "Patients" },
   { id: "today", label: "Today" },
   { id: "insights", label: "Insights" },
   { id: "copilot", label: "Copilot" },
   { id: "family", label: "Family" },
   { id: "evidence", label: "Evidence" },
+  { id: "account", label: "Account" },
 ] as const;
 
 export type TabId = (typeof TABS)[number]["id"];
@@ -152,11 +158,14 @@ export function Workspace({
       <div key={tab} className="vy-enter mt-6">
         {tab === "verify" && <VerifyPanel onPlanStarted={refresh} />}
         {tab === "review" && <ReviewConsole />}
+        {tab === "team" && <TeamPanel />}
+        {tab === "patients" && <PatientsPanel />}
         {tab === "today" && <TodayPanel refreshKey={refreshKey} />}
         {tab === "insights" && <InsightsPanel refreshKey={refreshKey} />}
         {tab === "copilot" && <CopilotPanel />}
         {tab === "family" && <FamilyPanel refreshKey={refreshKey} />}
         {tab === "evidence" && <EvidencePanel />}
+        {tab === "account" && <AccountPanel />}
       </div>
 
       <p className="mt-8 text-center text-xs text-muted-foreground">

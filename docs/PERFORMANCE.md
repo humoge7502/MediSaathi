@@ -312,3 +312,43 @@ next optimization target — the panels are already code-split.)
 - The one external-call path (live vision) is schema-constrained, temp-0, one
   retry, and counted on failure — failures are observable without adding a
   retry storm.
+
+## Re-run 2026-12-31 — P7-5 (accessibility suites + API bench, both transports)
+
+Same Windows host as every number above. The API tier ran with
+`MEDISAATHI_API_AUTH_DEV_OPEN=1` (the documented local/test escape; it skips the
+P3-3 bearer check) and wrote ~4,920 synthetic rows to the default store during
+the run (21,070 -> 25,990 rows, 106.6 MB at end).
+
+**Command:** `python tools/bench.py --requests 400 --transport both --json`
+(400 requests and 10 warm-ups per endpoint, the same nine endpoints).
+
+| Endpoint | asgi p50 | live p50 | asgi p95 | live p95 | asgi p99 | live p99 |
+|---|---|---|---|---|---|---|
+| GET /healthz | 0.998 ms | 2.219 ms | 1.406 | 3.999 | 1.573 | 5.363 |
+| GET /metrics (verdict tally, O(kinds)) | 1.024 ms | 2.228 ms | 1.321 | 3.399 | 1.541 | 3.899 |
+| GET /formulary/search?q=par | 1.600 ms | 3.005 ms | 2.392 | 5.087 | 2.663 | 6.584 |
+| POST /prescriptions RX-001 | 3.868 ms | 5.717 ms | 5.641 | 8.320 | 21.875 | 27.179 |
+| POST /prescriptions RX-002 | 3.883 ms | 5.893 ms | 7.968 | 9.127 | 23.948 | 29.539 |
+| POST /prescriptions RX-004 | 4.254 ms | 5.648 ms | 6.565 | 8.693 | 25.524 | 27.307 |
+| POST /prescriptions RX-008 | 4.029 ms | 5.380 ms | 6.352 | 8.441 | 24.122 | 24.268 |
+| POST /prescriptions RX-009 | 3.478 ms | 4.494 ms | 5.875 | 7.672 | 11.412 | 15.261 |
+| POST /prescriptions RX-012 | 2.370 ms | 3.469 ms | 3.975 | 6.301 | 10.338 | 8.093 |
+
+Transport floor and framework overhead this run: bare ASGI noop p50 0.207 ms
+(asgi) / 1.182 ms (live); `/healthz` p50 0.998 / 2.219; so the socket hop is
+~1.22 ms and the framework's own cost ~0.79 ms (asgi) / ~1.04 ms (live).
+
+These numbers are lower than the 2026-10-27 table (`/healthz` asgi p50 1.984 ->
+0.998 ms; POST p50 9.9-12.0 -> 2.4-4.3 ms) on a store three times larger — the
+host was quieter; this is a run-to-run comparison on one machine, not a claim
+about deployed latency. The budgets above are unchanged and still met.
+
+**Accessibility re-run (same day, after the P5-19 change):**
+`bunx playwright test e2e/product.spec.ts e2e/accessibility.spec.ts
+e2e/wcag22.spec.ts e2e/theme.spec.ts` — **50 passed** (17 product journeys, 5
+light axe scans plus the status-message and placeholder gates, 3 dark axe scans
+over 8 dark surfaces, 6 theme-rendering gates, 14 WCAG 2.2 geometry gates);
+with `e2e/team.spec.ts` added, **51 passed**. No serious/critical axe
+violations; no reflow overflow at 320 px; target-size and focus gates hold.
+

@@ -10,7 +10,7 @@ PY ?= python3
 API_DIR := apps/api
 WEB_DIR := apps/web
 
-.PHONY: setup test lint eval ablation audit data-check claims-check demo-check bake-judge run parity parity-py experiments experiments-quick evidence binder web web-build web-typecheck web-selftest web-test web-check web-e2e db-push docker container-pins prove-atomicity bench clean
+.PHONY: data-room-check env-reference-check retention-report setup test lint eval ablation audit data-check claims-check release-gate demo-check bake-judge run parity parity-py experiments experiments-quick evidence binder web web-build web-typecheck web-selftest web-test web-check web-e2e db-push docker container-pins prove-atomicity bench clean
 
 setup:            ## install contracts + api (editable) and dev deps
 	cd packages/contracts && $(PY) -m pip install -e . -q
@@ -41,9 +41,25 @@ data-check:       ## derived-data gates: one identity per drug, no brand keyed t
 	$(PY) tools/build_dose_caps.py --check
 	$(PY) tools/build_web_dataset.py --check
 	$(PY) tools/build_corpus.py --verify
+	$(PY) tools/check_dataset_approval.py --structural-only
+	$(PY) tools/build_rule_registry.py --check
+	$(PY) tools/check_rule_registry.py --structural-only
+	$(PY) tools/build_strata_register.py --check
+
+retention-report: ## read-only data-age inventory of the product database (never deletes; docs/DATA_RETENTION.md)
+	$(PY) tools/retention_report.py
+
+env-reference-check: ## environment-reference register: every MEDISAATHI_*/NEXT_PUBLIC_* in the code is listed, and the doc is a fresh render (P5-26)
+	$(PY) tools/build_env_reference.py --check
+
+data-room-check:  ## investor data-room index: every backticked location exists, no-path rows say ABSENT, the completeness summary equals a recount of its rows (P10-4)
+	$(PY) tools/check_data_room_index.py
 
 claims-check:     ## re-derive every documented suite count from a real run (TD-16's remainder): bun test + pytest, then each doc site that quotes them
 	$(PY) tools/check_claims.py --tier all
+
+release-gate:     ## the one command before a release: commercial dataset gate + commercial rule-approval gate + provenance freshness (fails today, by design: 7 datasets blocked, 23 rule families draft, T6 = 0)
+	$(PY) tools/release_gate.py
 
 parity:           ## cross-engine parity gate (ADR-0012/MED-015): both planes must agree on every case in the shared golden corpus (needs bun)
 	$(MAKE) -s parity-py

@@ -1,5 +1,5 @@
 {
-  "created_at": "2026-12-26T08:37:57+00:00",
+  "created_at": "2026-12-27T11:41:56+00:00",
   "files": {
     "data/brands.csv": {
       "bytes": 329399,
@@ -38,8 +38,8 @@
       "sha256": "bb647840c912d57bd4cf273e3c1813996992011aecae12ad72771ac67975ae26"
     },
     "data/interactions.csv": {
-      "bytes": 2399592,
-      "sha256": "fbdf9d08f533aaaf78002f2d6a3a44eee72d28cb78d5f7271dcfb17fa09a5af8"
+      "bytes": 2399608,
+      "sha256": "7a10d8a96e36aaa544bdf30007584bb8f63852fcd07cd93c6ce53bd56884472f"
     },
     "data/reference/adherence_studies.json": {
       "bytes": 4373,
@@ -86,8 +86,8 @@
       "sha256": "2728499cbea09944d43d82d625e5a9c068e0d0087d7c71ad4df7e7ad930547a7"
     },
     "data/sources.json": {
-      "bytes": 3968,
-      "sha256": "c6d4c3784409cb61187961b8340d48e82be3f05a5c94bb365f21f9a50196f4e4"
+      "bytes": 11544,
+      "sha256": "0bacbb2646c36c763d2bdc59340223744af2293208311fbb3c0de9fb592dea07"
     }
   },
   "manifest_version": 1,
@@ -106,5 +106,5 @@
       "incoming_harm": 15
     }
   },
-  "snapshot_id": "a136fa96a4088d0c"
+  "snapshot_id": "59d936cad6bacd07"
 }

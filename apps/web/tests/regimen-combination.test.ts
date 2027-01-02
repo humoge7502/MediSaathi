@@ -21,6 +21,7 @@ import {
   type ActiveMed,
 } from "@/lib/safety/regimen";
 import { BRANDS, CONTRAINDICATIONS, INTERACTIONS } from "@/lib/safety/dataset";
+import { POPULATION_GATE_CODES } from "@/lib/safety/population";
 
 const byBrand = (brand: string): (typeof BRANDS)[number] => {
   const row = BRANDS.find((b) => b.brand === brand);
@@ -102,11 +103,11 @@ describe("a combination harm assembled across two visits", () => {
 });
 
 describe("contraindications written at combination granularity", () => {
-  test("artemether+lumefantrine in pregnancy is a contraindication, not a pass", () => {
+  test("artemether+lumefantrine in long-QT history is a contraindication, not a pass", () => {
     const screen = screenRegimen({
       fields: [{ brandText: "Lumether 80/480", confidence: 0.97 }],
       active: [],
-      contexts: ["pregnancy"],
+      contexts: ["long_qt_history"],
     });
     expect(screen.verdict).toBe("contraindication");
     expect(
@@ -117,7 +118,7 @@ describe("contraindications written at combination granularity", () => {
           f.severity === "severe"
       )
     ).toBe(true);
-    // Context-driven, not always-on: the same read with no declared pregnancy
+    // Context-driven, not always-on: the same read with no declared long-QT
     // must not be reported as a contraindication.
     expect(
       screenRegimen({
@@ -125,6 +126,33 @@ describe("contraindications written at combination granularity", () => {
         active: [],
       }).verdict
     ).toBe("pass");
+  });
+});
+
+describe("the population gate precedes the regimen findings", () => {
+  test("every gating context refuses clean and harmful reads without a finding", () => {
+    for (const code of POPULATION_GATE_CODES) {
+      // Amlong 5 alone is a clean read; Lumether 80/480 would be a combination
+      // contraindication in long-QT history. Both must stop at the gate.
+      for (const brandText of ["Amlong 5", "Lumether 80/480"]) {
+        const screen = screenRegimen({
+          fields: [{ brandText, confidence: 0.97 }],
+          active: [],
+          contexts: [code],
+        });
+        expect(screen.verdict).toBe("refused");
+        expect(screen.nominalVerdict).toBe("refused");
+        expect(screen.worstVerdict).toBe("refused");
+        expect(screen.findings).toEqual([]);
+        expect(screen.queued).toBe(false);
+        expect(screen.worlds).toBe(0);
+        expect(screen.verdictMass).toEqual({ refused: 1 });
+        expect(screen.gateBand).toBe("refused");
+        expect(screen.provenance.mode).toBe("population-gated");
+        expect(screen.provenance.refusalReason).toBe("outside_validated_population");
+        expect(screen.provenance.populationGate).toContain(code);
+      }
+    }
   });
 });
 

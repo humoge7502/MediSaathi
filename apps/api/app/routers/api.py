@@ -143,7 +143,8 @@ def _rescreen_and_assemble(rx) -> None:
     report, items, _ = engine.run(rx.extraction.fields, rx.context or {})
     rx.safety = report
     rx.confirm_queue = [ConfirmItem(**i) for i in items]
-    rx.verdict = assemble(engine, rx.extraction, report, rx.confirm_queue)
+    rx.verdict = assemble(engine, rx.extraction, report, rx.confirm_queue,
+                          contexts=rx.context)
     _record_gate(rx, report)
     queue.sync(rx.prescription_id, [c.model_dump() for c in rx.confirm_queue])
 
@@ -176,7 +177,8 @@ def start_prescription(sample_id: str, context: str = "") -> Envelope:
     rx.extraction = result
     rx.safety = report
     rx.confirm_queue = confirms
-    rx.verdict = assemble(engine, result, report, rx.confirm_queue)
+    rx.verdict = assemble(engine, result, report, rx.confirm_queue,
+                          contexts=rx.context)
     _record_gate(rx, report)
     queue.sync(rx.prescription_id, [c.model_dump() for c in confirms])
     put(rx)
@@ -230,7 +232,8 @@ async def upload_prescription(image: UploadFile = File(...), context: str = "") 
     rx.extraction = result
     rx.safety = report
     rx.confirm_queue = [ConfirmItem(**i) for i in items]
-    rx.verdict = assemble(engine, result, report, rx.confirm_queue)
+    rx.verdict = assemble(engine, result, report, rx.confirm_queue,
+                          contexts=rx.context)
     _record_gate(rx, report)
     queue.sync(rx.prescription_id, [c.model_dump() for c in rx.confirm_queue])
     put(rx)

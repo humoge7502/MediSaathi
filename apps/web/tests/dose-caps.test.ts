@@ -124,21 +124,26 @@ describe("the ceiling the patient lowers", () => {
     });
   });
 
-  test("4600 mg/day of paracetamol: advisory alone, blocked under liver disease", () => {
+  test("4600 mg/day of paracetamol: advisory alone, blocked under a declared lowering context", () => {
     const plain = plane(DOLOROUS);
     expect(plain.doseHazards.length).toBe(0);
     expect(haystack(plain)).toContain("exceeds the 4000 mg/day paracetamol cap");
 
-    const liver = plane(DOLOROUS, ["hepatic_severe"]);
-    expect(liver.verdict).toBe("confirm_queue");
-    expect(liver.doseHazards[0].required).toBe("no more than 2000 mg/day");
-    expect(liver.doseHazards[0].source).toBe(CAP_SOURCE);
-    expect(liver.doseHazards[0].note).toContain("lower it from 4000 mg/day");
-    expect(liver.confirmQueue.length).toBe(2);
+    // `alcohol` lowers paracetamol to 2000 mg/day exactly as hepatic_severe does
+    // (CAP_LOWERED_BY), and — unlike the hepatic/renal contexts — it is inside
+    // the validated population, so the plane still screens it. The H-09
+    // population gate refuses hepatic_severe before any cap is applied, which
+    // is why this integration test now rides the alcohol declaration.
+    const lowered = plane(DOLOROUS, ["alcohol"]);
+    expect(lowered.verdict).toBe("confirm_queue");
+    expect(lowered.doseHazards[0].required).toBe("no more than 2000 mg/day");
+    expect(lowered.doseHazards[0].source).toBe(CAP_SOURCE);
+    expect(lowered.doseHazards[0].note).toContain("lower it from 4000 mg/day");
+    expect(lowered.confirmQueue.length).toBe(2);
   });
 
   test("lowering a ceiling does not lower the escalation line", () => {
-    const report = plane(["Tab Dolo 650 650 mg QID x 3 days"], ["hepatic_severe"]);
+    const report = plane(["Tab Dolo 650 650 mg QID x 3 days"], ["alcohol"]);
     expect(report.doseHazards.length).toBe(0);
     expect(report.confirmQueue.map((c) => c.reason)).not.toContain(
       "Daily dose exceeds the label maximum");

@@ -11,6 +11,8 @@
  */
 
 import ZAI from "z-ai-web-dev-sdk";
+import { recordAiFailure } from "./failure-log";
+import { configuredModelLabel, requireConfiguredModel } from "./model-config";
 
 export interface ExtractedLine {
   raw: string;
@@ -42,7 +44,10 @@ export function modelEgressDisabled(): boolean {
   return process.env.MEDISAATHI_DISABLE_MODEL_EGRESS === "1";
 }
 
-export async function extractPrescriptionLines(text: string): Promise<ExtractionOutcome> {
+export async function extractPrescriptionLines(
+  text: string,
+  organizationId?: string | null,
+): Promise<ExtractionOutcome> {
   const t0 = Date.now();
   const clipped = text.trim().slice(0, 2000);
 
@@ -51,8 +56,10 @@ export async function extractPrescriptionLines(text: string): Promise<Extraction
   }
 
   try {
+    const model = requireConfiguredModel();
     const zai = await ZAI.create();
     const completion = await zai.chat.completions.create({
+      model,
       messages: [
         // MS-09: system instructions travel as role "system" (instruction
         // hierarchy), not as an assistant turn the user content outranks.
@@ -75,7 +82,15 @@ export async function extractPrescriptionLines(text: string): Promise<Extraction
       return { lines: [], engine: "llm", llmMs: Date.now() - t0, note: "Model reports no medication content in this text." };
     }
     return { lines, engine: "llm", llmMs: Date.now() - t0 };
-  } catch {
+  } catch (err) {
+    // Privacy-safe failure event: error name/code only, never the prescription text.
+    await recordAiFailure({
+      stage: "extraction",
+      error: err,
+      latencyMs: Date.now() - t0,
+      organizationId: organizationId ?? null,
+      model: configuredModelLabel(),
+    });
     // Deterministic fallback: split on newlines / semicolons / bullets.
     const lines = clipped
       .split(/\n|;|•|\d+\.\s/)

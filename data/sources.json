@@ -1,20 +1,215 @@
 {
-  "adherence": "research/adherence.json + DataPack reference/adherence_studies.json (8 structured studies with n/measure/rate/CI/factors/URL)",
-  "annotation": "DataPack data/annotation/ (300+113 dual-annotator sheets + protocol + kappa_check.py, target kappa>=0.70) - MED-005 human-bound step, still requires 2 pharmacists",
-  "aware": "WHO AWaRe antibiotic book 2023 (ISBN 978-92-4-006238-2, CC-BY-NC-SA 3.0 IGO) + who_aware_classification.csv (67 antibiotics)",
-  "brands": "Jan Aushadhi PMBJP official catalog API (janaushadhi.gov.in) 2026-09-18 snapshot (1498 rows) UNION DataPack 2026-09-20 Indian market brands (+1338) = 2836 rows / 625 molecules; RxNorm-resolved; dedupe by brand, repo wins on conflict",
-  "contraindications": "FDA SPL (DailyMed/openFDA) + EMC SPC 2026-09-18 snapshot (728 rules, verbatim snippet) UNION DataPack 2026-09-20 label-guidance rules (+544 net new over 19 new condition codes) = 1272 rules over 43 condition codes; repo note wins on overlap",
-  "copilot_evals": "10-case harness + DataPack 2026-09-20 60 cases (28 grounded/17 scope/9 low-conf/6 emergency + injection + Tamil/Hindi) = 70 cases in apps/web/src/lib/ai/evals.ts; source data/eval_scale/copilot_evals_60.json",
-  "copilot_kb": "30 curated chunks (MedlinePlus/NHS/WHO, real source text) + DataPack 2026-09-20 2365 source-tagged chunks (KnowledgeChunk schema, original paraphrases, no invented stats) = 2395 chunks; curated kept verbatim, pack appended; provenance data/kb/knowledge_chunks.jsonl",
-  "datapack": "MediSaathi_DataPack_2026-09-20 (union-merged, no regression: repo snapshots kept as truth, pack wins only on interaction mechanisms); manifest data/datapack_manifest.json",
-  "dose_caps": "FDA labels / SPC maxima; 79 molecules in-plane + DataPack reference/dose_caps.csv (301 molecules, repo wins on conflict e.g. ibuprofen 1200 OTC) = 306 caps in-plane (apps/api/app/safety/dosing.py + apps/web dataset.ts DAILY_CAPS_MG)",
-  "eval_fixtures": "12 fixtures + DataPack 2026-09-20 99 engine-verified fixtures (RX-013..RX-111) = 111 fixtures in apps/api/app/data/fixtures/; labels data/eval_labels.csv; manifest data/cases_manifest.json",
-  "faers": "openFDA FAERS 820-row pointer + DataPack reference/faers_pvpi_signals.csv (148 banded signal pointers + PvPI mapping + re-pull recipe)",
-  "interactions": "DDInter 2.0 (ddinter2.scbdd.com, CC-BY-NC-SA 4.0, 220607 raw rows) 2026-09-18 snapshot (6971 pairs) UNION DataPack 2026-09-20 pharmacology-templated pairs (+2702 net new, pack wins on overlap for richer mechanism+management) = 9673 pairs; severity Minor->mild/Moderate->moderate/Major->severe",
-  "longitudinal": "DataPack data/longitudinal/refill_timelines.jsonl (150 synthetic patients, PDC + flags; explicitly synthetic - real cohorts need ICMR data-sharing)",
-  "note": "Union snapshot 2026-09-20: 2836 brands / 9673 pairs / 1272 rules / 2395 KB chunks / 111 fixtures / 70 copilot evals. DDInter used as coverage pattern (CC BY-NC-SA 4.0, non-commercial); CredibleMeds categories need production license; no CIMS/MIMS/Stockley/BNF verbatim; no patient data.",
-  "qt": "CredibleMeds-category equivalent 2026-09-18 (22 in-plane) + DataPack reference/qt_prolonging.csv Known-risk +5 (sotalol/erythromycin/chloroquine/quinine/haloperidol) = 27 in-plane; Possible/Conditional stay reference-only; verify at crediblemeds.org before clinical claim",
-  "rxnorm": "RxNorm via RxNav REST (nih.gov); 409 molecules resolved + DataPack reference/rxnorm_molecule_map.csv (386 molecules, 273 RxCUI pre-filled, 113 needs_rxnav_lookup) + rxnorm_fill.py recipe",
-  "salad": "FDA/ISMP 41 + edit-distance 71 = 112 pairs + DataPack reference/salad_confusables.csv (318 pairs, FDA/ISMP-pattern + in-formulary + edit-distance, TD-13 method) archived as reference; fragile stratum regrows on corpus rebuild",
-  "speech_bench": "DataPack data/speech_bench/en_ta_hi_slot_sentences.csv (250 en/ta/hi slot-grounded sentences; synthetic seed, real capture needs hospital MoU)"
+  "manifest_version": 2,
+  "snapshot": "2026-09-20",
+  "measured_at": "2026-12-24",
+  "method": "Every count below was read from the file it names, not carried forward from a previous record. Rows exclude the header line. `molecules` counts distinct component names after splitting combination entries on '+'. Where a figure differs from an earlier revision of this file, the earlier figure was wrong and is not preserved here; data/manifest.json carries the byte-level history.",
+
+  "sources": {
+    "brands": {
+      "summary": "Jan Aushadhi PMBJP catalogue (1498 rows) UNION DataPack 2026-09-20 Indian market brands (+1338). Repo wins on conflict; deduped by brand.",
+      "files": ["data/brands.csv"],
+      "count": 2836,
+      "unit": "brand rows",
+      "molecules": 625,
+      "combination_rows": 130,
+      "upstream": "Jan Aushadhi PMBJP official catalogue API (janaushadhi.gov.in); MediSaathi DataPack 2026-09-20",
+      "licence": "Mixed. Government of India catalogue data has no explicit open licence; DataPack rows are repo-authored.",
+      "retrieved": "2026-09-18 (PMBJP), 2026-09-20 (DataPack)",
+      "redistribution": "unverified",
+      "note": "583 distinct molecules after splitting combination rows; 625 as written. RxNorm-resolved."
+    },
+
+    "interactions": {
+      "summary": "DDInter 2.0 corpus (220607 raw rows) reduced to in-formulary pairs, UNION DataPack pharmacology-templated pairs. Pack wins on overlap for richer mechanism and management text.",
+      "files": ["data/interactions.csv"],
+      "count": 9660,
+      "unit": "interaction pairs",
+      "upstream": "DDInter 2.0 (ddinter2.scbdd.com); MediSaathi DataPack 2026-09-20",
+      "licence": "CC BY-NC-SA 4.0 (DDInter component)",
+      "licence_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+      "retrieved": "2026-09-18 (DDInter), 2026-09-20 (DataPack)",
+      "redistribution": "noncommercial-only",
+      "severity_mapping": "DDInter Minor -> mild, Moderate -> moderate, Major -> severe",
+      "note": "The NonCommercial term forbids the SaaS business model, and ShareAlike propagates to any derivative corpus built from these rows. An earlier revision recorded 9,673; the file holds 9,660."
+    },
+
+    "contraindications": {
+      "summary": "FDA SPL label sections UNION EMC SPC UNION DataPack label-guidance rules. Repo note wins on overlap.",
+      "files": ["data/contraindications.csv"],
+      "count": 1267,
+      "unit": "rules",
+      "condition_codes": 43,
+      "upstream": "DailyMed / openFDA SPL; EMC SPC; MediSaathi DataPack 2026-09-20",
+      "licence": "Mixed: openFDA is a US Government work; EMC SPC is publisher copyright; DataPack rows are repo-authored.",
+      "retrieved": "2026-09-18, 2026-09-20",
+      "redistribution": "mixed",
+      "note": "An earlier revision recorded 1,272. Two condition codes carry two spellings each (qt_prolongation_history / long_qt_history, g6pd_deficiency / glucose_6_pd_deficiency) and are bridged by an equivalence law in packages/contracts and apps/web/src/lib/safety/dataset.ts; alcohol_use_disorder implies alcohol one-way only."
+    },
+
+    "dose_caps": {
+      "summary": "FDA label and SPC daily maxima, one row per molecule, including the self-care advisory cap and the contexts a patient can declare that lower the ceiling.",
+      "files": ["data/reference/dose_caps.csv", "apps/web/src/lib/safety/dose-caps.generated.ts"],
+      "count": 305,
+      "unit": "molecules",
+      "upstream": "FDA labels; EMC SPC",
+      "licence": "Repo-authored compilation over public label text.",
+      "retrieved": "2026-09-20",
+      "redistribution": "permitted",
+      "note": "This is the table of record: tools/build_dose_caps.py generates the TypeScript literal from it, and apps/api/app/safety/dosing.py loads it at runtime. Both tiers hold 305 entries; the generated file's DOSE_CAPS_TABLE_HASH and the Python CAP_TABLE_HASH agree. An earlier revision of this manifest recorded 306."
+    },
+
+    "aware": {
+      "summary": "WHO AWaRe (Access / Watch / Reserve) classification, carried as a column on the brand catalogue rather than a standalone table.",
+      "files": ["data/brands.csv#aware_class"],
+      "count": 2836,
+      "unit": "brand rows classified",
+      "molecules": 583,
+      "distribution": { "Access": 2602, "Watch": 225, "Reserve": 9 },
+      "upstream": "WHO AWaRe antibiotic book 2023 (ISBN 978-92-4-006238-2)",
+      "licence": "CC BY-NC-SA 3.0 IGO",
+      "licence_url": "https://creativecommons.org/licenses/by-nc-sa/3.0/igo/",
+      "retrieved": "2026-09-20",
+      "redistribution": "noncommercial-only",
+      "note": "Corrected 2026-12-24. This entry previously cited a file `who_aware_classification.csv` holding 67 antibiotics; no such file exists in the repository and no such count is supported. The classification is a per-brand column spanning the whole catalogue because AWaRe is an antibiotic-specific scheme and the non-antibiotic rows carry no class."
+    },
+
+    "qt": {
+      "summary": "Molecules that trigger the >=3 QT-prolonging stack rule.",
+      "files": ["apps/api/app/safety/engine.py#MOLECULE_GROUPS.qt_prolonging", "data/reference/qt_prolonging.csv"],
+      "count": 27,
+      "unit": "in-plane molecules",
+      "reference_rows": 47,
+      "reference_bands": { "Known": 13, "Possible": 32, "Conditional": 2 },
+      "upstream": "CredibleMeds QTdrugs lists (category-equivalent)",
+      "licence": "CredibleMeds categories require a production licence for commercial use.",
+      "licence_url": "https://crediblemeds.org/",
+      "retrieved": "2026-09-18",
+      "redistribution": "requires-licence",
+      "note": "CredibleMeds Known-risk molecules present in the expanded Indian formulary, plus ofloxacin (Conditional, retained because the pre-expansion plane already screened it and dropping it would be a silent safety regression). Possible and Conditional bands ship as reference data and do not fire the stack rule."
+    },
+
+    "rxnorm": {
+      "summary": "Molecule-to-RxCUI resolution map.",
+      "files": ["data/reference/rxnorm_molecule_map.csv"],
+      "count": 386,
+      "unit": "molecules",
+      "upstream": "RxNorm via RxNav REST (NLM)",
+      "licence": "UMLS licence; free to use with registration",
+      "licence_url": "https://www.nlm.nih.gov/research/umls/",
+      "retrieved": "2026-09-20",
+      "redistribution": "permitted-with-registration"
+    },
+
+    "faers": {
+      "summary": "Pharmacovigilance signal pointers banded for review, with a PvPI mapping and a re-pull recipe.",
+      "files": ["data/reference/faers_pvpi_signals.csv"],
+      "count": 148,
+      "unit": "signal pointers",
+      "upstream": "openFDA FAERS; Indian PvPI",
+      "licence": "openFDA is a US Government work",
+      "retrieved": "2026-09-20",
+      "redistribution": "permitted",
+      "note": "Pointer rows only. No FAERS case narratives are redistributed."
+    },
+
+    "salad": {
+      "summary": "Look-alike / sound-alike confusable pairs.",
+      "files": ["data/reference/salad_confusables.csv"],
+      "count": 318,
+      "unit": "pairs",
+      "upstream": "FDA and ISMP published lists; edit-distance expansion over the formulary",
+      "licence": "ISMP lists are publisher copyright; the edit-distance stratum is repo-authored.",
+      "retrieved": "2026-09-20",
+      "redistribution": "mixed",
+      "note": "Archived as reference. The fragile edit-distance stratum regrows on corpus rebuild."
+    },
+
+    "fixtures": {
+      "summary": "Engine-verified evaluation fixtures.",
+      "files": ["apps/api/app/data/fixtures/"],
+      "count": 111,
+      "unit": "fixtures",
+      "upstream": "Repo-authored",
+      "licence": "MIT (code) / CC-BY 4.0 (repo-authored data)",
+      "retrieved": "2026-09-20",
+      "redistribution": "permitted"
+    },
+
+    "copilot_evals": {
+      "summary": "Retrieval-augmented answer cases with expected grounding behaviour.",
+      "files": ["apps/web/src/lib/ai/evals.ts", "data/eval_scale/copilot_evals_60.json"],
+      "count": 70,
+      "unit": "cases",
+      "upstream": "Repo-authored",
+      "licence": "Repo-authored",
+      "retrieved": "2026-09-20",
+      "redistribution": "permitted"
+    },
+
+    "copilot_kb": {
+      "summary": "Curated chunks kept verbatim, plus a source-tagged paraphrased pack appended.",
+      "files": ["apps/web/src/lib/ai/knowledge.ts", "data/kb/knowledge_chunks.jsonl"],
+      "count": 2395,
+      "unit": "chunks",
+      "curated": 30,
+      "pack": 2365,
+      "upstream": "MedlinePlus (NIH) 1160; NHS 960; mixed NHS/MedlinePlus 218; other 27",
+      "licence": "MedlinePlus is NIH content; NHS is Crown copyright under the Open Government Licence where stated.",
+      "retrieved": "2026-09-20",
+      "redistribution": "permitted-with-attribution",
+      "note": "Pack chunks are original paraphrases with source tags, not verbatim extracts. No invented statistics."
+    },
+
+    "adherence": {
+      "summary": "Structured adherence studies with sample size, measure, rate, confidence interval, factors and source URL.",
+      "files": ["research/adherence.json"],
+      "count": 6,
+      "unit": "studies",
+      "upstream": "Published literature",
+      "licence": "Repo-authored summary of published findings",
+      "retrieved": "2026-09-20",
+      "redistribution": "permitted",
+      "note": "An earlier revision of this manifest recorded 8 studies; the file holds 6."
+    },
+
+    "longitudinal": {
+      "summary": "Synthetic refill timelines for the longitudinal screen.",
+      "files": ["data/longitudinal/refill_timelines.jsonl"],
+      "count": 150,
+      "unit": "synthetic patients",
+      "upstream": "Repo-authored",
+      "licence": "Synthetic; contains no patient data",
+      "retrieved": "2026-09-20",
+      "redistribution": "permitted",
+      "note": "Explicitly synthetic. Real cohorts would require an ICMR data-sharing arrangement."
+    },
+
+    "speech_bench": {
+      "summary": "Slot-grounded sentences in English, Tamil and Hindi for speech evaluation.",
+      "files": ["data/speech_bench/en_ta_hi_slot_sentences.csv"],
+      "count": 250,
+      "unit": "sentences",
+      "upstream": "Repo-authored synthetic seed",
+      "licence": "Synthetic",
+      "retrieved": "2026-09-20",
+      "redistribution": "permitted",
+      "note": "Synthetic seed. Real capture requires a hospital memorandum of understanding."
+    },
+
+    "annotation": {
+      "summary": "Dual-annotator sheets, protocol and inter-annotator agreement check, targeting kappa >= 0.70.",
+      "files": ["data/annotation/"],
+      "count": null,
+      "unit": "annotator sheets",
+      "upstream": "Repo-authored protocol",
+      "licence": "Repo-authored",
+      "retrieved": "2026-09-20",
+      "redistribution": "permitted",
+      "note": "Human-bound step (MED-005). Sheets exist but the adjudication requires two qualified pharmacists and has not been completed; no kappa is claimed."
+    }
+  },
+
+  "licence_boundary": "MIT covers the source code only. The contents of data/ carry the per-source licences recorded above and are NOT uniformly redistributable. The DDInter-derived interaction corpus and the WHO AWaRe classification are NonCommercial: they cannot be used in a revenue-generating deployment without a separate licence from the rights holder. See NOTICE at the repository root.",
+
+  "excluded_sources": "No CIMS, MIMS, Stockley or BNF text is reproduced. No patient data is present anywhere in this repository. No regulatory approval, certification or clinical validation is claimed for any dataset here."
 }

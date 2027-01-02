@@ -1,4 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createHash } from "node:crypto";
+import { sharedRateConfig } from "@/lib/rate-config";
+import { CODE_RE } from "@/lib/join-code";
+import { SESSION_COOKIE } from "@/lib/session-cookie";
 
 /**
  * Proxy for the /api/* surface: request-ID correlation + per-client
@@ -8,8 +12,9 @@ import { NextRequest, NextResponse } from "next/server";
  *
  * Next.js 16 renamed the `middleware` file convention to `proxy` and moved the
  * default runtime from edge to Node. Both halves of this contract survive the
- * move unchanged: the bucket table is still per-process (the same law it always
- * documented), and `crypto.randomUUID` / `btoa` are global in Node 18+.
+ * move unchanged: the default bucket table remains per-process, with an
+ * optional shared SQLite store (SEC-005/TD-18), and `crypto.randomUUID` /
+ * `btoa` are global in Node 18+.
  *
  * Threat-model notes (mirrored from the API tier, see docs/security/SECURITY_AUDIT.md):
  *  - X-Forwarded-For is honored ONLY when MEDISAATHI_TRUST_PROXY=1. A client
@@ -22,14 +27,27 @@ import { NextRequest, NextResponse } from "next/server";
  *    unauthenticated strangers share one budget, and only a proxy we explicitly
  *    trust can give a client its own key. Same law as the API
  *    tier (XFF honored only behind MEDISAATHI_TRUST_PROXY=1).
- *  - The limiter is per process/instance, deliberately: this is a demo-scale
- *    monolith. Swap point for Redis = `limit()` (see docs/DECISIONS.md).
+ *  - The default limiter is per process/instance. SEC-005/TD-18 adds an opt-in
+ *    shared SQLite-backed window for same-host/shared-DB deployments:
+ *    MEDISAATHI_RATE_STORE=sqlite + MEDISAATHI_RATE_KEY_SECRET (>=16 chars).
+ *    Without that explicit configuration the old in-memory posture remains,
+ *    and a store failure falls back to memory instead of removing the ceiling.
+ *    Cross-host sharing still needs Redis (P4 swap point).
+ *  - POST /api/auth/login has its own bucket and budget (threat T6), separate
+ *    from the generic write/read limits, so credential attempts cannot consume
+ *    the ordinary API budget and are capped more tightly. It still counts all
+ *    login POSTs, successful or not; account lockout is a separate policy.
+ *  - GET /api/family with `Authorization: Bearer <join code>` gets a second,
+ *    per-code sliding window (P3-16) on top of the per-client read budget. The
+ *    code is hashed into the bucket key, never stored in a key or log.
  *  - Memory is bounded: at most MAX_KEYS buckets; eviction removes the
  *    OLDEST keys (insertion-order approximation of LRU), never clear-all.
- *  - Mutations carry a same-origin check (defense in depth for the day
- *    cookie sessions exist — audit finding MS-10). Cross-origin JSON POSTs
- *    are rejected before any handler runs; same-origin and server-to-server
- *    callers without an Origin header pass.
+ *  - Mutations carry a same-origin check (audit finding MS-10 / P3-17).
+ *    Cross-origin requests are rejected before any handler runs. A
+ *    cookie-authenticated mutation also needs browser evidence: either an
+ *    `Origin` matching Host or `Sec-Fetch-Site: same-origin|none`. A session
+ *    cookie with neither is refused. Cookie-less non-browser calls (for example
+ *    a public login POST) are still allowed without `Origin`.
  */
 
 /**
@@ -56,9 +74,22 @@ const WRITE_LIMIT = envPositiveNumber(process.env.MEDISAATHI_RATE_WRITE, 60);
 const WRITE_WINDOW_MS = envPositiveNumber(process.env.MEDISAATHI_RATE_WRITE_WINDOW, 60) * 1000;
 const READ_LIMIT = envPositiveNumber(process.env.MEDISAATHI_RATE_READ, 300);
 const READ_WINDOW_MS = envPositiveNumber(process.env.MEDISAATHI_RATE_READ_WINDOW, 60) * 1000;
+const LOGIN_LIMIT = envPositiveNumber(process.env.MEDISAATHI_RATE_LOGIN, 10);
+const LOGIN_WINDOW_MS = envPositiveNumber(process.env.MEDISAATHI_RATE_LOGIN_WINDOW, 60) * 1000;
+// P8-1: self-service organisation registration inserts an organisation and an
+// owner account from an unauthenticated caller, so it has its own tight bucket
+// (default 5 per hour per client key), separate from login and the write budget.
+const REGISTER_LIMIT = envPositiveNumber(process.env.MEDISAATHI_RATE_REGISTER, 5);
+const REGISTER_WINDOW_MS = envPositiveNumber(process.env.MEDISAATHI_RATE_REGISTER_WINDOW, 3600) * 1000;
+const FAMILY_LIMIT = envPositiveNumber(process.env.MEDISAATHI_RATE_FAMILY, 20);
+const FAMILY_WINDOW_MS = envPositiveNumber(process.env.MEDISAATHI_RATE_FAMILY_WINDOW, 60) * 1000;
 const TRUST_PROXY = process.env.MEDISAATHI_TRUST_PROXY === "1";
 const MAX_KEYS = 10_000;
 const EVICT_BATCH = 1_000;
+const SHARED_RATE = sharedRateConfig();
+const SHARED_RETRY_COOLDOWN_MS = 30_000;
+let sharedRateFailures = 0;
+let sharedRateRetryAfter = 0;
 
 const REQUEST_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -92,6 +123,36 @@ export function allow(classedKey: string, limit: number, windowMs: number, now: 
 }
 
 /**
+ * The proxy's admission decision. Shared mode is tried first when configured;
+ * a store error falls back to the in-memory window for a cooldown period and
+ * increments the observable failure count, mirroring the API tier's
+ * `shared_failures` behavior. Exported for tests and operational readback.
+ */
+export function sharedRateState() {
+  return { enabled: SHARED_RATE.enabled, failures: sharedRateFailures, retryAfter: sharedRateRetryAfter };
+}
+
+async function allowRequest(
+  classedKey: string,
+  limit: number,
+  windowMs: number,
+  now: number,
+): Promise<boolean> {
+  if (SHARED_RATE.enabled && SHARED_RATE.secret && now >= sharedRateRetryAfter) {
+    try {
+      const { allowSharedRate } = await import("@/lib/rate-store");
+      const allowed = await allowSharedRate(classedKey, limit, windowMs, now, SHARED_RATE.secret);
+      sharedRateRetryAfter = 0;
+      return allowed;
+    } catch {
+      sharedRateFailures += 1;
+      sharedRateRetryAfter = now + SHARED_RETRY_COOLDOWN_MS;
+    }
+  }
+  return allow(classedKey, limit, windowMs, now);
+}
+
+/**
  * Rate-limit key source. NEVER trusts a client-settable header without an
  * explicit proxy trust flag: unproxied callers share the "anon" bucket
  * instead of minting private ones. Exported for the contract tests.
@@ -120,7 +181,50 @@ export function originAllowed(origin: string | null, host: string): boolean {
   }
 }
 
-export function proxy(req: NextRequest) {
+/** Exact cookie-name membership, not a substring search: a cookie such as
+ *  `other_medisaathi_session=...` must not make a request look authenticated. */
+export function hasSessionCookie(headers: Headers): boolean {
+  const raw = headers.get("cookie");
+  if (!raw) return false;
+  return raw.split(";").some((part) => {
+    const trimmed = part.trim();
+    const eq = trimmed.indexOf("=");
+    if (eq <= 0) return false;
+    return trimmed.slice(0, eq) === SESSION_COOKIE && trimmed.slice(eq + 1).trim().length > 0;
+  });
+}
+
+/** P3-17: decide a mutation's CSRF admissibility.
+ *
+ *  - A provided Origin must match Host.
+ *  - A provided Sec-Fetch-Site must be `same-origin` or `none`; sibling
+ *    `same-site` is not trusted.
+ *  - With both browser signals absent, a request carrying a session cookie is
+ *    rejected. Cookie-less non-browser clients remain allowed.
+ */
+export function cookieMutationAllowed(headers: Headers, host: string): boolean {
+  const origin = headers.get("origin");
+  const fetchSite = headers.get("sec-fetch-site");
+  if (origin !== null && !originAllowed(origin, host)) return false;
+  if (fetchSite !== null) {
+    const site = fetchSite.trim().toLowerCase();
+    if (site !== "same-origin" && site !== "none") return false;
+  }
+  if (origin !== null || fetchSite !== null) return true;
+  return !hasSessionCookie(headers);
+}
+
+/** Per-code rate-limit bucket for a caregiver bearer credential. The raw code
+ *  is hashed before it enters any key; invalid formats get no code bucket and
+ *  are refused by the route. Exported for the contract tests. */
+export function familyCodeRateKey(authorization: string | null): string | null {
+  if (!authorization) return null;
+  const match = /^Bearer[ \t]+(\S+)$/i.exec(authorization.trim());
+  if (!match || !CODE_RE.test(match[1])) return null;
+  return `f:${createHash("sha256").update(match[1]).digest("hex")}`;
+}
+
+export async function proxy(req: NextRequest) {
   const requestId =
     req.headers.get("x-request-id") && REQUEST_ID_RE.test(req.headers.get("x-request-id")!)
       ? (req.headers.get("x-request-id") as string)
@@ -131,8 +235,9 @@ export function proxy(req: NextRequest) {
   if (isApi) {
     const isWrite = WRITE_METHODS.has(req.method);
 
-    // MS-10: reject cross-origin mutations before any handler runs.
-    if (isWrite && !originAllowed(req.headers.get("origin"), req.headers.get("host") ?? "")) {
+    // MS-10/P3-17: reject cross-origin and cookie-authenticated no-metadata
+    // mutations before any handler runs.
+    if (isWrite && !cookieMutationAllowed(req.headers, req.headers.get("host") ?? "")) {
       const res = NextResponse.json(
         { ok: false, error: "cross-origin mutation rejected" },
         { status: 403 }
@@ -141,18 +246,36 @@ export function proxy(req: NextRequest) {
       return res;
     }
 
-    const limit = isWrite ? WRITE_LIMIT : READ_LIMIT;
-    const window = isWrite ? WRITE_WINDOW_MS : READ_WINDOW_MS;
+    const isLogin = req.method === "POST" && req.nextUrl.pathname === "/api/auth/login";
+    const isRegister = req.method === "POST" && req.nextUrl.pathname === "/api/auth/register";
+    const limit = isLogin ? LOGIN_LIMIT : isRegister ? REGISTER_LIMIT : isWrite ? WRITE_LIMIT : READ_LIMIT;
+    const window = isLogin ? LOGIN_WINDOW_MS : isRegister ? REGISTER_WINDOW_MS : isWrite ? WRITE_WINDOW_MS : READ_WINDOW_MS;
     // Separate window per (class, client) — mirroring the FastAPI tier's distinct
     // _WRITES/_READS limiters. A single shared bucket would let read traffic
     // consume the write budget (and vice versa): a read-heavy browser session
     // would 429 its first POST after ~60 combined hits, which is wrong.
-    const key = `${isWrite ? "w" : "r"}:${clientKey(req.headers)}`;
+    const key = `${isLogin ? "l" : isRegister ? "g" : isWrite ? "w" : "r"}:${clientKey(req.headers)}`;
 
-    if (!allow(key, limit, window, Date.now())) {
+    const now = Date.now();
+    if (!(await allowRequest(key, limit, window, now))) {
       const res = NextResponse.json(
         { ok: false, error: "rate limit exceeded; slow down and retry" },
         { status: 429, headers: { "retry-after": String(Math.ceil(window / 1000)) } }
+      );
+      res.headers.set("x-request-id", requestId);
+      return res;
+    }
+
+    // P3-16: a caregiver code is a bearer credential, so cap attempts against
+    // one code across clients as well as the per-client read budget above.
+    const familyKey =
+      req.method === "GET" && req.nextUrl.pathname === "/api/family"
+        ? familyCodeRateKey(req.headers.get("authorization"))
+        : null;
+    if (familyKey && !(await allowRequest(familyKey, FAMILY_LIMIT, FAMILY_WINDOW_MS, now))) {
+      const res = NextResponse.json(
+        { ok: false, error: "rate limit exceeded; slow down and retry" },
+        { status: 429, headers: { "retry-after": String(Math.ceil(FAMILY_WINDOW_MS / 1000)) } }
       );
       res.headers.set("x-request-id", requestId);
       return res;

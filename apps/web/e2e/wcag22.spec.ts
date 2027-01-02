@@ -39,7 +39,7 @@ import path from "node:path";
 import { test, expect, request } from "@playwright/test";
 
 const BASE = "http://localhost:3457";
-const TABS = ["verify", "review", "today", "insights", "copilot", "family", "evidence"] as const;
+const TABS = ["verify", "review", "team", "patients", "today", "insights", "copilot", "family", "evidence", "account"] as const;
 
 type Reflow = {
   scrollW: number;

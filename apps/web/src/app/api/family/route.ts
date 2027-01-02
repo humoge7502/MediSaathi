@@ -1,6 +1,8 @@
 import { db } from "@/lib/db";
 import { ok, fail, audit, readJson, bodyError } from "@/lib/api-helpers";
 import { CODE_RE, codeHint, familyCode } from "@/lib/join-code";
+import { scopeFor } from "@/lib/session";
+import { guardWith, isRefusal } from "@/lib/auth-gate";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,26 +14,68 @@ export const dynamic = "force-dynamic";
 // Event ids are cuids; anything else is malformed input, not a lookup.
 const EVENT_ID_RE = /^[a-z0-9]{20,36}$/i;
 
-/** GET /api/family?code=XXXX — caregiver feed by join code (or unfiltered for the patient view). */
+/** GET /api/family — caregiver feed with `Authorization: Bearer <code>` (or the
+ *  authenticated patient view with no body/credential). Codes are never accepted
+ *  in a URL: query strings leak into logs and browser history. */
 export async function GET(req: Request) {
   // `new URL(req.url)` rather than `req.nextUrl`, so the handler is testable
   // with a plain Request (same law as the queue routes).
-  const code = new URL(req.url).searchParams.get("code");
-  const patient = await db.patient.findFirst();
-  if (!patient) return ok({ patient: null, links: [], events: [] });
+  const url = new URL(req.url);
+  if (url.searchParams.has("code")) {
+    return fail("Family codes are not accepted in the URL; send Authorization: Bearer", 400);
+  }
+  const authorization = req.headers.get("authorization");
+  let code: string | null = null;
+  if (authorization !== null) {
+    const bearer = /^Bearer[ \t]+(\S+)$/i.exec(authorization.trim());
+    if (!bearer || !CODE_RE.test(bearer[1])) return fail("Invalid family code", 403);
+    code = bearer[1];
+  }
 
+  // SEC-001 / SEC-007: TWO ways in, and they are not the same authority.
+  //
+  // A caller presenting a valid join CODE in the Authorization header is a
+  // caregiver: the code is the capability, it is drawn uniformly, disclosed once
+  // at issuance, and the lookup below scopes it to this patient. Requiring a session as well
+  // would mean a family member cannot check on a relative without an account —
+  // which is the entire point of the feature.
+  //
+  // A caller presenting NO code is asking for the patient's own view, which
+  // includes escalation events. That IS patient data and it must be
+  // authenticated. The two paths diverge here, before any read.
+  let patient: { id: string; name: string; contexts: string } | null = null;
   let asCaregiver = false;
   if (code) {
     if (!CODE_RE.test(code)) return fail("Invalid family code", 403);
-    const link = await db.caregiverLink.findUnique({ where: { code } });
-    if (!link || link.patientId !== patient.id) return fail("Invalid family code", 403);
+    // The code identifies the patient directly. Resolving a principal first
+    // would silently bind every caregiver to the default organisation's first
+    // patient, so a code minted for any other patient or clinic would be
+    // refused (and multi-patient clinics could not share a circle at all).
+    const link = await db.caregiverLink.findUnique({
+      where: { code },
+      select: {
+        patientId: true,
+        revokedAt: true,
+        patient: { select: { id: true, name: true, contexts: true } },
+      },
+    });
+    if (!link || link.revokedAt) return fail("Invalid family code", 403);
+    patient = link.patient;
     asCaregiver = true;
+  } else {
+    const gate = await guardWith("read");
+    if (isRefusal(gate)) return gate;
+    patient = await scopeFor(gate);
   }
+  if (!patient) return ok({ patient: null, links: [], events: [] });
 
-  const links = await db.caregiverLink.findMany({
-    where: { patientId: patient.id },
+  const allLinks = await db.caregiverLink.findMany({
+    where: { patientId: patient.id, revokedAt: null },
     orderBy: { createdAt: "desc" },
   });
+  // Legacy six-symbol codes are retired. Keep their rows for history, but do
+  // not present their hints as if they were usable credentials in the circle.
+  const links = allLinks.filter((l) => CODE_RE.test(l.code));
   const events = await db.escalationEvent.findMany({
     where: { patientId: patient.id },
     orderBy: { createdAt: "desc" },
@@ -67,7 +111,49 @@ export async function POST(req: Request) {
     return bodyError(e);
   }
 
-  const patient = await db.patient.findFirst();
+  // The join code is the credential on the caregiver surface (GET above). A
+  // caregiver holding a valid code can acknowledge an escalation on that same
+  // patient's feed without creating an account; every other action still
+  // requires an authenticated principal with care_write capability.
+  if (body.action === "acknowledge_by_code") {
+    const eventId = body.eventId;
+    const code = body.code;
+    if (typeof eventId !== "string" || !EVENT_ID_RE.test(eventId)) {
+      return fail("Malformed eventId");
+    }
+    if (typeof code !== "string" || !CODE_RE.test(code)) {
+      return fail("Invalid family code", 403);
+    }
+    const link = await db.caregiverLink.findUnique({
+      where: { code },
+      select: {
+        patientId: true,
+        revokedAt: true,
+        patient: { select: { organizationId: true } },
+      },
+    });
+    if (!link || link.revokedAt) return fail("Invalid family code", 403);
+    const updated = await db.escalationEvent.updateMany({
+      where: { id: eventId, patientId: link.patientId },
+      data: { acknowledged: true },
+    });
+    if (updated.count === 0) return fail("No such escalation for this caregiver's patient", 404);
+    await audit(
+      "family.acknowledged_by_caregiver",
+      { eventId, code: codeHint(code) },
+      { organizationId: link.patient.organizationId, actorId: null },
+    );
+    return ok({ acknowledged: true });
+  }
+
+  // SEC-001: linking a caregiver mints a capability that reads a patient's
+  // escalations. Only an authenticated principal of that patient may mint one.
+  const gate = await guardWith("care_write");
+  if (isRefusal(gate)) return gate;
+
+  const principal = gate;
+  const attribution = { organizationId: principal.organizationId, actorId: principal.userId };
+  const patient = await scopeFor(principal);
   if (!patient) return fail("No patient profile yet — verify a prescription first");
 
   const eventIdOk = typeof body.eventId === "string" && EVENT_ID_RE.test(body.eventId);
@@ -82,24 +168,7 @@ export async function POST(req: Request) {
       data: { acknowledged: true },
     });
     if (updated.count === 0) return fail("No such escalation for this patient", 404);
-    await audit("family.acknowledged", { eventId: body.eventId });
-    return ok({ acknowledged: true });
-  }
-
-  // caregiver view acknowledges via code
-  if (body.action === "acknowledge_by_code" && body.eventId && body.code) {
-    if (!eventIdOk) return fail("Malformed eventId");
-    if (!CODE_RE.test(body.code)) return fail("Invalid family code", 403);
-    const link = await db.caregiverLink.findUnique({ where: { code: body.code } });
-    if (!link) return fail("Invalid family code", 403);
-    // The code authenticated a CAREGIVER, not a write of anyone's row: the
-    // event has to belong to the patient that link points at.
-    const updated = await db.escalationEvent.updateMany({
-      where: { id: body.eventId, patientId: link.patientId },
-      data: { acknowledged: true },
-    });
-    if (updated.count === 0) return fail("No such escalation for this caregiver's patient", 404);
-    await audit("family.acknowledged_by_caregiver", { eventId: body.eventId, code: codeHint(body.code) });
+    await audit("family.acknowledged", { eventId: body.eventId }, attribution);
     return ok({ acknowledged: true });
   }
 
@@ -122,6 +191,6 @@ export async function POST(req: Request) {
     },
   });
 
-  await audit("family.linked", { caregiverName: name, code: codeHint(link.code) });
+  await audit("family.linked", { caregiverName: name, code: codeHint(link.code) }, attribution);
   return ok({ joinCode: link.code, caregiverName: name });
 }

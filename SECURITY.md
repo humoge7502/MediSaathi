@@ -1,58 +1,108 @@
 # Security Policy
 
-## Scope of this build
+MediSaathi is a development-stage medication-safety and care-coordination project.
+It is **not certified** against any security standard, has no independent
+penetration test, and is **not ready for external pilot deployment**. See
+`docs/RELEASE_READINESS.md`. Passing the test suite is engineering evidence; it
+is not security certification, clinical validation or regulatory approval.
 
-This is an event-scope, read-only demo. Honest threat model:
+## What holds patient data
 
-- **No auth.** The API is unauthenticated by design for the demo; deploy it
-  publicly and anyone can start pipelines on it. OTP/ABDM consent is the first
-  post-event line item (`docs/MASTER_PLAN.md`, roadmap 1).
-- **No PHI storage.** Patient context (pregnancy, age band, etc.) is declared
-  per request, vocabulary-validated, and persisted only inside the opaque
-  pipeline state blob. Do not send real identifiable data to the demo.
-- **Live vision key handling.** `MEDISAATHI_VISION_KEY` stays server-side; the
-  web client never sees it. Images uploaded to `/prescriptions/upload` are
-  proxied to the configured provider and NOT persisted.
-- **Judge route.** Gated by `MEDISAATHI_JUDGE_OPEN`, default **closed** (403); demo laptops opt in with `1`
-  laptop.
+- **`apps/web`** (Next.js) is the product tier. It stores patient names, ages,
+  declared contexts, prescriptions, medication plans, dose events and caregiver
+  links in the Prisma/SQLite database. Treat these as sensitive healthcare data.
+- **`apps/api`** (FastAPI) is a separate verification service. Every route
+  except `/healthz` and `/readyz` (and CORS preflight) requires
+  `Authorization: Bearer <MEDISAATHI_API_KEY>`; the key is at least 32
+  characters and an unset or short key fails closed (503). This is one shared
+  service credential, not per-user identity or authorisation.
+  `MEDISAATHI_API_AUTH_DEV_OPEN=1` is only for local tests/tools. Compose still
+  binds it to loopback (`127.0.0.1:8000:8000`) and the web app does not call
+  it; do not expose it directly. A real deployment needs TLS termination and
+  its own deployment review.
+- Test fixtures use synthetic patients. Never commit real patient data, real
+  credentials or production secrets.
 
-## Controls implemented (verified by tests in `apps/api/tests/test_redteam.py`)
+## Authentication and access control
 
-| Control | Where | Test |
-|---|---|---|
-| Sliding-window rate limiting (60 writes/min, 300 reads/min per client; env-overridable) | `app/middleware_security.py` | `test_rate_limit_429_and_recovery` |
-| Security headers on every API response (`nosniff`, `X-Frame-Options: DENY`, CSP for the API, `no-referrer`) | `app/middleware_security.py` | `test_security_headers_present_on_every_response` |
-| Request-ID correlation; client-supplied ids accepted only against `^[A-Za-z0-9_-]{8,64}$` (CRLF/unicode/oversize replaced, never echoed) | `app/middleware_security.py` | `test_malicious_request_ids_are_replaced_not_echoed` |
-| Upload MIME allow-list + magic-byte sniffing (jpeg/png/webp/heic) — a JSON payload wearing `image/jpeg` is rejected before any model call | `app/routers/api.py` | `test_upload_rejects_non_image_magic_bytes`, `test_upload_rejects_wrong_declared_mime` |
-| Prompt-injection containment: perception output is inert text; injected instructions cannot reach verdict fields, fabricate verdicts, or bypass the gate | `app/verdict.py` (rule assembly) | `test_prompt_injection_in_fixture_lines_never_captures_verdict` |
-| Context vocabulary validation — unknown patient-context keys are dropped, never guessed about | `safety/engine.py` `validate_context` | `test_context_garbage_keys_are_dropped_silently` |
-| Parameterized SQL everywhere; no string-built queries | `app/store.py` | code review + full suite |
-| Web security headers (CSP, frame-deny, permissions-policy: camera=self only) | `apps/web/next.config.ts` | build + manual |
-| Schema-failure observability — live-vision contract failures are counted, not hidden | `app/vision.py`, `/metrics` | `test_metrics_schema_fail_counter_is_real` |
-| Fixture-ID path-traversal containment (CWE-22): character allow-list + realpath containment; blocked ids 404 without echoing input | `app/vision.py` `_safe_fixture_path` | `test_fixture_traversal_is_blocked`, `test_fixture_traversal_over_http_is_404_not_disclosure` |
-| Proxy-aware rate limiting: client-supplied `X-Forwarded-For` trusted only behind `MEDISAATHI_TRUST_PROXY=1` (rotation cannot mint fresh buckets) | `app/middleware_security.py` | `test_xff_rotation_cannot_mint_fresh_buckets`, `test_xff_trusted_only_when_proxy_declared` |
-| Limiter memory policy: approx-LRU eviction of oldest keys; a junk-key flood cannot flush other clients' budgets | `app/middleware_security.py` | `test_limiter_eviction_never_flushes_active_buckets` |
-| Web `/api/*` middleware: request-ID correlation + per-client sliding-window limits + bounded-memory eviction (same contract as the API tier) | `apps/web/src/middleware.ts` | integration suite + smoke |
-| Caregiver join codes from a CSPRNG; `eventId` shape-validated before any lookup | `apps/web/src/app/api/family/route.ts` | `tests/api.test.ts` (family circle) |
+- The web tier enforces authentication by default (`SEC-001`). Non-public API
+  routes call `guardWith(capability)`; the public-route allowlist is exact and
+  static route-coverage tests fail if a new route is unguarded.
+- The FastAPI tier requires a shared bearer service key
+  (`MEDISAATHI_API_KEY`, at least 32 characters, constant-time comparison,
+  never logged) on every route except `/healthz` and `/readyz` (and CORS
+  preflight). Unset or short fails closed with 503.
+  `MEDISAATHI_API_AUTH_DEV_OPEN=1` is an explicit local/test escape and must
+  never be set in a deployment. This is service authentication, not per-user
+  API identity or roles.
+- Roles are **provisional** least-privilege capabilities (`read`,
+  `care_write`, `clinical_write`, `admin`). Their professional-scope approval
+  is open in `docs/HUMAN_REQUIRED_DECISIONS.md` (HRD-18).
+- Sessions use HttpOnly, SameSite=Lax cookies; tokens are stored hashed;
+  expiry, idle timeout, per-token/per-user revocation, logout, password change,
+  admin-issued reset, role change and deactivation invalidate sessions.
+  Password hashes use scrypt.
+- `MEDISAATHI_AUTH_DEV_OPEN=1` is a local/demo opt-out that serves an anonymous
+  owner principal. Setting it in a deployment is an incident, not a mode.
+- Patient access is via `scopeFor(principal)` and an organisation-scoped
+  selected-patient record. Foreign and missing object IDs are refused with the
+  same response where required. SQLite has no row-level security; access
+  depends on the application predicates and their tests.
 
-## Known gaps (honest)
+## CSRF and mutations
 
-- **CSP keeps `'unsafe-inline'`** on the web app (Next.js inline runtime +
-  no-flash theme script). No untrusted HTML is rendered anywhere; nonce-based
-  CSP is the documented follow-up (`docs/TECH_DEBT.md` TD-2).
-- **No auth** (above). Rate limiting bounds abuse; no PII exists to steal.
-- **No CSRF tokens** — the API is token-less JSON with a restrictive CORS
-  allow-list; cookie sessions do not exist in this build.
-- **Metrics counters are process-local** (fold into the Postgres/Redis swap).
+- Mutating requests with a mismatched `Origin` are rejected before the handler.
+- A **cookie-authenticated** mutation also needs browser evidence: an `Origin`
+  matching `Host`, or `Sec-Fetch-Site: same-origin` or `none`. `same-site` is
+  not trusted. A request carrying the session cookie with neither signal is
+  rejected (`P3-17`).
+- Cookie-less non-browser calls (for example a public login POST) are still
+  allowed without `Origin`. A non-browser client that authenticates with the
+  session cookie **must send `Origin: <same-origin>`** (or equivalent browser
+  metadata) on mutations.
+- There is no separate CSRF-token endpoint/path. Do not assume the API is
+  token-less; that old description no longer applies to the web tier.
 
-## Reporting
+## Other implemented controls
 
-Open a private GitHub security advisory, or contact a maintainer directly.
-For a hackathon build, expect the honest answer above rather than a CVE dance.
+- Rate limiting: per-client read/write buckets, a dedicated login bucket, and
+  a per-code bucket for caregiver bearer requests. An optional SQLite-backed
+  shared store works across workers on the same host; cross-host sharing and
+  persistent account lockout are not implemented.
+- Caregiver codes are 26-symbol CSPRNG bearer credentials (~128.9 bits),
+  accepted only via `Authorization: Bearer`; query-string codes are refused.
+  Legacy six-symbol codes are retired and hidden; affected links must be
+  reissued.
+- Audit: new web audit rows are per-organisation SHA-256 hash chains with a
+  committed head and an admin verification endpoint. Legacy rows remain
+  unhashed. Chain and head share the SQLite database, so a full database
+  administrator can rewrite both; append is best-effort under database failure.
+- Browser protections include a per-request nonce CSP with `strict-dynamic` for
+  scripts, frame denial, and `nosniff`/referrer controls. See
+  `docs/SECURITY_ARCHITECTURE.md` for the current control inventory.
 
-## Data integrity
+## Known gaps
 
-Seed CSVs are synthetic-curated and versioned by snapshot string
-(`2026-09`). Every verdict cites its snapshot in `provenance`. Do not edit seed
-CSVs without re-running `make demo-check` and re-baking the judge cache
-(`make bake-judge`).
+- No encryption at rest or application-level field encryption/key management.
+- No scheduled, encrypted, off-host backup or real-data restore drill; helper
+  tooling and runbook exist, but an operator must establish the schedule and
+  RPO/RTO.
+- No MFA/SSO, per-patient staff assignment, central security monitoring,
+  alerting or immutable external audit anchor.
+- The role/capability policy is unapproved (HRD-18), and there is no SQLite
+  row-level security.
+- Existing legacy unclaimed prescriptions and retired short caregiver codes
+  require operator-led attribution/reissue.
+- API service authentication is a single shared bearer key: there is no
+  per-user API identity or authorisation, key rotation/expiry, mTLS, or TLS
+  termination in the application.
+
+## Security testing and reporting
+
+CI runs the Python API suite and security middleware tests, web unit/route
+tests, lint/typecheck/build, auth-enforced HTTP and browser E2E, secret
+scanning, dependency review and container smoke tests. See
+`docs/SECURITY_TEST_REPORT.md` for what is covered and what is not. Report a
+suspected vulnerability through GitHub's private security advisory or directly
+to the maintainer; do not open a public issue with patient data or an exploit.
+This is not a production security SLA.

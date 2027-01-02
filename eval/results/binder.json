@@ -25,10 +25,10 @@
     "data/sources.json": "c6d4c3784409cb61187961b8340d48e82be3f05a5c94bb365f21f9a50196f4e4"
   },
   "dataset_snapshot": "a136fa96a4088d0c",
-  "engine_git_sha": "6a56dec-dirty",
+  "engine_git_sha": "d27810b-dirty",
   "gaps": [],
-  "generated_at": "2026-12-26T08:39:00+00:00",
-  "parity_corpus_sha256": "48a134f9a70e864dd5716871bf71d95494d4bbf92cd62d0575a6bb4d74aa818e",
+  "generated_at": "2026-12-27T11:34:40+00:00",
+  "parity_corpus_sha256": "fa991d2661b92e5e018f3d364d181772a8a7c0566601062639eca36aa74bf45a",
   "results": {
     "E-A": {
       "arms": {

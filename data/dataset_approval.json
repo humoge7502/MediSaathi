@@ -1,0 +1,346 @@
+{
+  "_readme": [
+    "Machine-readable dataset approval manifest.",
+    "",
+    "data/sources.json records what each dataset IS (provenance, count, licence text).",
+    "This file records what each dataset is APPROVED FOR. They answer different questions",
+    "and must not be merged: provenance is an observation, approval is a decision.",
+    "",
+    "The decision recorded here is NOT made by this file's author. Every entry whose",
+    "approval_status is QUARANTINED or PENDING_LEGAL_REVIEW is blocked pending a human",
+    "decision, recorded in docs/HUMAN_REQUIRED_DECISIONS.md. Do not change an entry to",
+    "CLEARED without naming the qualified person who decided it, in decided_by.",
+    "",
+    "Statuses:",
+    "  CLEARED                  - terms permit the intended use; conditions (if any) met",
+    "  CLEARED_WITH_CONDITIONS  - permitted only while the listed conditions hold",
+    "  QUARANTINED              - terms prohibit, or no terms could be established",
+    "  PENDING_LEGAL_REVIEW     - no determination has been made yet",
+    "",
+    "`influences_clinical_output` is the field that matters for safety: a QUARANTINED",
+    "source that is false is a commercial-restriction problem, while a QUARANTINED",
+    "source that is true blocks the clinical workflow itself.",
+    "",
+    "Do not assume that renaming, transforming or rewriting a dataset removes a",
+    "restriction. A derivative of a NonCommercial corpus is still NonCommercial."
+  ],
+
+  "manifest_version": 1,
+  "generated_at": "2026-12-27",
+  "validator": "tools/check_dataset_approval.py",
+
+  "intended_use": {
+    "context_id": "commercial_saas_clinical_workflow",
+    "description": "A revenue-generating multi-tenant SaaS deployment whose safety verdicts and medication instructions are shown to clinicians, pharmacists and patients.",
+    "requires_commercial_rights": true,
+    "distribution": "service (no dataset is redistributed as a downloadable artifact)"
+  },
+
+  "sources": {
+    "brands": {
+      "licence": "Mixed. Government of India catalogue data has no explicit open licence; DataPack rows are repo-authored.",
+      "licence_url": null,
+      "influences_clinical_output": true,
+      "clinical_role": "Identity resolution: maps a prescription line to a molecule the rule tables are indexed by.",
+      "commercial_use": "undetermined",
+      "approval_status": "PENDING_LEGAL_REVIEW",
+      "legal_review": "not_started",
+      "decided_by": null,
+      "decided_at": null,
+      "conditions": [],
+      "blocking_reason": "The Jan Aushadhi PMBJP catalogue carries no explicit licence grant. Absence of a licence is not permission. Whether Indian government catalogue data may be incorporated into a commercial product has not been established.",
+      "remediation": [
+        "Determine the PMBJP data terms directly with the Jan Aushadhi programme (written confirmation, not a website reading).",
+        "If no grant exists, separate the repo-authored DataPack rows into their own table so the catalogue-derived rows can be removed without breaking identity resolution."
+      ],
+      "human_decision_ref": "HRD-01"
+    },
+
+    "interactions": {
+      "licence": "CC BY-NC-SA 4.0 (DDInter component)",
+      "licence_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+      "influences_clinical_output": true,
+      "clinical_role": "Interaction screening: the 9,660 pairs behind every interaction verdict.",
+      "commercial_use": "prohibited",
+      "approval_status": "QUARANTINED",
+      "legal_review": "not_started",
+      "decided_by": null,
+      "decided_at": null,
+      "conditions": [],
+      "blocking_reason": "CC BY-NC-SA 4.0 forbids use 'primarily intended for or directed towards commercial advantage or monetary compensation'. A subscription product is squarely within that prohibition. ShareAlike additionally requires that any derivative corpus be licensed under the same terms, which a proprietary product cannot satisfy.",
+      "remediation": [
+        "Obtain a commercial licence from the DDInter rights holder (SCBDD), or",
+        "replace the DDInter-derived rows with a commercially licensed pairwise source, and",
+        "NOTE: re-deriving, reformatting or subsetting these rows does not remove either the NonCommercial or the ShareAlike obligation. Only a licence or a different source does."
+      ],
+      "human_decision_ref": "HRD-02"
+    },
+
+    "contraindications": {
+      "licence": "Mixed: openFDA is a US Government work; EMC SPC is publisher copyright; DataPack rows are repo-authored.",
+      "licence_url": null,
+      "influences_clinical_output": true,
+      "clinical_role": "Contraindication screening: the 1,267 condition rules that can return a hard stop.",
+      "commercial_use": "undetermined",
+      "approval_status": "PENDING_LEGAL_REVIEW",
+      "legal_review": "not_started",
+      "decided_by": null,
+      "decided_at": null,
+      "conditions": [],
+      "blocking_reason": "Three provenances with three different answers are commingled in one table, and the split is now measured: 677 rows carry an [FDA SPL] citation tag, 14 carry [EMC], 5 carry [CLASS], and 571 carry no citation tag at all. openFDA is freely usable and EMC SPC is publisher copyright, so the file cannot be cleared as a whole. The 571 uncited rows are the harder problem: an untagged rule cannot be attributed to any licence, which is both a licensing gap and a clinical-provenance gap.",
+      "remediation": [
+        "Attribute the 571 uncited rows to a source, or remove them. An uncited contraindication rule is exactly the 'templated rules indistinguishable from sourced ones' finding in PR #1.",
+        "Strip the 14 EMC-derived rows from a commercial build, or license EMC SPC reuse.",
+        "Rebuild the table from openFDA SPL alone if a commercial clearance is needed without a licence negotiation."
+      ],
+      "human_decision_ref": "HRD-03"
+    },
+
+    "dose_caps": {
+      "licence": "Repo-authored compilation over public label text.",
+      "licence_url": null,
+      "influences_clinical_output": true,
+      "clinical_role": "Daily dose ceilings: the 305-molecule table behind every aggregate-dose breach verdict.",
+      "commercial_use": "undetermined",
+      "approval_status": "PENDING_LEGAL_REVIEW",
+      "legal_review": "not_started",
+      "decided_by": null,
+      "decided_at": null,
+      "conditions": [],
+      "blocking_reason": "The compilation is repo-authored (good) but the individual ceilings are transcribed from FDA labels and EMC SPCs. A fact is not copyrightable in most jurisdictions, but the selection and arrangement of a table can be, and no opinion exists either way.",
+      "remediation": [
+        "Obtain a written opinion on whether a 305-row numeric ceiling table transcribed from public labels is a protectable compilation in the target jurisdictions.",
+        "Record the per-row label citation so the transcription is auditable independent of the licence question."
+      ],
+      "human_decision_ref": "HRD-04"
+    },
+
+    "aware": {
+      "licence": "CC BY-NC-SA 3.0 IGO",
+      "licence_url": "https://creativecommons.org/licenses/by-nc-sa/3.0/igo/",
+      "influences_clinical_output": true,
+      "clinical_role": "Antibiotic stewardship classification carried as a per-brand column; informs the Reserve/Watch escalation signalling.",
+      "commercial_use": "prohibited",
+      "approval_status": "QUARANTINED",
+      "legal_review": "not_started",
+      "decided_by": null,
+      "decided_at": null,
+      "conditions": [],
+      "blocking_reason": "CC BY-NC-SA 3.0 IGO carries the same NonCommercial and ShareAlike terms as the DDInter corpus. The classification is embedded as a column on data/brands.csv, so it cannot be dropped by removing a file.",
+      "remediation": [
+        "Request permission from WHO for commercial use of the AWaRe classification, or",
+        "drop the aware_class column from the commercial build and present no stewardship signal, or",
+        "substitute a locally derived classification whose basis is documented and independently licensed."
+      ],
+      "human_decision_ref": "HRD-05"
+    },
+
+    "qt": {
+      "licence": "CredibleMeds categories require a production licence for commercial use.",
+      "licence_url": "https://crediblemeds.org/",
+      "influences_clinical_output": true,
+      "clinical_role": "The >=3 QT-prolonging stack rule; contributes to severe-interaction verdicts.",
+      "commercial_use": "requires_licence",
+      "approval_status": "QUARANTINED",
+      "legal_review": "not_started",
+      "decided_by": null,
+      "decided_at": null,
+      "conditions": [],
+      "blocking_reason": "CredibleMeds licenses its risk categories for production use and states that commercial use requires an agreement. The 27 in-plane molecules were derived from those categories.",
+      "remediation": [
+        "Purchase the CredibleMeds production licence, or",
+        "remove the QT stack rule for commercial builds (this is a safety regression and must then be disclosed as a reduced capability, not silently dropped)."
+      ],
+      "human_decision_ref": "HRD-06"
+    },
+
+    "rxnorm": {
+      "licence": "UMLS licence; free to use with registration",
+      "licence_url": "https://www.nlm.nih.gov/research/umls/",
+      "influences_clinical_output": true,
+      "clinical_role": "Molecule-to-RxCUI resolution map (386 molecules); supports identity, not a verdict rule directly.",
+      "commercial_use": "permitted_with_conditions",
+      "approval_status": "CLEARED_WITH_CONDITIONS",
+      "legal_review": "not_started",
+      "decided_by": null,
+      "decided_at": null,
+      "conditions": [
+        "A UMLS Metathesaurus License must be held by the operating entity and its users registered.",
+        "The RxNorm attribution and UMLS notice must appear in the product's notices.",
+        "RxNorm content must not be redistributed as a standalone dataset."
+      ],
+      "blocking_reason": null,
+      "remediation": [],
+      "human_decision_ref": "HRD-07"
+    },
+
+    "faers": {
+      "licence": "openFDA is a US Government work",
+      "licence_url": "https://open.fda.gov/",
+      "influences_clinical_output": false,
+      "clinical_role": "Pharmacovigilance signal pointers for review only; does not change a verdict.",
+      "commercial_use": "permitted",
+      "approval_status": "CLEARED",
+      "legal_review": "not_started",
+      "decided_by": null,
+      "decided_at": null,
+      "conditions": [
+        "No FAERS case narratives are redistributed (the repository holds pointer rows only)."
+      ],
+      "blocking_reason": null,
+      "remediation": [],
+      "human_decision_ref": null
+    },
+
+    "salad": {
+      "licence": "ISMP lists are publisher copyright; the edit-distance stratum is repo-authored.",
+      "licence_url": null,
+      "influences_clinical_output": true,
+      "clinical_role": "Look-alike / sound-alike confusable pairs feeding identity fragility and the confirm queue.",
+      "commercial_use": "undetermined",
+      "approval_status": "PENDING_LEGAL_REVIEW",
+      "legal_review": "not_started",
+      "decided_by": null,
+      "decided_at": null,
+      "conditions": [],
+      "blocking_reason": "The ISMP-derived pairs are publisher copyright; the edit-distance stratum is repo-authored. As with contraindications, the two are commingled without a row-level marker.",
+      "remediation": [
+        "Mark each row with its provenance so the repo-authored stratum can ship independently.",
+        "Retain only the computed edit-distance stratum in a commercial build if ISMP cannot be licensed."
+      ],
+      "human_decision_ref": "HRD-08"
+    },
+
+    "fixtures": {
+      "licence": "MIT (code) / CC-BY 4.0 (repo-authored data)",
+      "licence_url": null,
+      "influences_clinical_output": false,
+      "clinical_role": "Evaluation fixtures only; never rendered to a user.",
+      "commercial_use": "permitted",
+      "approval_status": "CLEARED",
+      "legal_review": "not_started",
+      "decided_by": null,
+      "decided_at": null,
+      "conditions": [],
+      "blocking_reason": null,
+      "remediation": [],
+      "human_decision_ref": null
+    },
+
+    "copilot_evals": {
+      "licence": "Repo-authored",
+      "licence_url": null,
+      "influences_clinical_output": false,
+      "clinical_role": "Copilot answer cases; evaluation only.",
+      "commercial_use": "permitted",
+      "approval_status": "CLEARED",
+      "legal_review": "not_started",
+      "decided_by": null,
+      "decided_at": null,
+      "conditions": [],
+      "blocking_reason": null,
+      "remediation": [],
+      "human_decision_ref": null
+    },
+
+    "copilot_kb": {
+      "licence": "MedlinePlus is NIH content; NHS is Crown copyright under the Open Government Licence where stated.",
+      "licence_url": "https://www.medlineplus.gov/about/using/",
+      "influences_clinical_output": true,
+      "clinical_role": "Retrieval corpus behind the copilot's explanatory answers. It explains; it does not set a verdict.",
+      "commercial_use": "permitted_with_conditions",
+      "approval_status": "CLEARED_WITH_CONDITIONS",
+      "legal_review": "not_started",
+      "decided_by": null,
+      "decided_at": null,
+      "conditions": [
+        "MedlinePlus attribution must appear wherever its content surfaces.",
+        "NHS-derived chunks must carry the Open Government Licence attribution statement.",
+        "The 27 'other' chunks must be individually cleared or removed before a commercial release."
+      ],
+      "blocking_reason": null,
+      "remediation": [
+        "Enumerate the 27 'other'-sourced chunks and either cite them or delete them."
+      ],
+      "human_decision_ref": "HRD-09"
+    },
+
+    "adherence": {
+      "licence": "Repo-authored summary of published findings",
+      "licence_url": null,
+      "influences_clinical_output": false,
+      "clinical_role": "Research summary displayed as context, never as a patient-specific claim.",
+      "commercial_use": "permitted",
+      "approval_status": "CLEARED",
+      "legal_review": "not_started",
+      "decided_by": null,
+      "decided_at": null,
+      "conditions": [
+        "Each figure must retain its citation; a summary without its source must not be shown."
+      ],
+      "blocking_reason": null,
+      "remediation": [],
+      "human_decision_ref": null
+    },
+
+    "longitudinal": {
+      "licence": "Synthetic; contains no patient data",
+      "licence_url": null,
+      "influences_clinical_output": false,
+      "clinical_role": "Synthetic refill timelines for the longitudinal screen.",
+      "commercial_use": "permitted",
+      "approval_status": "CLEARED",
+      "legal_review": "not_started",
+      "decided_by": null,
+      "decided_at": null,
+      "conditions": [
+        "Must never be presented as real patient data or as evidence of real-world performance."
+      ],
+      "blocking_reason": null,
+      "remediation": [],
+      "human_decision_ref": null
+    },
+
+    "speech_bench": {
+      "licence": "Synthetic",
+      "licence_url": null,
+      "influences_clinical_output": false,
+      "clinical_role": "Speech evaluation sentences (English, Tamil, Hindi).",
+      "commercial_use": "permitted",
+      "approval_status": "CLEARED",
+      "legal_review": "not_started",
+      "decided_by": null,
+      "decided_at": null,
+      "conditions": [
+        "Synthetic seed only; must not be described as measured speech accuracy on real patients."
+      ],
+      "blocking_reason": null,
+      "remediation": [],
+      "human_decision_ref": null
+    },
+
+    "annotation": {
+      "licence": "Repo-authored",
+      "licence_url": null,
+      "influences_clinical_output": false,
+      "clinical_role": "Dual-annotator sheets and protocol; no adjudication has been performed.",
+      "commercial_use": "permitted",
+      "approval_status": "CLEARED",
+      "legal_review": "not_started",
+      "decided_by": null,
+      "decided_at": null,
+      "conditions": [
+        "No inter-annotator kappa may be claimed until two qualified pharmacists have completed adjudication."
+      ],
+      "blocking_reason": null,
+      "remediation": [],
+      "human_decision_ref": null
+    }
+  },
+
+  "known_gaps": [
+    "No entry in this file has been reviewed by a lawyer. `legal_review: not_started` is accurate for every source, including the ones marked CLEARED: those are cleared on the plain reading of a published licence, which is a research finding and not a legal opinion.",
+    "The repo-authored DataPack stratum is not separable from the third-party stratum in any table. Until a per-row provenance column exists, no mixed table can be partially cleared.",
+    "This manifest covers datasets. It does not cover the software dependencies, the typefaces (see apps/web/src/app/fonts/OFL-*.txt), or the model provider terms."
+  ]
+}

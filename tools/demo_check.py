@@ -11,6 +11,10 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.join(ROOT, "apps", "api"))
 sys.path.insert(0, os.path.join(ROOT, "packages", "contracts"))
 
+# This offline demo tool is not a deployment. It deliberately opts into the
+# API auth test escape so its sealed-case walkthrough remains runnable locally.
+os.environ.setdefault("MEDISAATHI_API_AUTH_DEV_OPEN", "1")
+
 from app.main import app  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -23,11 +27,20 @@ def main() -> int:
         "RX-002": "interaction",
         "RX-006": "refused",
         "RX-003": "confirm_queue",
-        "RX-009": "contraindication",
+        # Hazard H-09 (population gate, 2026-12-27): a declared paediatric /
+        # pregnancy / renal / hepatic patient is now REFUSED before screening, so
+        # the old demo case (RX-009 + age_under_12 -> contraindication) is a
+        # refusal. The contraindication verdict is still demonstrated by an
+        # in-population context: RX-079 (diclofenac) + peptic_ulcer ->
+        # contraindication. Both kinds stay covered.
+        "RX-079": "contraindication",
         "RX-004": "duplicate_atc",
+        "RX-009": "refused",
     }
+    # Context per case; the population-gated RX-009 proves the refusal path.
+    contexts = {"RX-079": "peptic_ulcer", "RX-009": "age_under_12"}
     for sid, expected in cases.items():
-        ctx = "&context=age_under_12" if sid == "RX-009" else ""
+        ctx = f"&context={contexts[sid]}" if sid in contexts else ""
         r = c.post(f"/api/v1/prescriptions?sample_id={sid}{ctx}")
         got = r.json()["meta"]["verdict"]
         assert got == expected, f"{sid}: expected {expected}, got {got} ({r.text[:200]})"

@@ -1,0 +1,1679 @@
+{
+  "manifest_version": "medisaathi.rule-registry/1",
+  "registry_id": "medisaathi-clinical-rule-registry",
+  "registry_version": "1.0",
+  "generated_by": "tools/build_rule_registry.py",
+  "snapshot": "2026-09-20",
+  "approval_overlay": "data/rule_approvals.json",
+  "state_vocabulary": [
+    "draft",
+    "in_review",
+    "approved",
+    "superseded",
+    "expired"
+  ],
+  "evidence_tiers": {
+    "T1": "independently sourced (published source states it directly)",
+    "T2": "manufacturer documentation (SPC / label text, paraphrased)",
+    "T3": "repository-derived logic (inference authored by the repository)",
+    "T4": "synthetic test assumption (fixtures only)",
+    "T5": "unverified hypothesis (no source, no test)",
+    "T6": "clinician-approved (named qualified reviewer signed it) — EMPTY"
+  },
+  "rule_id_law": {
+    "family": "CR-<FAMILY>",
+    "row": "CR-<FAMILY>-<sha256(family + 0x1f + key)[:10]>",
+    "key_normalisation": "trim, case-fold, collapse inner whitespace; unordered pairs sorted"
+  },
+  "policy": {
+    "approval": "Every rule starts draft. Only a named, qualified clinical reviewer may move a rule to approved, with reviewer_id, reviewer_credential, approved_at, effective_from and expires_at recorded. No reviewer has been appointed (HRD-12) and no rule is approved.",
+    "derived": "Counts, splits and hashes are computed from the shipped files; the gate recomputes them and fails on drift.",
+    "no_implied_approval": "A passing test suite, a cleared dataset licence or a green CI run never changes an approval_state."
+  },
+  "summary": {
+    "families": 23,
+    "corpus_families": 7,
+    "code_families": 16,
+    "corpus_rules": 17269,
+    "code_rules": 31,
+    "total_rules": 17300,
+    "family_states": {
+      "draft": 23,
+      "in_review": 0,
+      "approved": 0,
+      "superseded": 0,
+      "expired": 0
+    },
+    "approved_families": 0,
+    "approved_rules": 0,
+    "t6_approved_rules": 0
+  },
+  "families": [
+    {
+      "family": "FORMULARY",
+      "source": "corpus",
+      "title": "Identity resolution (formulary map)",
+      "description": "Maps a brand or product name on a prescription line to one formulary row (brand -> molecule, form, ATC). Identity is the index every finding family is keyed by; an unmatched line is queued as an unknown identity and never guessed.",
+      "source_authority": "Jan Aushadhi PMBJP catalogue; MediSaathi DataPack 2026-09-20",
+      "source_citation": "data/brands.csv; data/sources.json#brands",
+      "evidence_tier": "T3",
+      "applicable_population": "Adults inside the validated adult-typical population as enforced by the population gate: no declared age under 18, pregnancy, lactation, or moderate/severe renal or hepatic impairment. The boundary is an engineering default pending clinical review (HRD-10).",
+      "exclusions": [
+        "Paediatric, pregnancy, lactation and moderate/severe renal or hepatic impairment patients are refused by the population gate before any rule runs (H-09); no finding from this family applies to them.",
+        "A brand string not present in the formulary resolves to nothing and enters the confirm queue; absence is never treated as a clean match."
+      ],
+      "required_inputs": [
+        "brand_text / raw_text from the prescription line"
+      ],
+      "output": {
+        "kind": "identity",
+        "effect": "resolves the line to a molecule (or queues it as UNKNOWN_IDENTITY)"
+      },
+      "known_limitations": [
+        "Three molecule cells name a form rather than an ingredient (TD-19); syrup rows address no rule at all.",
+        "83 of 583 molecules are addressed by no finding rule; 171 brand rows therefore address nothing (TD-20).",
+        "No strength validation here — a brand/strength contradiction is caught by CR-STRENGTH."
+      ],
+      "risk_classification_pending_review": "high",
+      "regression_tests": [
+        "apps/api/tests/test_molecule_identity.py",
+        "apps/api/tests/test_pmbjp_identity.py",
+        "apps/web/tests/molecule-identity.test.ts",
+        "apps/web/tests/pmbjp-identity.test.ts",
+        "apps/api/tests/test_safety.py"
+      ],
+      "change_rationale": "Initial registry record derived from the shipped formulary. No clinical review has occurred; the mapping law (longest brand key wins, no fuzzy core scan) is repository-derived (RES-19).",
+      "family_id": "CR-FORMULARY",
+      "version": "1",
+      "rule_id_prefix": "CR-FORMULARY-",
+      "per_row_rule_ids": true,
+      "rule_count": 2836,
+      "reviewer_id": null,
+      "reviewer_credential": null,
+      "approval_state": "draft",
+      "reviewed_at": null,
+      "approved_at": null,
+      "effective_from": null,
+      "expires_at": null,
+      "supersedes": null,
+      "author": "engineering (corpus assembly / code law author; not a clinician)",
+      "dataset_id": "brands",
+      "dataset_approval_status": "PENDING_LEGAL_REVIEW",
+      "source_licence": "Mixed. Government of India catalogue data has no explicit open licence; DataPack rows are repo-authored.",
+      "source_version": "snapshot 2026-09-20 (2026-09-18 (PMBJP), 2026-09-20 (DataPack))",
+      "corpus_path": "data/brands.csv",
+      "corpus_sha256": "43c06896c498bfcc20f9c2548fe3cfa5b090af7254c03c2804ebc7c17aa6fb97",
+      "rule_key_fields": [
+        "brand"
+      ],
+      "evidence_split": {
+        "rows": 2836,
+        "distinct_molecules": 583
+      },
+      "consumed_by": {
+        "api": "apps/api/app/safety/engine.py#SafetyEngine.load",
+        "web": "apps/web/src/lib/safety/dataset.ts"
+      },
+      "engine_locations": {
+        "api": "apps/api/app/safety/engine.py#SafetyEngine.load",
+        "web": "apps/web/src/lib/safety/dataset.ts"
+      }
+    },
+    {
+      "family": "AWARE",
+      "source": "corpus",
+      "title": "WHO AWaRe antibiotic stewardship tag",
+      "description": "Carries the WHO AWaRe class (Access / Watch / Reserve) on each formulary brand so the product can surface the stewardship tag beside a medicine.",
+      "source_authority": "WHO AWaRe antibiotic book 2023 (ISBN 978-92-4-006238-2)",
+      "source_citation": "data/brands.csv#aware_class; data/sources.json#aware",
+      "evidence_tier": "T1",
+      "applicable_population": "Adults inside the validated adult-typical population as enforced by the population gate: no declared age under 18, pregnancy, lactation, or moderate/severe renal or hepatic impairment. The boundary is an engineering default pending clinical review (HRD-10).",
+      "exclusions": [
+        "Paediatric, pregnancy, lactation and moderate/severe renal or hepatic impairment patients are refused by the population gate before any rule runs (H-09); no finding from this family applies to them.",
+        "Advisory tag only: it labels a medicine and does not by itself raise a finding."
+      ],
+      "required_inputs": [
+        "resolved formulary row"
+      ],
+      "output": {
+        "kind": "advisory_tag",
+        "values": [
+          "Access",
+          "Watch",
+          "Reserve"
+        ]
+      },
+      "known_limitations": [
+        "The column is assigned to every brand row (2,836), including non-antibiotic rows; the tag is only meaningful when the medicine is an antibiotic.",
+        "Licence: CC BY-NC-SA 3.0 IGO — quarantined for commercial use (HRD-05)."
+      ],
+      "risk_classification_pending_review": "medium",
+      "regression_tests": [
+        "apps/api/tests/test_safety.py",
+        "apps/api/tests/test_sources_manifest.py"
+      ],
+      "change_rationale": "Initial registry record derived from the shipped AWaRe column. No clinical review.",
+      "family_id": "CR-AWARE",
+      "version": "1",
+      "rule_id_prefix": "CR-AWARE-",
+      "per_row_rule_ids": true,
+      "rule_count": 2836,
+      "reviewer_id": null,
+      "reviewer_credential": null,
+      "approval_state": "draft",
+      "reviewed_at": null,
+      "approved_at": null,
+      "effective_from": null,
+      "expires_at": null,
+      "supersedes": null,
+      "author": "engineering (corpus assembly / code law author; not a clinician)",
+      "dataset_id": "aware",
+      "dataset_approval_status": "QUARANTINED",
+      "source_licence": "CC BY-NC-SA 3.0 IGO",
+      "source_version": "snapshot 2026-09-20 (2026-09-20)",
+      "corpus_path": "data/brands.csv#aware_class",
+      "corpus_sha256": "43c06896c498bfcc20f9c2548fe3cfa5b090af7254c03c2804ebc7c17aa6fb97",
+      "rule_key_fields": [
+        "brand"
+      ],
+      "evidence_split": {
+        "rows": 2836,
+        "aware_class": {
+          "Access": 2602,
+          "Watch": 225,
+          "Reserve": 9
+        }
+      },
+      "consumed_by": {
+        "api": "apps/api/app/safety/engine.py#NormalizedMedication",
+        "web": "apps/web/src/lib/safety/engine.ts"
+      },
+      "engine_locations": {
+        "api": "apps/api/app/safety/engine.py#NormalizedMedication",
+        "web": "apps/web/src/lib/safety/engine.ts"
+      }
+    },
+    {
+      "family": "DDI",
+      "source": "corpus",
+      "title": "Drug-drug interaction pair",
+      "description": "A documented pairwise drug-drug interaction between two molecules. The severity band is the DDInter level mapped through the severity law (Minor->mild, Moderate->moderate, Major->severe); the finding enters the deterministic verdict.",
+      "source_authority": "DDInter 2.0; BMJ case reports; MediSaathi DataPack 2026-09-20",
+      "source_citation": "data/interactions.csv (per-row source column); data/sources.json#interactions",
+      "evidence_tier": "T1",
+      "applicable_population": "Adults inside the validated adult-typical population as enforced by the population gate: no declared age under 18, pregnancy, lactation, or moderate/severe renal or hepatic impairment. The boundary is an engineering default pending clinical review (HRD-10).",
+      "exclusions": [
+        "Paediatric, pregnancy, lactation and moderate/severe renal or hepatic impairment patients are refused by the population gate before any rule runs (H-09); no finding from this family applies to them.",
+        "Only pairs whose two molecules are present in the formulary can fire; a molecule absent from the table has no interaction coverage (and that absence is not a clean result — coverage is disclosed separately)."
+      ],
+      "required_inputs": [
+        "normalised molecule identity for two or more active medicines",
+        "declared patient context (for the population gate)"
+      ],
+      "output": {
+        "kind": "finding",
+        "finding_type": "interaction",
+        "severities": [
+          "mild",
+          "moderate",
+          "severe"
+        ]
+      },
+      "known_limitations": [
+        "9,656 of 9,660 rows are DDInter-derived; 3,084 carry repository-authored mechanism text (T1 assertion + T3 explanation in one row).",
+        "The DDInter->severity mapping is the repository's reading (T2).",
+        "No dose, route, timing or direction dimension; no interaction coverage for molecules absent from the table.",
+        "Licence: CC BY-NC-SA 4.0 — quarantined for commercial use (HRD-02)."
+      ],
+      "risk_classification_pending_review": "high",
+      "regression_tests": [
+        "apps/api/tests/test_safety.py",
+        "apps/api/tests/test_severity_law.py",
+        "apps/api/tests/test_parity.py",
+        "apps/web/tests/api.test.ts"
+      ],
+      "change_rationale": "Initial registry record derived from the shipped interaction corpus. No clinical review.",
+      "family_id": "CR-DDI",
+      "version": "1",
+      "rule_id_prefix": "CR-DDI-",
+      "per_row_rule_ids": true,
+      "rule_count": 9660,
+      "reviewer_id": null,
+      "reviewer_credential": null,
+      "approval_state": "draft",
+      "reviewed_at": null,
+      "approved_at": null,
+      "effective_from": null,
+      "expires_at": null,
+      "supersedes": null,
+      "author": "engineering (corpus assembly / code law author; not a clinician)",
+      "dataset_id": "interactions",
+      "dataset_approval_status": "QUARANTINED",
+      "source_licence": "CC BY-NC-SA 4.0 (DDInter component)",
+      "source_version": "snapshot 2026-09-20 (2026-09-18 (DDInter), 2026-09-20 (DataPack))",
+      "corpus_path": "data/interactions.csv",
+      "corpus_sha256": "7a10d8a96e36aaa544bdf30007584bb8f63852fcd07cd93c6ce53bd56884472f",
+      "rule_key_fields": [
+        "molecule_a",
+        "molecule_b"
+      ],
+      "evidence_split": {
+        "rows": 9660,
+        "severity": {
+          "moderate": 7441,
+          "severe": 1720,
+          "mild": 499
+        },
+        "source_bucket": {
+          "DDInter": 6572,
+          "DDInter coverage pattern (mechanism repo-authored)": 3084,
+          "BMJ": 3,
+          "Label-level pharmacology": 1
+        }
+      },
+      "consumed_by": {
+        "api": "apps/api/app/safety/engine.py#screen_pair",
+        "web": "apps/web/src/lib/safety/engine.ts"
+      },
+      "engine_locations": {
+        "api": "apps/api/app/safety/engine.py#screen_pair",
+        "web": "apps/web/src/lib/safety/engine.ts"
+      }
+    },
+    {
+      "family": "CI",
+      "source": "corpus",
+      "title": "Contraindication (molecule x condition)",
+      "description": "A molecule x declared-condition contraindication (absolute or relative). A matching declared context produces a contraindication finding — a hard stop in the verdict law.",
+      "source_authority": "DailyMed / openFDA SPL; EMC SPC; MediSaathi DataPack 2026-09-20",
+      "source_citation": "data/contraindications.csv (citation tag in the note column); data/sources.json#contraindications",
+      "evidence_tier": "T1",
+      "applicable_population": "Adults inside the validated adult-typical population as enforced by the population gate: no declared age under 18, pregnancy, lactation, or moderate/severe renal or hepatic impairment. The boundary is an engineering default pending clinical review (HRD-10).",
+      "exclusions": [
+        "Paediatric, pregnancy, lactation and moderate/severe renal or hepatic impairment patients are refused by the population gate before any rule runs (H-09); no finding from this family applies to them.",
+        "Fires only when the patient's declared context contains the matching condition code; an undeclared condition is a gap (missing context), never a negative finding."
+      ],
+      "required_inputs": [
+        "normalised molecule identity",
+        "declared condition context code"
+      ],
+      "output": {
+        "kind": "finding",
+        "finding_type": "contraindication",
+        "severities": [
+          "absolute",
+          "relative"
+        ]
+      },
+      "known_limitations": [
+        "571 of 1,267 rows carry no citation tag (T5) — 45% of the table (HRD-03).",
+        "Only 43 condition codes exist; no pregnancy or lactation condition code (the population gate refuses those patients instead).",
+        "Mixed licence: openFDA (US Government work), EMC SPC (publisher copyright), DataPack (repo-authored) — pending legal review (HRD-03)."
+      ],
+      "risk_classification_pending_review": "high",
+      "regression_tests": [
+        "apps/api/tests/test_safety_v2.py",
+        "apps/api/tests/test_safety.py",
+        "apps/api/tests/test_parity.py"
+      ],
+      "change_rationale": "Initial registry record derived from the shipped contraindication corpus. No clinical review.",
+      "family_id": "CR-CI",
+      "version": "1",
+      "rule_id_prefix": "CR-CI-",
+      "per_row_rule_ids": true,
+      "rule_count": 1267,
+      "reviewer_id": null,
+      "reviewer_credential": null,
+      "approval_state": "draft",
+      "reviewed_at": null,
+      "approved_at": null,
+      "effective_from": null,
+      "expires_at": null,
+      "supersedes": null,
+      "author": "engineering (corpus assembly / code law author; not a clinician)",
+      "dataset_id": "contraindications",
+      "dataset_approval_status": "PENDING_LEGAL_REVIEW",
+      "source_licence": "Mixed: openFDA is a US Government work; EMC SPC is publisher copyright; DataPack rows are repo-authored.",
+      "source_version": "snapshot 2026-09-20 (2026-09-18, 2026-09-20)",
+      "corpus_path": "data/contraindications.csv",
+      "corpus_sha256": "cfc5b755b555eb59f394c5a53dd875b746f04f26c4ff2112e25799c3099e50e2",
+      "rule_key_fields": [
+        "molecule",
+        "condition_code"
+      ],
+      "evidence_split": {
+        "rows": 1267,
+        "severity": {
+          "relative": 707,
+          "absolute": 560
+        },
+        "evidence_tag": {
+          "FDA SPL": 677,
+          "(none)": 571,
+          "EMC": 14,
+          "CLASS": 5
+        }
+      },
+      "consumed_by": {
+        "api": "apps/api/app/safety/engine.py#contraindications_for",
+        "web": "apps/web/src/lib/safety/engine.ts"
+      },
+      "engine_locations": {
+        "api": "apps/api/app/safety/engine.py#contraindications_for",
+        "web": "apps/web/src/lib/safety/engine.ts"
+      }
+    },
+    {
+      "family": "DOSE",
+      "source": "corpus",
+      "title": "Daily-dose ceiling",
+      "description": "A per-molecule maximum daily dose (mg/day), with an optional self-care advisory cap and declared-context ceilings (e.g. age over 65, renal/hepatic impairment) that lower it. Consumed by the aggregate dose rule (CR-DOSE-AGG).",
+      "source_authority": "FDA labels; EMC SPC — repo-authored compilation",
+      "source_citation": "data/reference/dose_caps.csv; data/sources.json#dose_caps",
+      "evidence_tier": "T1",
+      "applicable_population": "Adults inside the validated adult-typical population as enforced by the population gate: no declared age under 18, pregnancy, lactation, or moderate/severe renal or hepatic impairment. The boundary is an engineering default pending clinical review (HRD-10).",
+      "exclusions": [
+        "Paediatric, pregnancy, lactation and moderate/severe renal or hepatic impairment patients are refused by the population gate before any rule runs (H-09); no finding from this family applies to them.",
+        "Rows whose basis is not a ceiling (weight-based, level-guided, supervised, indication-dependent, maintenance, salt-specific, qt-risk, otc-vs-prescription, non-ceiling) are advisory only and never change the verdict.",
+        "Combination products contribute nothing to the aggregate because per-component strengths are not in the formulary (warned, not guessed)."
+      ],
+      "required_inputs": [
+        "per-line strength, dose and frequency",
+        "declared patient context"
+      ],
+      "output": {
+        "kind": "rule_table",
+        "unit": "mg/day",
+        "verdict_effect": "hazard + confirm queue above 1.5x the ceiling"
+      },
+      "known_limitations": [
+        "Adult oral ceilings; no weight-based dosing and no renal/hepatic adjustment beyond four contextual rows.",
+        "27 rows are marked adjudicated with no named adjudicator (HRD-12).",
+        "Licence: repo-authored compilation over public label text — pending (HRD-04)."
+      ],
+      "risk_classification_pending_review": "high",
+      "regression_tests": [
+        "apps/api/tests/test_dose_caps.py",
+        "apps/api/tests/test_safety_v2.py",
+        "apps/web/tests/dose-caps.test.ts"
+      ],
+      "change_rationale": "Initial registry record derived from the shipped dose-cap table. No clinical review.",
+      "family_id": "CR-DOSE",
+      "version": "1",
+      "rule_id_prefix": "CR-DOSE-",
+      "per_row_rule_ids": true,
+      "rule_count": 305,
+      "reviewer_id": null,
+      "reviewer_credential": null,
+      "approval_state": "draft",
+      "reviewed_at": null,
+      "approved_at": null,
+      "effective_from": null,
+      "expires_at": null,
+      "supersedes": null,
+      "author": "engineering (corpus assembly / code law author; not a clinician)",
+      "dataset_id": "dose_caps",
+      "dataset_approval_status": "PENDING_LEGAL_REVIEW",
+      "source_licence": "Repo-authored compilation over public label text.",
+      "source_version": "snapshot 2026-09-20 (2026-09-20)",
+      "corpus_path": "data/reference/dose_caps.csv",
+      "corpus_sha256": "4d7f61d9f9b9c96b62b9c5edac555559e43cbc9482b97903755693944d0af760",
+      "rule_key_fields": [
+        "molecule"
+      ],
+      "evidence_split": {
+        "rows": 305,
+        "basis": {
+          "licensed": 257,
+          "non-ceiling": 29,
+          "supervised": 5,
+          "level-guided": 4,
+          "indication-dependent": 2,
+          "salt-specific": 2,
+          "weight-based": 2,
+          "maintenance": 1,
+          "otc-vs-prescription": 1,
+          "qt-risk": 1,
+          "renal-adjusted": 1
+        },
+        "review_status": {
+          "curated": 278,
+          "adjudicated": 27
+        }
+      },
+      "consumed_by": {
+        "api": "apps/api/app/safety/dosing.py#load_dose_caps",
+        "web": "apps/web/src/lib/safety/dose-caps.generated.ts"
+      },
+      "engine_locations": {
+        "api": "apps/api/app/safety/dosing.py#load_dose_caps",
+        "web": "apps/web/src/lib/safety/dose-caps.generated.ts"
+      }
+    },
+    {
+      "family": "QT",
+      "source": "corpus",
+      "title": "QT-prolonging molecule (reference table)",
+      "description": "Reference list of molecules with a CredibleMeds category-equivalent QT signal. The in-plane >=3 QT stack rule (CR-COMB-QT) fires from the engine's MOLECULE_GROUPS tuple; this table records the category for each molecule.",
+      "source_authority": "CredibleMeds QTdrugs lists (category-equivalent)",
+      "source_citation": "data/reference/qt_prolonging.csv; data/sources.json#qt",
+      "evidence_tier": "T3",
+      "applicable_population": "Adults inside the validated adult-typical population as enforced by the population gate: no declared age under 18, pregnancy, lactation, or moderate/severe renal or hepatic impairment. The boundary is an engineering default pending clinical review (HRD-10).",
+      "exclusions": [
+        "Paediatric, pregnancy, lactation and moderate/severe renal or hepatic impairment patients are refused by the population gate before any rule runs (H-09); no finding from this family applies to them.",
+        "Only the Known band is intended to fire the stack rule."
+      ],
+      "required_inputs": [
+        "resolved molecule identity"
+      ],
+      "output": {
+        "kind": "rule_table",
+        "values": [
+          "Known",
+          "Possible",
+          "Conditional"
+        ]
+      },
+      "known_limitations": [
+        "47 table rows vs 27 molecules in the engine's in-plane group; the table is reference data, not the list the engine reads.",
+        "Category-equivalent compilation, not a redistributed CredibleMeds list.",
+        "Licence: CredibleMeds production licence required — quarantined (HRD-06)."
+      ],
+      "risk_classification_pending_review": "high",
+      "regression_tests": [
+        "apps/api/tests/test_regimen.py",
+        "apps/api/tests/test_safety.py",
+        "apps/web/tests/regimen.test.ts"
+      ],
+      "change_rationale": "Initial registry record derived from the shipped QT reference table. No clinical review.",
+      "family_id": "CR-QT",
+      "version": "1",
+      "rule_id_prefix": "CR-QT-",
+      "per_row_rule_ids": true,
+      "rule_count": 47,
+      "reviewer_id": null,
+      "reviewer_credential": null,
+      "approval_state": "draft",
+      "reviewed_at": null,
+      "approved_at": null,
+      "effective_from": null,
+      "expires_at": null,
+      "supersedes": null,
+      "author": "engineering (corpus assembly / code law author; not a clinician)",
+      "dataset_id": "qt",
+      "dataset_approval_status": "QUARANTINED",
+      "source_licence": "CredibleMeds categories require a production licence for commercial use.",
+      "source_version": "snapshot 2026-09-20 (2026-09-18)",
+      "corpus_path": "data/reference/qt_prolonging.csv",
+      "corpus_sha256": "961a54c82b9cfaeab1fdf1679076b930efddcf0937d21fc64c2c88f70d9b82dd",
+      "rule_key_fields": [
+        "molecule"
+      ],
+      "evidence_split": {
+        "rows": 47,
+        "category": {
+          "Possible": 32,
+          "Known": 13,
+          "Conditional": 2
+        }
+      },
+      "consumed_by": {
+        "api": "apps/api/app/safety/engine.py#MOLECULE_GROUPS.qt_prolonging",
+        "web": "apps/web/src/lib/safety/tables.generated.ts#MOLECULE_GROUPS"
+      },
+      "engine_locations": {
+        "api": "apps/api/app/safety/engine.py#MOLECULE_GROUPS.qt_prolonging",
+        "web": "apps/web/src/lib/safety/tables.generated.ts#MOLECULE_GROUPS"
+      }
+    },
+    {
+      "family": "SALAD",
+      "source": "corpus",
+      "title": "Look-alike / sound-alike confusable pair",
+      "description": "A confusable name pair (look-alike / sound-alike) used by the regimen corpus builder to sample fragile reads and by the identity-fragility experiments. The running product code does not yet read this table.",
+      "source_authority": "FDA Name Differentiation / ISMP Confused Drug Names (pattern-level, paraphrased); in-repo edit-distance expansion",
+      "source_citation": "data/reference/salad_confusables.csv; data/sources.json#salad",
+      "evidence_tier": "T1",
+      "applicable_population": "Adults inside the validated adult-typical population as enforced by the population gate: no declared age under 18, pregnancy, lactation, or moderate/severe renal or hepatic impairment. The boundary is an engineering default pending clinical review (HRD-10).",
+      "exclusions": [
+        "Paediatric, pregnancy, lactation and moderate/severe renal or hepatic impairment patients are refused by the population gate before any rule runs (H-09); no finding from this family applies to them.",
+        "Not consumed by the engine in this build — a finding cannot fire from it."
+      ],
+      "required_inputs": [
+        "two brand or molecule names"
+      ],
+      "output": {
+        "kind": "rule_table",
+        "values": [
+          "fda_ismp_curated",
+          "generic_level",
+          "in_formulary",
+          "edit_distance"
+        ]
+      },
+      "known_limitations": [
+        "196 of 318 rows are FDA/ISMP-derived; 122 are repo-derived (separable by column).",
+        "Consumed by corpus generation only, not by the product rule path.",
+        "Licence: ISMP publisher copyright + repo-derived — pending (HRD-08)."
+      ],
+      "risk_classification_pending_review": "medium",
+      "regression_tests": [
+        "apps/api/tests/test_regimen.py",
+        "apps/web/tests/regimen.test.ts"
+      ],
+      "change_rationale": "Initial registry record derived from the shipped confusables table. No clinical review.",
+      "family_id": "CR-SALAD",
+      "version": "1",
+      "rule_id_prefix": "CR-SALAD-",
+      "per_row_rule_ids": true,
+      "rule_count": 318,
+      "reviewer_id": null,
+      "reviewer_credential": null,
+      "approval_state": "draft",
+      "reviewed_at": null,
+      "approved_at": null,
+      "effective_from": null,
+      "expires_at": null,
+      "supersedes": null,
+      "author": "engineering (corpus assembly / code law author; not a clinician)",
+      "dataset_id": "salad",
+      "dataset_approval_status": "PENDING_LEGAL_REVIEW",
+      "source_licence": "ISMP lists are publisher copyright; the edit-distance stratum is repo-authored.",
+      "source_version": "snapshot 2026-09-20 (2026-09-20)",
+      "corpus_path": "data/reference/salad_confusables.csv",
+      "corpus_sha256": "2728499cbea09944d43d82d625e5a9c068e0d0087d7c71ad4df7e7ad930547a7",
+      "rule_key_fields": [
+        "name_a",
+        "name_b"
+      ],
+      "evidence_split": {
+        "rows": 318,
+        "type": {
+          "fda_ismp_curated": 153,
+          "edit_distance": 96,
+          "generic_level": 43,
+          "in_formulary": 26
+        }
+      },
+      "consumed_by": {
+        "api": "tools/build_regimen_corpus.py#_salad_pairs (corpus generation only; not read by the engine)",
+        "web": null
+      },
+      "engine_locations": {
+        "api": "tools/build_regimen_corpus.py#_salad_pairs (corpus generation only; not read by the engine)"
+      }
+    },
+    {
+      "family": "GATE-POP",
+      "source": "code",
+      "title": "Population gate (hazard H-09)",
+      "description": "Refuses a definitive verdict before any finding rule when the declared patient context places the patient outside the validated adult population. Routes to human review with an explicit uncertainty state (refusal_reason outside_validated_population).",
+      "source_authority": "MediSaathi repository (engineering default boundary)",
+      "source_citation": "apps/api/app/safety/population.py; apps/web/src/lib/safety/population.ts; docs/clinical/INTENDED_USE.md",
+      "evidence_tier": "T3",
+      "applicable_population": "Boundary definition itself.",
+      "exclusions": [
+        "Context codes not in the gate set (e.g. age_over_65) are inside the adult population and do not trigger a refusal."
+      ],
+      "required_inputs": [
+        "declared patient context codes"
+      ],
+      "output": {
+        "kind": "refusal",
+        "verdict_kind": "refused",
+        "refusal_reason": "outside_validated_population"
+      },
+      "known_limitations": [
+        "Boundary is an over-inclusive engineering default, NOT clinically approved (HRD-10).",
+        "An absent context is not evidence of an adult patient.",
+        "Both tiers must stay equal; parity is asserted by tests."
+      ],
+      "risk_classification_pending_review": "high",
+      "regression_tests": [
+        "apps/api/tests/test_population_gate.py",
+        "apps/web/tests/population-gate.test.ts"
+      ],
+      "change_rationale": "Initial registry record of the implemented H-09 gate. No clinical review.",
+      "family_id": "CR-GATE-POP",
+      "version": "1",
+      "rule_id_prefix": "CR-GATE-POP-",
+      "per_row_rule_ids": true,
+      "rule_count": 11,
+      "reviewer_id": null,
+      "reviewer_credential": null,
+      "approval_state": "draft",
+      "reviewed_at": null,
+      "approved_at": null,
+      "effective_from": null,
+      "expires_at": null,
+      "supersedes": null,
+      "author": "engineering (corpus assembly / code law author; not a clinician)",
+      "dataset_id": null,
+      "dataset_approval_status": null,
+      "source_licence": "MIT (repository code); no dataset dependency",
+      "source_version": "repository HEAD",
+      "corpus_path": null,
+      "corpus_sha256": null,
+      "rule_key_fields": [
+        "key"
+      ],
+      "evidence_split": {
+        "rule_count": 11
+      },
+      "consumed_by": {
+        "api": "apps/api/app",
+        "web": "apps/web/src/lib/safety"
+      },
+      "engine_locations": {
+        "api": "apps/api/app",
+        "web": "apps/web/src/lib/safety"
+      }
+    },
+    {
+      "family": "GATE-CONF",
+      "source": "code",
+      "title": "Confidence gate and fusion law",
+      "description": "Per-field three-band routing (refused / confirm / auto) from reading confidence fused with formulary resolvability under a versioned threshold set; a field below the gate enters the confirm queue, and a non-empty queue blocks plan generation.",
+      "source_authority": "MediSaathi repository (ADR-0014 gate law)",
+      "source_citation": "apps/api/app/gate.py; apps/web/src/lib/safety/gate.ts; docs/patent/PSEUDOCODE.md",
+      "evidence_tier": "T3",
+      "applicable_population": "Adults inside the validated adult-typical population as enforced by the population gate: no declared age under 18, pregnancy, lactation, or moderate/severe renal or hepatic impairment. The boundary is an engineering default pending clinical review (HRD-10).",
+      "exclusions": [
+        "The refusal band consumes reading confidence only; fusion may only demote."
+      ],
+      "required_inputs": [
+        "per-field reading confidence",
+        "formulary resolvability"
+      ],
+      "output": {
+        "kind": "routing",
+        "bands": [
+          "refused",
+          "confirm",
+          "auto"
+        ],
+        "effect": "non-empty confirm queue blocks the spoken plan (409)"
+      },
+      "known_limitations": [
+        "Thresholds are hand-set (v1-2026-09), calibrated on a synthetic corpus, not clinically validated.",
+        "A threshold-set change is a versioned act; the default is never silently changed."
+      ],
+      "risk_classification_pending_review": "high",
+      "regression_tests": [
+        "apps/api/tests/test_gate.py",
+        "apps/api/tests/test_properties.py",
+        "apps/web/tests/gate.test.ts"
+      ],
+      "change_rationale": "Initial registry record of the gate law. No clinical review.",
+      "family_id": "CR-GATE-CONF",
+      "version": "1",
+      "rule_id_prefix": "CR-GATE-CONF-",
+      "per_row_rule_ids": true,
+      "rule_count": 1,
+      "reviewer_id": null,
+      "reviewer_credential": null,
+      "approval_state": "draft",
+      "reviewed_at": null,
+      "approved_at": null,
+      "effective_from": null,
+      "expires_at": null,
+      "supersedes": null,
+      "author": "engineering (corpus assembly / code law author; not a clinician)",
+      "dataset_id": null,
+      "dataset_approval_status": null,
+      "source_licence": "MIT (repository code); no dataset dependency",
+      "source_version": "repository HEAD",
+      "corpus_path": null,
+      "corpus_sha256": null,
+      "rule_key_fields": [
+        "key"
+      ],
+      "evidence_split": {
+        "rule_count": 1
+      },
+      "consumed_by": {
+        "api": "apps/api/app",
+        "web": "apps/web/src/lib/safety"
+      },
+      "engine_locations": {
+        "api": "apps/api/app",
+        "web": "apps/web/src/lib/safety"
+      }
+    },
+    {
+      "family": "INTERVAL",
+      "source": "code",
+      "title": "Never-event dosing interval mandate",
+      "description": "Minimum-interval rule: a high-alert medicine read at a daily schedule when its approved formulation is labelled for interval administration blocks the plan and queues the line (e.g. oral methotrexate once-daily).",
+      "source_authority": "ISMP high-alert list; approved product labels",
+      "source_citation": "apps/api/app/safety/dosing.py#INTERVAL_MANDATES",
+      "evidence_tier": "T1",
+      "applicable_population": "Adults inside the validated adult-typical population as enforced by the population gate: no declared age under 18, pregnancy, lactation, or moderate/severe renal or hepatic impairment. The boundary is an engineering default pending clinical review (HRD-10).",
+      "exclusions": [
+        "Paediatric, pregnancy, lactation and moderate/severe renal or hepatic impairment patients are refused by the population gate before any rule runs (H-09); no finding from this family applies to them.",
+        "A mandate with a form filter applies only to those forms (e.g. IV/oncology methotrexate is outside the oral mandate).",
+        "Rows below the strength threshold (min_mg / min_iu) do not fire."
+      ],
+      "required_inputs": [
+        "molecule",
+        "form",
+        "strength in mg or IU",
+        "frequency code"
+      ],
+      "output": {
+        "kind": "hazard",
+        "finding_type": "dose_hazard",
+        "severity": "severe",
+        "effect": "confirm queue + plan block"
+      },
+      "known_limitations": [
+        "Six mandates only; a medicine not in the table has no interval rule.",
+        "Threshold and form choices are repository-authored (T3) over label statements (T1)."
+      ],
+      "risk_classification_pending_review": "high",
+      "regression_tests": [
+        "apps/api/tests/test_interval_law.py",
+        "apps/web/tests/interval.test.ts"
+      ],
+      "change_rationale": "Initial registry record derived from INTERVAL_MANDATES. No clinical review.",
+      "family_id": "CR-INTERVAL",
+      "version": "1",
+      "rule_id_prefix": "CR-INTERVAL-",
+      "per_row_rule_ids": true,
+      "rule_count": 6,
+      "reviewer_id": null,
+      "reviewer_credential": null,
+      "approval_state": "draft",
+      "reviewed_at": null,
+      "approved_at": null,
+      "effective_from": null,
+      "expires_at": null,
+      "supersedes": null,
+      "author": "engineering (corpus assembly / code law author; not a clinician)",
+      "dataset_id": null,
+      "dataset_approval_status": null,
+      "source_licence": "MIT (repository code); no dataset dependency",
+      "source_version": "repository HEAD",
+      "corpus_path": null,
+      "corpus_sha256": null,
+      "rule_key_fields": [
+        "key"
+      ],
+      "evidence_split": {
+        "rule_count": 6
+      },
+      "consumed_by": {
+        "api": "apps/api/app",
+        "web": "apps/web/src/lib/safety"
+      },
+      "engine_locations": {
+        "api": "apps/api/app",
+        "web": "apps/web/src/lib/safety"
+      }
+    },
+    {
+      "family": "DOSE-AGG",
+      "source": "code",
+      "title": "Aggregate daily-dose ceiling rule",
+      "description": "Sums mg/day per molecule across lines; above the ceiling warns, above 1.5x the ceiling raises a severe dose hazard and queues every contributing line.",
+      "source_authority": "MediSaathi repository (aggregation law over CR-DOSE)",
+      "source_citation": "apps/api/app/safety/dosing.py#cap_check; apps/api/app/safety/engine.py",
+      "evidence_tier": "T3",
+      "applicable_population": "Adults inside the validated adult-typical population as enforced by the population gate: no declared age under 18, pregnancy, lactation, or moderate/severe renal or hepatic impairment. The boundary is an engineering default pending clinical review (HRD-10).",
+      "exclusions": [
+        "Paediatric, pregnancy, lactation and moderate/severe renal or hepatic impairment patients are refused by the population gate before any rule runs (H-09); no finding from this family applies to them.",
+        "Advisory-basis molecules (weight/level-guided, supervised etc.) warn, never block.",
+        "Combination products contribute nothing (per-component strengths absent)."
+      ],
+      "required_inputs": [
+        "per-line strength, dose, frequency",
+        "molecule identity"
+      ],
+      "output": {
+        "kind": "hazard",
+        "finding_type": "dose_hazard",
+        "severity": "severe"
+      },
+      "known_limitations": [
+        "No weight-based, renal or hepatic adjustment beyond the contextual rows in CR-DOSE.",
+        "A line whose frequency is unreadable cannot contribute an aggregate and queues."
+      ],
+      "risk_classification_pending_review": "high",
+      "regression_tests": [
+        "apps/api/tests/test_dose_caps.py",
+        "apps/api/tests/test_safety_v2.py",
+        "apps/web/tests/dose-caps.test.ts"
+      ],
+      "change_rationale": "Initial registry record of the aggregate ceiling rule. No clinical review.",
+      "family_id": "CR-DOSE-AGG",
+      "version": "1",
+      "rule_id_prefix": "CR-DOSE-AGG-",
+      "per_row_rule_ids": true,
+      "rule_count": 1,
+      "reviewer_id": null,
+      "reviewer_credential": null,
+      "approval_state": "draft",
+      "reviewed_at": null,
+      "approved_at": null,
+      "effective_from": null,
+      "expires_at": null,
+      "supersedes": null,
+      "author": "engineering (corpus assembly / code law author; not a clinician)",
+      "dataset_id": null,
+      "dataset_approval_status": null,
+      "source_licence": "MIT (repository code); no dataset dependency",
+      "source_version": "repository HEAD",
+      "corpus_path": null,
+      "corpus_sha256": null,
+      "rule_key_fields": [
+        "key"
+      ],
+      "evidence_split": {
+        "rule_count": 1
+      },
+      "consumed_by": {
+        "api": "apps/api/app",
+        "web": "apps/web/src/lib/safety"
+      },
+      "engine_locations": {
+        "api": "apps/api/app",
+        "web": "apps/web/src/lib/safety"
+      }
+    },
+    {
+      "family": "STRENGTH",
+      "source": "code",
+      "title": "Brand/strength contradiction guard",
+      "description": "A line whose stated strength contradicts the strength implied by the matched brand name (e.g. 'Thyronorm 50' read at 500 mcg) is queued for human confirmation rather than passed.",
+      "source_authority": "MediSaathi repository",
+      "source_citation": "apps/api/app/safety/dosing.py#strength_mismatch, #brand_core_mismatch",
+      "evidence_tier": "T3",
+      "applicable_population": "Adults inside the validated adult-typical population as enforced by the population gate: no declared age under 18, pregnancy, lactation, or moderate/severe renal or hepatic impairment. The boundary is an engineering default pending clinical review (HRD-10).",
+      "exclusions": [
+        "Paediatric, pregnancy, lactation and moderate/severe renal or hepatic impairment patients are refused by the population gate before any rule runs (H-09); no finding from this family applies to them."
+      ],
+      "required_inputs": [
+        "stated strength",
+        "matched brand name"
+      ],
+      "output": {
+        "kind": "routing",
+        "effect": "confirm queue"
+      },
+      "known_limitations": [
+        "Only compares against strengths derivable from brand naming patterns.",
+        "A brand whose name carries no strength is not checked."
+      ],
+      "risk_classification_pending_review": "medium",
+      "regression_tests": [
+        "apps/api/tests/test_interval_law.py",
+        "apps/web/tests/interval.test.ts",
+        "apps/api/tests/test_dose_caps.py"
+      ],
+      "change_rationale": "Initial registry record of the strength guard. No clinical review.",
+      "family_id": "CR-STRENGTH",
+      "version": "1",
+      "rule_id_prefix": "CR-STRENGTH-",
+      "per_row_rule_ids": true,
+      "rule_count": 1,
+      "reviewer_id": null,
+      "reviewer_credential": null,
+      "approval_state": "draft",
+      "reviewed_at": null,
+      "approved_at": null,
+      "effective_from": null,
+      "expires_at": null,
+      "supersedes": null,
+      "author": "engineering (corpus assembly / code law author; not a clinician)",
+      "dataset_id": null,
+      "dataset_approval_status": null,
+      "source_licence": "MIT (repository code); no dataset dependency",
+      "source_version": "repository HEAD",
+      "corpus_path": null,
+      "corpus_sha256": null,
+      "rule_key_fields": [
+        "key"
+      ],
+      "evidence_split": {
+        "rule_count": 1
+      },
+      "consumed_by": {
+        "api": "apps/api/app",
+        "web": "apps/web/src/lib/safety"
+      },
+      "engine_locations": {
+        "api": "apps/api/app",
+        "web": "apps/web/src/lib/safety"
+      }
+    },
+    {
+      "family": "FREQ",
+      "source": "code",
+      "title": "Administration-interval (frequency) law",
+      "description": "One definition of what a frequency code means: doses per administration day and calendar days between administration days (e.g. 1-0-0 x 7d). An unrecognised code resolves to None and the line enters the confirm queue — the engine never invents a schedule.",
+      "source_authority": "MediSaathi repository",
+      "source_citation": "apps/api/app/safety/frequency.py; apps/web/src/lib/safety/frequency.ts",
+      "evidence_tier": "T3",
+      "applicable_population": "Adults inside the validated adult-typical population as enforced by the population gate: no declared age under 18, pregnancy, lactation, or moderate/severe renal or hepatic impairment. The boundary is an engineering default pending clinical review (HRD-10).",
+      "exclusions": [
+        "Paediatric, pregnancy, lactation and moderate/severe renal or hepatic impairment patients are refused by the population gate before any rule runs (H-09); no finding from this family applies to them."
+      ],
+      "required_inputs": [
+        "frequency text from the prescription line"
+      ],
+      "output": {
+        "kind": "routing",
+        "effect": "parsed frequency or confirm queue"
+      },
+      "known_limitations": [
+        "Indian prescription shorthand only; other conventions are unrecognised and queued."
+      ],
+      "risk_classification_pending_review": "medium",
+      "regression_tests": [
+        "apps/api/tests/test_interval_law.py",
+        "apps/web/tests/interval.test.ts"
+      ],
+      "change_rationale": "Initial registry record of the frequency law. No clinical review.",
+      "family_id": "CR-FREQ",
+      "version": "1",
+      "rule_id_prefix": "CR-FREQ-",
+      "per_row_rule_ids": true,
+      "rule_count": 1,
+      "reviewer_id": null,
+      "reviewer_credential": null,
+      "approval_state": "draft",
+      "reviewed_at": null,
+      "approved_at": null,
+      "effective_from": null,
+      "expires_at": null,
+      "supersedes": null,
+      "author": "engineering (corpus assembly / code law author; not a clinician)",
+      "dataset_id": null,
+      "dataset_approval_status": null,
+      "source_licence": "MIT (repository code); no dataset dependency",
+      "source_version": "repository HEAD",
+      "corpus_path": null,
+      "corpus_sha256": null,
+      "rule_key_fields": [
+        "key"
+      ],
+      "evidence_split": {
+        "rule_count": 1
+      },
+      "consumed_by": {
+        "api": "apps/api/app",
+        "web": "apps/web/src/lib/safety"
+      },
+      "engine_locations": {
+        "api": "apps/api/app",
+        "web": "apps/web/src/lib/safety"
+      }
+    },
+    {
+      "family": "DUP-ATC",
+      "source": "code",
+      "title": "Duplicate active ingredient / ATC class",
+      "description": "Duplicate therapy detection: a shared active ingredient or ATC class across the medicine list produces a duplicate finding (structural, not sourced).",
+      "source_authority": "MediSaathi repository (structural rule over CR-FORMULARY ATC codes)",
+      "source_citation": "apps/api/app/safety/engine.py#find_duplicates",
+      "evidence_tier": "T3",
+      "applicable_population": "Adults inside the validated adult-typical population as enforced by the population gate: no declared age under 18, pregnancy, lactation, or moderate/severe renal or hepatic impairment. The boundary is an engineering default pending clinical review (HRD-10).",
+      "exclusions": [
+        "Paediatric, pregnancy, lactation and moderate/severe renal or hepatic impairment patients are refused by the population gate before any rule runs (H-09); no finding from this family applies to them."
+      ],
+      "required_inputs": [
+        "resolved molecule and ATC code for two or more lines"
+      ],
+      "output": {
+        "kind": "finding",
+        "finding_type": "duplicate_atc"
+      },
+      "known_limitations": [
+        "ATC-class duplication is broader than ingredient duplication (same class, different molecules) and can be a false positive the reviewer must judge."
+      ],
+      "risk_classification_pending_review": "medium",
+      "regression_tests": [
+        "apps/api/tests/test_safety.py",
+        "apps/api/tests/test_regimen.py"
+      ],
+      "change_rationale": "Initial registry record of the duplicate rule. No clinical review.",
+      "family_id": "CR-DUP-ATC",
+      "version": "1",
+      "rule_id_prefix": "CR-DUP-ATC-",
+      "per_row_rule_ids": true,
+      "rule_count": 1,
+      "reviewer_id": null,
+      "reviewer_credential": null,
+      "approval_state": "draft",
+      "reviewed_at": null,
+      "approved_at": null,
+      "effective_from": null,
+      "expires_at": null,
+      "supersedes": null,
+      "author": "engineering (corpus assembly / code law author; not a clinician)",
+      "dataset_id": null,
+      "dataset_approval_status": null,
+      "source_licence": "MIT (repository code); no dataset dependency",
+      "source_version": "repository HEAD",
+      "corpus_path": null,
+      "corpus_sha256": null,
+      "rule_key_fields": [
+        "key"
+      ],
+      "evidence_split": {
+        "rule_count": 1
+      },
+      "consumed_by": {
+        "api": "apps/api/app",
+        "web": "apps/web/src/lib/safety"
+      },
+      "engine_locations": {
+        "api": "apps/api/app",
+        "web": "apps/web/src/lib/safety"
+      }
+    },
+    {
+      "family": "COMB-TRIPLE",
+      "source": "code",
+      "title": "Combination rule: triple whammy",
+      "description": "RAAS blocker + diuretic + NSAID in the active molecule set raises a severe interaction finding (acute kidney injury risk) that no pairwise row expresses.",
+      "source_authority": "BMJ / AKI guidance (as cited in the engine)",
+      "source_citation": "apps/api/app/safety/engine.py#_combination_rules",
+      "evidence_tier": "T1",
+      "applicable_population": "Adults inside the validated adult-typical population as enforced by the population gate: no declared age under 18, pregnancy, lactation, or moderate/severe renal or hepatic impairment. The boundary is an engineering default pending clinical review (HRD-10).",
+      "exclusions": [
+        "Paediatric, pregnancy, lactation and moderate/severe renal or hepatic impairment patients are refused by the population gate before any rule runs (H-09); no finding from this family applies to them."
+      ],
+      "required_inputs": [
+        "active molecule set"
+      ],
+      "output": {
+        "kind": "finding",
+        "finding_type": "interaction",
+        "severity": "severe"
+      },
+      "known_limitations": [
+        "Class membership tuples are repository-authored (T3)."
+      ],
+      "risk_classification_pending_review": "high",
+      "regression_tests": [
+        "apps/api/tests/test_regimen.py",
+        "apps/api/tests/test_safety_v2.py",
+        "apps/web/tests/regimen-combination.test.ts"
+      ],
+      "change_rationale": "Initial registry record of the combination rule. No clinical review.",
+      "family_id": "CR-COMB-TRIPLE",
+      "version": "1",
+      "rule_id_prefix": "CR-COMB-TRIPLE-",
+      "per_row_rule_ids": true,
+      "rule_count": 1,
+      "reviewer_id": null,
+      "reviewer_credential": null,
+      "approval_state": "draft",
+      "reviewed_at": null,
+      "approved_at": null,
+      "effective_from": null,
+      "expires_at": null,
+      "supersedes": null,
+      "author": "engineering (corpus assembly / code law author; not a clinician)",
+      "dataset_id": null,
+      "dataset_approval_status": null,
+      "source_licence": "MIT (repository code); no dataset dependency",
+      "source_version": "repository HEAD",
+      "corpus_path": null,
+      "corpus_sha256": null,
+      "rule_key_fields": [
+        "key"
+      ],
+      "evidence_split": {
+        "rule_count": 1
+      },
+      "consumed_by": {
+        "api": "apps/api/app",
+        "web": "apps/web/src/lib/safety"
+      },
+      "engine_locations": {
+        "api": "apps/api/app",
+        "web": "apps/web/src/lib/safety"
+      }
+    },
+    {
+      "family": "COMB-QT",
+      "source": "code",
+      "title": "Combination rule: QT stack (>=3)",
+      "description": "Three or more QT-prolonging medicines in the active set raise a severe interaction finding (torsades risk).",
+      "source_authority": "CredibleMeds (as cited in the engine)",
+      "source_citation": "apps/api/app/safety/engine.py#MOLECULE_GROUPS.qt_prolonging",
+      "evidence_tier": "T3",
+      "applicable_population": "Adults inside the validated adult-typical population as enforced by the population gate: no declared age under 18, pregnancy, lactation, or moderate/severe renal or hepatic impairment. The boundary is an engineering default pending clinical review (HRD-10).",
+      "exclusions": [
+        "Paediatric, pregnancy, lactation and moderate/severe renal or hepatic impairment patients are refused by the population gate before any rule runs (H-09); no finding from this family applies to them."
+      ],
+      "required_inputs": [
+        "active molecule set"
+      ],
+      "output": {
+        "kind": "finding",
+        "finding_type": "interaction",
+        "severity": "severe"
+      },
+      "known_limitations": [
+        "The in-plane tuple holds 27 molecules; one is a Conditional-band molecule kept because the pre-expansion plane screened it (documented T3 judgement).",
+        "Licence: CredibleMeds production licence required — quarantined (HRD-06)."
+      ],
+      "risk_classification_pending_review": "high",
+      "regression_tests": [
+        "apps/api/tests/test_regimen.py",
+        "apps/api/tests/test_safety.py",
+        "apps/web/tests/regimen.test.ts",
+        "apps/api/tests/test_regimen.py",
+        "apps/api/tests/test_safety_v2.py",
+        "apps/web/tests/regimen-combination.test.ts"
+      ],
+      "change_rationale": "Initial registry record of the QT stack rule. No clinical review.",
+      "family_id": "CR-COMB-QT",
+      "version": "1",
+      "rule_id_prefix": "CR-COMB-QT-",
+      "per_row_rule_ids": true,
+      "rule_count": 1,
+      "reviewer_id": null,
+      "reviewer_credential": null,
+      "approval_state": "draft",
+      "reviewed_at": null,
+      "approved_at": null,
+      "effective_from": null,
+      "expires_at": null,
+      "supersedes": null,
+      "author": "engineering (corpus assembly / code law author; not a clinician)",
+      "dataset_id": null,
+      "dataset_approval_status": null,
+      "source_licence": "MIT (repository code); no dataset dependency",
+      "source_version": "repository HEAD",
+      "corpus_path": null,
+      "corpus_sha256": null,
+      "rule_key_fields": [
+        "key"
+      ],
+      "evidence_split": {
+        "rule_count": 1
+      },
+      "consumed_by": {
+        "api": "apps/api/app",
+        "web": "apps/web/src/lib/safety"
+      },
+      "engine_locations": {
+        "api": "apps/api/app",
+        "web": "apps/web/src/lib/safety"
+      }
+    },
+    {
+      "family": "COMB-SEROTONIN",
+      "source": "code",
+      "title": "Combination rule: serotonin stack",
+      "description": "An SSRI plus two or more serotonergic agents raises a severe interaction finding (serotonin syndrome risk).",
+      "source_authority": "FDA (as cited in the engine)",
+      "source_citation": "apps/api/app/safety/engine.py#_combination_rules",
+      "evidence_tier": "T1",
+      "applicable_population": "Adults inside the validated adult-typical population as enforced by the population gate: no declared age under 18, pregnancy, lactation, or moderate/severe renal or hepatic impairment. The boundary is an engineering default pending clinical review (HRD-10).",
+      "exclusions": [
+        "Paediatric, pregnancy, lactation and moderate/severe renal or hepatic impairment patients are refused by the population gate before any rule runs (H-09); no finding from this family applies to them."
+      ],
+      "required_inputs": [
+        "active molecule set"
+      ],
+      "output": {
+        "kind": "finding",
+        "finding_type": "interaction",
+        "severity": "severe"
+      },
+      "known_limitations": [
+        "Class membership tuples are repository-authored (T3)."
+      ],
+      "risk_classification_pending_review": "high",
+      "regression_tests": [
+        "apps/api/tests/test_regimen.py",
+        "apps/api/tests/test_safety_v2.py",
+        "apps/web/tests/regimen-combination.test.ts"
+      ],
+      "change_rationale": "Initial registry record of the combination rule. No clinical review.",
+      "family_id": "CR-COMB-SEROTONIN",
+      "version": "1",
+      "rule_id_prefix": "CR-COMB-SEROTONIN-",
+      "per_row_rule_ids": true,
+      "rule_count": 1,
+      "reviewer_id": null,
+      "reviewer_credential": null,
+      "approval_state": "draft",
+      "reviewed_at": null,
+      "approved_at": null,
+      "effective_from": null,
+      "expires_at": null,
+      "supersedes": null,
+      "author": "engineering (corpus assembly / code law author; not a clinician)",
+      "dataset_id": null,
+      "dataset_approval_status": null,
+      "source_licence": "MIT (repository code); no dataset dependency",
+      "source_version": "repository HEAD",
+      "corpus_path": null,
+      "corpus_sha256": null,
+      "rule_key_fields": [
+        "key"
+      ],
+      "evidence_split": {
+        "rule_count": 1
+      },
+      "consumed_by": {
+        "api": "apps/api/app",
+        "web": "apps/web/src/lib/safety"
+      },
+      "engine_locations": {
+        "api": "apps/api/app",
+        "web": "apps/web/src/lib/safety"
+      }
+    },
+    {
+      "family": "COMB-BLEED",
+      "source": "code",
+      "title": "Combination rule: bleeding stack",
+      "description": "An antithrombotic + SSRI + NSAID in the active set raises a severe interaction finding (compounded GI bleeding risk).",
+      "source_authority": "BMJ (as cited in the engine)",
+      "source_citation": "apps/api/app/safety/engine.py#_combination_rules",
+      "evidence_tier": "T1",
+      "applicable_population": "Adults inside the validated adult-typical population as enforced by the population gate: no declared age under 18, pregnancy, lactation, or moderate/severe renal or hepatic impairment. The boundary is an engineering default pending clinical review (HRD-10).",
+      "exclusions": [
+        "Paediatric, pregnancy, lactation and moderate/severe renal or hepatic impairment patients are refused by the population gate before any rule runs (H-09); no finding from this family applies to them."
+      ],
+      "required_inputs": [
+        "active molecule set"
+      ],
+      "output": {
+        "kind": "finding",
+        "finding_type": "interaction",
+        "severity": "severe"
+      },
+      "known_limitations": [
+        "Class membership tuples are repository-authored (T3)."
+      ],
+      "risk_classification_pending_review": "high",
+      "regression_tests": [
+        "apps/api/tests/test_regimen.py",
+        "apps/api/tests/test_safety_v2.py",
+        "apps/web/tests/regimen-combination.test.ts"
+      ],
+      "change_rationale": "Initial registry record of the combination rule. No clinical review.",
+      "family_id": "CR-COMB-BLEED",
+      "version": "1",
+      "rule_id_prefix": "CR-COMB-BLEED-",
+      "per_row_rule_ids": true,
+      "rule_count": 1,
+      "reviewer_id": null,
+      "reviewer_credential": null,
+      "approval_state": "draft",
+      "reviewed_at": null,
+      "approved_at": null,
+      "effective_from": null,
+      "expires_at": null,
+      "supersedes": null,
+      "author": "engineering (corpus assembly / code law author; not a clinician)",
+      "dataset_id": null,
+      "dataset_approval_status": null,
+      "source_licence": "MIT (repository code); no dataset dependency",
+      "source_version": "repository HEAD",
+      "corpus_path": null,
+      "corpus_sha256": null,
+      "rule_key_fields": [
+        "key"
+      ],
+      "evidence_split": {
+        "rule_count": 1
+      },
+      "consumed_by": {
+        "api": "apps/api/app",
+        "web": "apps/web/src/lib/safety"
+      },
+      "engine_locations": {
+        "api": "apps/api/app",
+        "web": "apps/web/src/lib/safety"
+      }
+    },
+    {
+      "family": "VERDICT",
+      "source": "code",
+      "title": "Verdict assembly and severity law",
+      "description": "First-match-wins decision order over the population gate, refusal band, confirm queue and findings (contraindication > severe interaction > duplicate > moderate interaction > pass); a non-empty confirm queue blocks the spoken plan.",
+      "source_authority": "MediSaathi repository",
+      "source_citation": "apps/api/app/verdict.py; packages/contracts/medisaathi_contracts/models.py",
+      "evidence_tier": "T3",
+      "applicable_population": "Adults inside the validated adult-typical population as enforced by the population gate: no declared age under 18, pregnancy, lactation, or moderate/severe renal or hepatic impairment. The boundary is an engineering default pending clinical review (HRD-10).",
+      "exclusions": [
+        "Paediatric, pregnancy, lactation and moderate/severe renal or hepatic impairment patients are refused by the population gate before any rule runs (H-09); no finding from this family applies to them."
+      ],
+      "required_inputs": [
+        "SafetyReport",
+        "confirm queue",
+        "declared context"
+      ],
+      "output": {
+        "kind": "verdict",
+        "kinds": [
+          "pass",
+          "interaction",
+          "contraindication",
+          "duplicate_atc",
+          "confirm_queue",
+          "refused"
+        ]
+      },
+      "known_limitations": [
+        "Verdicts are informational; no clinical validation exists (T6 = 0).",
+        "The spoken plan is never produced for an unverified field."
+      ],
+      "risk_classification_pending_review": "high",
+      "regression_tests": [
+        "apps/api/tests/test_safety.py",
+        "apps/api/tests/test_safety_v2.py",
+        "apps/api/tests/test_severity_law.py",
+        "apps/api/tests/test_redteam.py",
+        "apps/web/tests/api.test.ts"
+      ],
+      "change_rationale": "Initial registry record of verdict assembly. No clinical review.",
+      "family_id": "CR-VERDICT",
+      "version": "1",
+      "rule_id_prefix": "CR-VERDICT-",
+      "per_row_rule_ids": true,
+      "rule_count": 1,
+      "reviewer_id": null,
+      "reviewer_credential": null,
+      "approval_state": "draft",
+      "reviewed_at": null,
+      "approved_at": null,
+      "effective_from": null,
+      "expires_at": null,
+      "supersedes": null,
+      "author": "engineering (corpus assembly / code law author; not a clinician)",
+      "dataset_id": null,
+      "dataset_approval_status": null,
+      "source_licence": "MIT (repository code); no dataset dependency",
+      "source_version": "repository HEAD",
+      "corpus_path": null,
+      "corpus_sha256": null,
+      "rule_key_fields": [
+        "key"
+      ],
+      "evidence_split": {
+        "rule_count": 1
+      },
+      "consumed_by": {
+        "api": "apps/api/app",
+        "web": "apps/web/src/lib/safety"
+      },
+      "engine_locations": {
+        "api": "apps/api/app",
+        "web": "apps/web/src/lib/safety"
+      }
+    },
+    {
+      "family": "REGIMEN-COMPOSE",
+      "source": "code",
+      "title": "Regimen state composition",
+      "description": "Screens a new prescription against the union of the incoming prescription and the medicines already active on the patient; findings that exist only because two artifacts were composed carry a crossing flag.",
+      "source_authority": "MediSaathi repository",
+      "source_citation": "apps/api/app/safety/regimen.py; apps/web/src/lib/safety/regimen.ts",
+      "evidence_tier": "T3",
+      "applicable_population": "Adults inside the validated adult-typical population as enforced by the population gate: no declared age under 18, pregnancy, lactation, or moderate/severe renal or hepatic impairment. The boundary is an engineering default pending clinical review (HRD-10).",
+      "exclusions": [
+        "Paediatric, pregnancy, lactation and moderate/severe renal or hepatic impairment patients are refused by the population gate before any rule runs (H-09); no finding from this family applies to them."
+      ],
+      "required_inputs": [
+        "incoming prescription fields",
+        "active regimen medicines",
+        "as_of_day"
+      ],
+      "output": {
+        "kind": "finding",
+        "effect": "crossing-flagged findings and verdict"
+      },
+      "known_limitations": [
+        "Regimen state depends on confirmed prior entries; an unconfirmed prior plan does not enter the active set."
+      ],
+      "risk_classification_pending_review": "high",
+      "regression_tests": [
+        "apps/api/tests/test_regimen.py",
+        "apps/api/tests/test_regimen_combination.py",
+        "apps/web/tests/regimen.test.ts",
+        "apps/web/tests/regimen-combination.test.ts"
+      ],
+      "change_rationale": "Initial registry record of regimen composition. No clinical review.",
+      "family_id": "CR-REGIMEN-COMPOSE",
+      "version": "1",
+      "rule_id_prefix": "CR-REGIMEN-COMPOSE-",
+      "per_row_rule_ids": true,
+      "rule_count": 1,
+      "reviewer_id": null,
+      "reviewer_credential": null,
+      "approval_state": "draft",
+      "reviewed_at": null,
+      "approved_at": null,
+      "effective_from": null,
+      "expires_at": null,
+      "supersedes": null,
+      "author": "engineering (corpus assembly / code law author; not a clinician)",
+      "dataset_id": null,
+      "dataset_approval_status": null,
+      "source_licence": "MIT (repository code); no dataset dependency",
+      "source_version": "repository HEAD",
+      "corpus_path": null,
+      "corpus_sha256": null,
+      "rule_key_fields": [
+        "key"
+      ],
+      "evidence_split": {
+        "rule_count": 1
+      },
+      "consumed_by": {
+        "api": "apps/api/app",
+        "web": "apps/web/src/lib/safety"
+      },
+      "engine_locations": {
+        "api": "apps/api/app",
+        "web": "apps/web/src/lib/safety"
+      }
+    },
+    {
+      "family": "REGIMEN-FRAGILITY",
+      "source": "code",
+      "title": "Verdict-level fragility gate",
+      "description": "Enumerates verdict worlds over each field's identity distribution; a nominal verdict is withheld and queued when the mass of reads that would flip it exceeds the fragility threshold (default 0.05).",
+      "source_authority": "MediSaathi repository",
+      "source_citation": "apps/api/app/safety/regimen.py#DEFAULT_FRAGILITY_THRESHOLD",
+      "evidence_tier": "T3",
+      "applicable_population": "Adults inside the validated adult-typical population as enforced by the population gate: no declared age under 18, pregnancy, lactation, or moderate/severe renal or hepatic impairment. The boundary is an engineering default pending clinical review (HRD-10).",
+      "exclusions": [
+        "Paediatric, pregnancy, lactation and moderate/severe renal or hepatic impairment patients are refused by the population gate before any rule runs (H-09); no finding from this family applies to them."
+      ],
+      "required_inputs": [
+        "identity distribution per field",
+        "candidate verdicts"
+      ],
+      "output": {
+        "kind": "routing",
+        "effect": "confirm queue when fragility > threshold"
+      },
+      "known_limitations": [
+        "Threshold and similarity floor are repository-chosen constants, not clinical values.",
+        "World enumeration is pruned by mass and capped (MAX_WORLDS); never sampled."
+      ],
+      "risk_classification_pending_review": "medium",
+      "regression_tests": [
+        "apps/api/tests/test_regimen.py",
+        "apps/api/tests/test_regimen_combination.py",
+        "apps/web/tests/regimen.test.ts",
+        "apps/web/tests/regimen-combination.test.ts"
+      ],
+      "change_rationale": "Initial registry record of the fragility gate. No clinical review.",
+      "family_id": "CR-REGIMEN-FRAGILITY",
+      "version": "1",
+      "rule_id_prefix": "CR-REGIMEN-FRAGILITY-",
+      "per_row_rule_ids": true,
+      "rule_count": 1,
+      "reviewer_id": null,
+      "reviewer_credential": null,
+      "approval_state": "draft",
+      "reviewed_at": null,
+      "approved_at": null,
+      "effective_from": null,
+      "expires_at": null,
+      "supersedes": null,
+      "author": "engineering (corpus assembly / code law author; not a clinician)",
+      "dataset_id": null,
+      "dataset_approval_status": null,
+      "source_licence": "MIT (repository code); no dataset dependency",
+      "source_version": "repository HEAD",
+      "corpus_path": null,
+      "corpus_sha256": null,
+      "rule_key_fields": [
+        "key"
+      ],
+      "evidence_split": {
+        "rule_count": 1
+      },
+      "consumed_by": {
+        "api": "apps/api/app",
+        "web": "apps/web/src/lib/safety"
+      },
+      "engine_locations": {
+        "api": "apps/api/app",
+        "web": "apps/web/src/lib/safety"
+      }
+    },
+    {
+      "family": "CONTEXT",
+      "source": "code",
+      "title": "Declared context vocabulary validation",
+      "description": "Only vocabulary codes from packages/contracts (CONTEXT_CODES) are accepted; unknown keys are dropped rather than guessed about, and a missing required context is a gap, not a negative finding.",
+      "source_authority": "MediSaathi repository",
+      "source_citation": "apps/api/app/safety/engine.py#validate_context; packages/contracts",
+      "evidence_tier": "T3",
+      "applicable_population": "Adults inside the validated adult-typical population as enforced by the population gate: no declared age under 18, pregnancy, lactation, or moderate/severe renal or hepatic impairment. The boundary is an engineering default pending clinical review (HRD-10).",
+      "exclusions": [
+        "Paediatric, pregnancy, lactation and moderate/severe renal or hepatic impairment patients are refused by the population gate before any rule runs (H-09); no finding from this family applies to them."
+      ],
+      "required_inputs": [
+        "declared context dictionary"
+      ],
+      "output": {
+        "kind": "validation",
+        "effect": "filtered context"
+      },
+      "known_limitations": [
+        "A context the user did not declare cannot be inferred."
+      ],
+      "risk_classification_pending_review": "medium",
+      "regression_tests": [
+        "apps/api/tests/test_context_aliases.py",
+        "apps/web/tests/context-aliases.test.ts"
+      ],
+      "change_rationale": "Initial registry record of context validation. No clinical review.",
+      "family_id": "CR-CONTEXT",
+      "version": "1",
+      "rule_id_prefix": "CR-CONTEXT-",
+      "per_row_rule_ids": true,
+      "rule_count": 1,
+      "reviewer_id": null,
+      "reviewer_credential": null,
+      "approval_state": "draft",
+      "reviewed_at": null,
+      "approved_at": null,
+      "effective_from": null,
+      "expires_at": null,
+      "supersedes": null,
+      "author": "engineering (corpus assembly / code law author; not a clinician)",
+      "dataset_id": null,
+      "dataset_approval_status": null,
+      "source_licence": "MIT (repository code); no dataset dependency",
+      "source_version": "repository HEAD",
+      "corpus_path": null,
+      "corpus_sha256": null,
+      "rule_key_fields": [
+        "key"
+      ],
+      "evidence_split": {
+        "rule_count": 1
+      },
+      "consumed_by": {
+        "api": "apps/api/app",
+        "web": "apps/web/src/lib/safety"
+      },
+      "engine_locations": {
+        "api": "apps/api/app",
+        "web": "apps/web/src/lib/safety"
+      }
+    },
+    {
+      "family": "IDENTITY-LAW",
+      "source": "code",
+      "title": "Identity resolution law",
+      "description": "Resolution law over CR-FORMULARY: longest matching brand key wins, case- and whitespace-folded, with no fuzzy core scan; a line that does not match resolves to nothing and is queued (RES-19).",
+      "source_authority": "MediSaathi repository",
+      "source_citation": "apps/api/app/safety/engine.py#normalize; apps/web/src/lib/safety/engine.ts",
+      "evidence_tier": "T3",
+      "applicable_population": "Adults inside the validated adult-typical population as enforced by the population gate: no declared age under 18, pregnancy, lactation, or moderate/severe renal or hepatic impairment. The boundary is an engineering default pending clinical review (HRD-10).",
+      "exclusions": [
+        "Paediatric, pregnancy, lactation and moderate/severe renal or hepatic impairment patients are refused by the population gate before any rule runs (H-09); no finding from this family applies to them."
+      ],
+      "required_inputs": [
+        "brand text"
+      ],
+      "output": {
+        "kind": "identity",
+        "effect": "formulary row or unknown-identity queue item"
+      },
+      "known_limitations": [
+        "With the full catalogue the fuzzy scan misresolved 575 of 1,909 ambiguous cores; the deterministic law is the replacement."
+      ],
+      "risk_classification_pending_review": "medium",
+      "regression_tests": [
+        "apps/api/tests/test_molecule_identity.py",
+        "apps/api/tests/test_pmbjp_identity.py",
+        "apps/web/tests/molecule-identity.test.ts",
+        "apps/web/tests/pmbjp-identity.test.ts",
+        "apps/api/tests/test_safety.py"
+      ],
+      "change_rationale": "Initial registry record of the resolution law. No clinical review.",
+      "family_id": "CR-IDENTITY-LAW",
+      "version": "1",
+      "rule_id_prefix": "CR-IDENTITY-LAW-",
+      "per_row_rule_ids": true,
+      "rule_count": 1,
+      "reviewer_id": null,
+      "reviewer_credential": null,
+      "approval_state": "draft",
+      "reviewed_at": null,
+      "approved_at": null,
+      "effective_from": null,
+      "expires_at": null,
+      "supersedes": null,
+      "author": "engineering (corpus assembly / code law author; not a clinician)",
+      "dataset_id": null,
+      "dataset_approval_status": null,
+      "source_licence": "MIT (repository code); no dataset dependency",
+      "source_version": "repository HEAD",
+      "corpus_path": null,
+      "corpus_sha256": null,
+      "rule_key_fields": [
+        "key"
+      ],
+      "evidence_split": {
+        "rule_count": 1
+      },
+      "consumed_by": {
+        "api": "apps/api/app",
+        "web": "apps/web/src/lib/safety"
+      },
+      "engine_locations": {
+        "api": "apps/api/app",
+        "web": "apps/web/src/lib/safety"
+      }
+    }
+  ]
+}

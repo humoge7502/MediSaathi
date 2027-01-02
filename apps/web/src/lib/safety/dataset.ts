@@ -85,3 +85,82 @@ export const CONTEXT_CODES: { code: string; label: string }[] = [
   { code: "pheochromocytoma", label: "Pheochromocytoma" },
   { code: "iodinated_contrast_48h", label: "Contrast scan within 48h" },
 ];
+
+/**
+ * Declared-context equivalence and implication law — the TS twin of
+ * `CONTEXT_EQUIVALENTS` / `CONTEXT_IMPLIES` in
+ * packages/contracts/medisaathi_contracts/__init__.py.
+ *
+ * The rule tables file one clinical state under two spellings, and matching by
+ * exact string reached only the spelling the patient happened to declare.
+ * Measured against data/contraindications.csv: `qt_prolongation_history` holds
+ * 57 molecules and `long_qt_history` 42, with only 15 in common — so a patient
+ * who declared one spelling was screened against roughly half the table.
+ * Sotalol, erythromycin, haloperidol and chloroquine sit only under
+ * long_qt_history; abiraterone, crizotinib, dasatinib and doxorubicin only
+ * under qt_prolongation_history.
+ *
+ * IMPLICATION is one-directional and NOT symmetric. `alcohol_use_disorder`
+ * carries higher-severity rules than `alcohol`: metronidazole and tinidazole
+ * are `absolute` there and only `relative` under `alcohol`. Treating the pair
+ * as equivalent would upgrade a moderate finding to severe for anyone who
+ * simply reports drinking — a false positive in the place where a spurious
+ * severe alert does the most damage. A person with alcohol use disorder does
+ * drink alcohol, so the implication runs one way only.
+ *
+ * `heart_failure` and `hf_refduced` are deliberately absent: reduced ejection
+ * fraction is a subset of heart failure, not another name for it. Collapsing
+ * them would fire 70 heart-failure rules on a patient who declared only
+ * reduced EF.
+ *
+ * Parity: tests/context-aliases.test.ts compares these tables against the
+ * Python module's, so a divergence fails the build instead of splitting the
+ * verdicts.
+ */
+export const CONTEXT_EQUIVALENTS: readonly (readonly [string, string])[] = [
+  ["qt_prolongation_history", "long_qt_history"],
+  ["g6pd_deficiency", "glucose_6_pd_deficiency"],
+];
+
+/** Declaring the key satisfies the value; the reverse does not hold. */
+export const CONTEXT_IMPLIES: readonly (readonly [string, string])[] = [
+  ["alcohol_use_disorder", "alcohol"],
+];
+
+/**
+ * code -> every rule code a patient who declares `code` satisfies. Each entry
+ * includes its own code, so a lookup never needs a special case for a code
+ * that carries no alias.
+ */
+const CONTEXT_SATISFIES: Map<string, ReadonlySet<string>> = (() => {
+  const table = new Map<string, Set<string>>();
+  const add = (declared: string, satisfied: string): void => {
+    const set = table.get(declared) ?? new Set([declared]);
+    set.add(satisfied);
+    table.set(declared, set);
+  };
+  for (const [left, right] of CONTEXT_EQUIVALENTS) {
+    add(left, right);
+    add(right, left);
+  }
+  for (const [declared, satisfied] of CONTEXT_IMPLIES) add(declared, satisfied);
+  return table;
+})();
+
+/**
+ * Whether the declared contexts satisfy a rule keyed on `code`.
+ *
+ * Replaces the bare `contexts.includes(code)` test at every match site, so the
+ * equivalence law lives in one place instead of being re-derived per engine.
+ * Mirror of `context_reaches` in the contracts package.
+ */
+export function contextReaches(
+  contexts: readonly string[] | null | undefined,
+  code: string
+): boolean {
+  for (const declared of contexts ?? []) {
+    if (declared === code) return true;
+    if (CONTEXT_SATISFIES.get(declared)?.has(code)) return true;
+  }
+  return false;
+}

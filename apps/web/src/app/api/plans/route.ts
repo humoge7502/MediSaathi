@@ -1,10 +1,17 @@
 import { db } from "@/lib/db";
 import {
   ok, fail, bumpMetric, audit, parseStored, UnreadableRecordError, readJson, bodyError,
-  scopePatient, prescriptionInScope,
+  prescriptionInScope, prescriptionClaimable,
 } from "@/lib/api-helpers";
+import { scopeFor } from "@/lib/session";
+import { guardWith, isRefusal } from "@/lib/auth-gate";
 import { scheduleFor, slotDates } from "@/lib/safety/adherence";
 import { PlanBlockedError, assertPlanAllowed, blockedReason } from "@/lib/queue";
+import { mergeVerificationContexts } from "@/lib/patient-contexts";
+import {
+  gatingContexts,
+  POPULATION_REASON_TOKEN,
+} from "@/lib/safety/population";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,6 +23,10 @@ export const maxDuration = 60;
  * Only verdicts that produced confirmed medications can become plans.
  */
 export async function POST(req: Request) {
+  // SEC-001: starting a therapy plan creates a patient's medication schedule.
+  const gate = await guardWith("clinical_write");
+  if (isRefusal(gate)) return gate;
+
   let body: { prescriptionId?: string };
   try {
     body = await readJson<typeof body>(req);
@@ -29,12 +40,24 @@ export async function POST(req: Request) {
   const prescription = await db.prescription.findUnique({ where: { id: prescriptionId } });
   if (!prescription) return fail("Prescription not found", 404);
   // A prescriptionId arrives from the client, so it is checked against the
-  // patient this build serves before anything is read or written (TD-1
-  // progress). Answered exactly like a prescription that does not exist, so the
-  // route cannot be used to discover which ids are real rows — or whose.
-  const scope = await scopePatient();
-  if (!prescriptionInScope(prescription, scope?.id ?? null)) return fail("Prescription not found", 404);
+  // patient this build serves before anything is read or written (fail-closed
+  // since SEC-003). A row that already names this patient but lacks its claim
+  // stamp may have the stamp repaired here. A NULL-owner row has no organisation
+  // attribution and is NEVER adopted: it remains quarantined for an operator.
+  // Every out-of-scope row is answered exactly like a missing prescription, so
+  // this route is neither an existence oracle nor a way to adopt an orphan.
+  const principal = gate;
+  const scope = await scopeFor(principal);
+  const scopeId = scope?.id ?? null;
+  if (!prescriptionInScope(prescription, scopeId) && !prescriptionClaimable(prescription, scopeId)) {
+    return fail("Prescription not found", 404);
+  }
   if (prescription.verdict === "refused") return fail("This prescription was refused and cannot become a plan");
+
+  // A row already owned by this patient whose claim stamp is missing (legacy
+  // pre-SEC-003 write) is re-stamped by the claim write below. A foreign or
+  // NULL owner can never reach this point.
+  const needsClaim = prescription.claimedAt === null;
 
   // Persisted-queue block (MED-002): uncertainty deterministically halts
   // downstream automation. Checked here for a precise message AND again inside
@@ -55,7 +78,7 @@ export async function POST(req: Request) {
     contexts = parseStored<string[]>(prescription.contextsJson, "declared patient contexts");
   } catch (e) {
     if (e instanceof UnreadableRecordError) {
-      await audit("plan.unreadable_record", { prescriptionId: prescription.id });
+      await audit("plan.unreadable_record", { prescriptionId: prescription.id }, { organizationId: principal.organizationId, actorId: principal.userId });
       return fail(e.message, 409);
     }
     throw e;
@@ -63,10 +86,30 @@ export async function POST(req: Request) {
 
   // Re-run the deterministic plane to reconstruct confirmed meds (provenance-safe)
   const { runSafetyPlane } = await import("@/lib/safety/engine");
+  // H-09 defense in depth: a legacy prescription may have been verified before
+  // stored patient context was applied. Re-screen with the current selected
+  // patient's profile as well as the contexts recorded with the prescription.
+  const effectiveContexts = mergeVerificationContexts(
+    scope?.contexts ?? null,
+    scope?.ageYears ?? null,
+    contexts,
+  );
   const report = runSafetyPlane({
     rawLines: (extraction.lines ?? []).map((l) => l.raw),
-    contexts,
+    contexts: effectiveContexts,
   });
+  if (report.verdict === "refused") {
+    await audit(
+      "plan.screen_refused",
+      {
+        prescriptionId,
+        populationReason:
+          gatingContexts(effectiveContexts).length > 0 ? POPULATION_REASON_TOKEN : null,
+      },
+      { organizationId: principal.organizationId, actorId: principal.userId },
+    );
+    return fail(report.headline, 409);
+  }
 
   if (report.confirmed.length === 0) {
     return fail("No confirmed medications available to schedule. Resolve the confirm queue first.");
@@ -128,13 +171,19 @@ export async function POST(req: Request) {
       },
     });
 
-    // Claim the visit (Prescription.patientId). A prescription verified on a
-    // fresh install predates the first Patient row and is therefore unowned;
-    // the plan that adopts it ends that, so every later ownership check treats
-    // it as this patient's. Conditional on NULL so an already-stamped row is
-    // never re-owned by whoever starts a plan next.
-    if (prescription.patientId === null) {
-      await tx.prescription.update({ where: { id: prescription.id }, data: { patientId: patient.id } });
+    // Repair the claim stamp (SEC-003) only on a row that already names this
+    // patient. The NULL-owner branch is deliberately gone: an unattributed
+    // legacy row is quarantined, not adopted. The updateMany guard makes the
+    // repair atomic against a concurrent writer and never changes patientId.
+    if (needsClaim) {
+      await tx.prescription.updateMany({
+        where: {
+          id: prescription.id,
+          patientId: patient.id,
+          claimedAt: null,
+        },
+        data: { claimedAt: new Date() },
+      });
     }
 
     let slotCount = 0;
@@ -170,10 +219,11 @@ export async function POST(req: Request) {
     // back, so keep the stack server-side and answer with the envelope the
     // client can render instead of a 500 with internals attached.
     console.error("plans.POST failed", e);
-    await audit("plan.start_failed", {
-      prescriptionId,
-      error: e instanceof Error ? e.name : "unknown",
-    });
+    await audit(
+      "plan.start_failed",
+      { prescriptionId, error: e instanceof Error ? e.name : "unknown" },
+      { organizationId: principal.organizationId, actorId: principal.userId },
+    );
     return fail("Could not start the plan. Nothing was scheduled.", 500);
   }
   const plan = created.plan;
@@ -192,14 +242,22 @@ export async function POST(req: Request) {
     });
   }
 
-  await Promise.all([bumpMetric("plans_started"), audit("plan.started", { planId: plan.id, meds: report.confirmed.length, slots: slotCount })]);
+  await Promise.all([
+    bumpMetric(principal.organizationId, "plans_started"),
+    audit("plan.started", { planId: plan.id, meds: report.confirmed.length, slots: slotCount }, { organizationId: principal.organizationId, actorId: principal.userId }),
+  ]);
 
   return ok({ planId: plan.id, medications: report.confirmed.length, dosesScheduled: slotCount, label: plan.label });
 }
 
 /** GET /api/plans — active plan with today's doses. */
 export async function GET() {
-  const patient = await db.patient.findFirst();
+  // SEC-001: the active plan and its doses are patient data.
+  const gate = await guardWith("read");
+  if (isRefusal(gate)) return gate;
+
+  const principal = gate;
+  const patient = await scopeFor(principal);
   if (!patient) return ok({ plan: null, doses: [], patient: null });
 
   const plan = await db.therapyPlan.findFirst({

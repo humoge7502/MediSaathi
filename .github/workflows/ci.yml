@@ -78,6 +78,46 @@ jobs:
         run: python eval/eval.py --ablation A1 > /dev/null
       - name: Demo check (offline sealed cases, all six verdict kinds)
         run: make demo-check
+      - name: Dataset licensing record is complete and self-consistent
+        # `make data-check` runs this too, but that target is also the one a
+        # contributor runs locally after a data edit, and it deliberately does
+        # not fail on the *commercial* verdict (7 sources are blocked today and
+        # will stay blocked until a human licenses them — a permanently red job
+        # is a job nobody reads). This step is the structural half promoted to a
+        # named CI step so the reason is visible in the checks list rather than
+        # buried in a make target: every dataset in data/sources.json must have a
+        # recorded approval decision, and the two files must not disagree about
+        # a licence. See docs/DATA_QUARANTINE_REGISTER.md.
+        run: python tools/check_dataset_approval.py --structural-only
+      - name: Clinical rule registry is complete, derived and honest about approval state
+        # data/rule_registry.json is the per-rule provenance record the safety
+        # engine specification §5.1 names as the largest gap. This step proves the
+        # committed registry still matches the shipped corpora and that no rule
+        # claims an approval no named reviewer signed. The commercial verdict
+        # (`python tools/check_rule_registry.py`) fails today by design: T6 = 0
+        # (HRD-12) and 7 of 8 clinical datasets are blocked. Structural mode is
+        # the CI question; see docs/CLINICAL_RULE_REGISTRY.md.
+        run: |
+          python tools/build_rule_registry.py --check
+          python tools/check_rule_registry.py --structural-only
+      - name: Commingled strata register matches the provenance columns
+        # data/strata_register.json records which rows of brands.csv (source) and
+        # salad_confusables.csv (type) belong to which upstream family, so a future
+        # commercial build can filter a stratum out without a rebuild (tracker P1-10).
+        # It decides no licence question: HRD-01 / HRD-08 stay open.
+        run: python tools/build_strata_register.py --check
+      - name: Investor data-room index matches the repository
+        # docs/fundraising/DATA_ROOM_INDEX.md is a hand-written due-diligence index.
+        # This step proves every backticked location exists, a row with no location
+        # says ABSENT, and the completeness summary equals a recount of its rows
+        # (tracker P10-4). It proves the index is true, not that the company is
+        # investable: the corporate absences in the index are facts.
+        run: python tools/check_data_room_index.py
+      - name: Environment-reference register matches the code
+        # tools/build_env_reference.py scans MEDISAATHI_*/NEXT_PUBLIC_* in the code and
+        # keeps data/env_reference.json + docs/ENVIRONMENT_REFERENCE.md in step with it
+        # (tracker P5-26). A new variable with no register entry fails the build.
+        run: python tools/build_env_reference.py --check
       - name: Experiments (E-A..E-H, quick) - evidence spine smoke
         run: python tools/run_experiments.py --all --quick --json > /dev/null
       - name: Regimen corpus (mechanism A+B) rebuilds and verifies
@@ -95,6 +135,15 @@ jobs:
       - name: Prisma client
         working-directory: apps/web
         run: bunx prisma generate
+      - name: Prisma migration baseline applies to a fresh SQLite database
+        # prisma/migrations/20261231000000_init was generated from schema.prisma
+        # (P5-24). This proves `migrate deploy` recreates the whole schema on a
+        # fresh database and that the result has no drift against the schema.
+        working-directory: apps/web
+        run: |
+          DB="$RUNNER_TEMP/migrate-check.db"
+          DATABASE_URL="file:$DB" bunx prisma migrate deploy
+          bunx prisma migrate diff --from-url "file:$DB" --to-schema-datamodel prisma/schema.prisma --exit-code
       - name: Lint (eslint)
         working-directory: apps/web
         run: bun run lint
@@ -159,6 +208,16 @@ jobs:
         # firing in CI: on a runner the whole tier is meant to run, not be reported as
         # unmeasurable. The headless specs are unaffected by the extra env var.
         run: xvfb-run -a bun run e2e
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+      - name: E2E auth (HTTP-level 401/403 on the auth-enforced server)
+        working-directory: apps/web
+        # The production bundle was just built by the previous step. This suite
+        # boots its own server (scripts/auth-e2e-server.mjs) on :3458 with a
+        # throwaway database (db/e2e-auth.db) and MEDISAATHI_AUTH_DEV_OPEN unset
+        # — the default posture — so real HTTP requests exercise 401/403,
+        # forged/expired/revoked cookies, role boundaries and logout revocation.
+        run: bunx playwright test --config playwright.auth.config.ts
         env:
           NEXT_TELEMETRY_DISABLED: "1"
 

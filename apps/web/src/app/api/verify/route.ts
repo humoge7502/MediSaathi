@@ -1,10 +1,17 @@
 import { db } from "@/lib/db";
-import { ok, fail, bumpMetric, audit, readJson, bodyError, scopePatient } from "@/lib/api-helpers";
+import { ok, fail, bumpMetric, audit, readJson, bodyError } from "@/lib/api-helpers";
+import { ensureScopePatient } from "@/lib/session";
+import { guardWith, isRefusal } from "@/lib/auth-gate";
 import { runSafetyPlane, overallConfidence } from "@/lib/safety/engine";
 import { DEFAULT_THRESHOLD_SET_ID } from "@/lib/safety/gate";
 import { applyRegimenEscalation } from "@/lib/regimen-state";
 import { syncQueue } from "@/lib/queue";
 import { extractPrescriptionLines } from "@/lib/ai/extraction";
+import { mergeVerificationContexts } from "@/lib/patient-contexts";
+import {
+  gatingContexts,
+  POPULATION_REASON_TOKEN,
+} from "@/lib/safety/population";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,6 +24,13 @@ export const maxDuration = 60;
  * Every run is persisted with full provenance and counted in metrics.
  */
 export async function POST(req: Request) {
+  // SEC-001: a verification persists the prescription text, the extracted
+  // medicines and the patient's declared contexts. Authenticate BEFORE reading
+  // the body, so an anonymous caller cannot write patient rows at all — and so
+  // the expensive perception tier is never reached without a session.
+  const gate = await guardWith("clinical_write");
+  if (isRefusal(gate)) return gate;
+
   let body: { text?: string; contexts?: string[] };
   try {
     body = await readJson<typeof body>(req);
@@ -29,22 +43,32 @@ export async function POST(req: Request) {
   // signal ("… and I take warfarin"), and truncating it could drop the very
   // word that raises a contraindication. The count is capped and the whole
   // body is now bounded at the edge instead.
-  const contexts = Array.isArray(body.contexts) ? body.contexts.slice(0, 20).map(String) : [];
+  const declaredContexts = Array.isArray(body.contexts) ? body.contexts.slice(0, 20) : [];
   if (text.length < 3) return fail("Prescription text is too short to verify");
   if (text.length > 4000) return fail("Prescription text is too long (max 4000 chars)");
 
   // 1. Perception plane (LLM proposes; never decides)
   //
-  // Ownership (TD-1 progress) is resolved before the first write: the visit is
-  // stamped with the patient this build serves, so a later route can tell a
-  // foreign prescription id from a local one instead of trusting the caller. On
-  // a fresh install the very first verify runs before any Patient row exists —
-  // NULL there means "not claimed yet", and /api/plans claims the row when it
-  // adopts the prescription.
-  const scope = await scopePatient();
+  // Ownership (SEC-003): every verified row is born CLAIMED. The served patient
+  // is resolved before the first write, and on a fresh install (no Patient row
+  // yet) the demo identity is created here, so patientId and claimedAt are
+  // always stamped and the row is never unclaimed. Without this, a fresh-install
+  // verify that lands in the confirm queue would be invisible to every queue
+  // route under the fail-closed predicate — and a plan cannot start until the
+  // queue is resolved, so the install would deadlock on its own first visit.
+  // The claim path in /api/plans remains for rows written before SEC-003.
+  const principal = gate;
+  const scope = await ensureScopePatient(principal);
+  // H-09: the selected patient's stored contexts and age are authoritative.
+  // Per-visit request contexts are additive and can never remove them.
+  const contexts = mergeVerificationContexts(
+    scope.contexts,
+    scope.ageYears,
+    declaredContexts,
+  );
   let extraction;
   try {
-    extraction = await extractPrescriptionLines(text);
+    extraction = await extractPrescriptionLines(text, principal.organizationId);
   } catch {
     extraction = { lines: [], engine: "deterministic-fallback" as const, llmMs: 0, note: "Extraction crashed — refusing rather than guessing." };
   }
@@ -61,12 +85,13 @@ export async function POST(req: Request) {
           findingsJson: "[]",
           engineSnapshot: "n/a",
           contextsJson: JSON.stringify(contexts),
-          patientId: scope?.id ?? null,
+          patientId: scope.id,
+          claimedAt: new Date(),
         },
       }),
-      bumpMetric("verifications"),
-      bumpMetric("refusals"),
-      audit("verify.refused", { engine: extraction.engine }),
+      bumpMetric(principal.organizationId, "verifications"),
+      bumpMetric(principal.organizationId, "refusals"),
+      audit("verify.refused", { engine: extraction.engine }, { organizationId: principal.organizationId, actorId: principal.userId }),
     ]);
     return ok({
       verdict: "refused",
@@ -110,7 +135,7 @@ export async function POST(req: Request) {
   // apply it identically. Composed harms escalate the verdict; read
   // uncertainty that could hide harm queues; refills pass.
   const { regimen, finalVerdict, finalHeadline, confirmQueue, escalated: regimenEscalated } =
-    await applyRegimenEscalation(report, extraction, contexts, DEFAULT_THRESHOLD_SET_ID);
+    await applyRegimenEscalation(principal, report, extraction, contexts, DEFAULT_THRESHOLD_SET_ID);
 
   // 4. Persist with provenance
   const prescription = await db.prescription.create({
@@ -122,7 +147,8 @@ export async function POST(req: Request) {
       findingsJson: JSON.stringify(report.findings),
       engineSnapshot: report.snapshot,
       contextsJson: JSON.stringify(contexts),
-      patientId: scope?.id ?? null,
+      patientId: scope.id,
+      claimedAt: new Date(),
       // Gate-law provenance (MED-003): threshold set + fused score per verdict.
       thresholdSetId: report.gate?.thresholdSetId ?? DEFAULT_THRESHOLD_SET_ID,
       prescriptionFused: report.gate?.prescriptionFused ?? confidence,
@@ -138,11 +164,19 @@ export async function POST(req: Request) {
   await syncQueue(prescription.id, confirmQueue);
 
   await Promise.all([
-    bumpMetric("verifications"),
-    ...(finalVerdict === "refused" ? [bumpMetric("refusals")] : []),
-    ...(report.findings.length > 0 ? [bumpMetric("findings_raised", report.findings.length)] : []),
-    ...(regimenEscalated ? [bumpMetric("regimen_escalations")] : []),
-    audit("verify.run", { verdict: finalVerdict, engine: extraction.engine, findings: report.findings.length, engineMs: report.engineMs, regimenEscalated }),
+    bumpMetric(principal.organizationId, "verifications"),
+    ...(finalVerdict === "refused" ? [bumpMetric(principal.organizationId, "refusals")] : []),
+    ...(report.findings.length > 0 ? [bumpMetric(principal.organizationId, "findings_raised", report.findings.length)] : []),
+    ...(regimenEscalated ? [bumpMetric(principal.organizationId, "regimen_escalations")] : []),
+    audit("verify.run", {
+      verdict: finalVerdict,
+      engine: extraction.engine,
+      findings: report.findings.length,
+      engineMs: report.engineMs,
+      regimenEscalated,
+      populationReason:
+        gatingContexts(contexts).length > 0 ? POPULATION_REASON_TOKEN : null,
+    }, { organizationId: principal.organizationId, actorId: principal.userId }),
   ]);
 
   return ok({

@@ -11,19 +11,92 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// Tenancy root (SEC-002). One row per clinic / deployment. A cold clone gets
+// exactly one, minted by `ensureScopePatient(principal)` on the first verify, so
+// nobody has to hand-build an organisation to run the demo.
+//
+// WHY THE ORG LIVES ON PATIENT AND NOWHERE ELSE. The register's item 2 asks for
+// `organizationId` on every clinical entity. Deliberately not done, for three
+// reasons that are each verifiable in this file:
+//   1. `Prescription.patientId` is NULLABLE on purpose (SEC-003 — the modelled
+//      unclaimed state). A required org there would be a second, weaker truth
+//      beside the patient's, and a nullable one would defeat the fail-closed
+//      predicate the same way the old scope check did.
+//   2. `TherapyPlan`, `EscalationEvent`, `CaregiverLink` and `ReminderSetting`
+//      already hold a REQUIRED patient FK. Denormalising the org beside it
+//      creates two sources of truth that can disagree, and nothing here can
+//      reconcile them.
+//   3. `Dose` has neither patientId nor planId — it reaches the patient in two
+//      hops through Medication. A third denormalised copy would make a
+//      three-hop disagreement possible.
+// So tenancy is ONE predicate: the patient row names an org, and every child
+// hangs off that patient. `scopeFor(principal)` is the only resolver.
+model Organization {
+  id        String    @id @default(cuid())
+  name      String    @default("Demo clinic")
+  createdAt DateTime  @default(now())
+  patients  Patient[]
+  metrics   Metric[]
+  users     User[]
+  subscriptions OrganizationSubscription[]
+  usageEvents   UsageEvent[]
+  invoices      BillingInvoice[]
+  supportCases  SupportCase[]
+  invitations   StaffInvitation[]
+  branches      Branch[]
+}
+
+// Organisation branches (Phase Five A). Registry + staff/patient assignment:
+// `User.branchId` and `Patient.branchId` are additive nullable keys that name a
+// branch; branch-scoped access and per-branch analytics are not modelled yet.
+// Names are unique within an organisation and deletion of the organisation
+// removes its branch registry.
+model Branch {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  users          User[]
+  patients       Patient[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+}
+
 model Patient {
-  id        String            @id @default(cuid())
+  id             String       @id @default(cuid())
+  // Required, indexed, foreign-keyed. The sentinel default exists only so
+  // `prisma db push` can add a non-null column to an already-populated database
+  // without a reset; `ensureScopePatient` always writes a real org id, and
+  // `scripts/db-push.mjs` creates the `org_demo` row so the FK holds for rows
+  // that predate this column.
+  organizationId String       @default("org_demo")
+  organization   Organization @relation(fields: [organizationId], references: [id])
   name      String
   ageYears  Int?
   sex       String?
   // comma-separated context codes (pregnancy, renal_severe, peptic_ulcer, ...)
   contexts  String            @default("")
+  // Branch assignment (P5-1/P5-10): null = unassigned. Set only through
+  // src/lib/org-branches.ts; a branch must belong to the same organisation.
+  branchId  String?
+  branch    Branch?           @relation(fields: [branchId], references: [id], onDelete: SetNull)
   createdAt DateTime          @default(now())
   plans     TherapyPlan[]
   alerts    EscalationEvent[]
   links     CaregiverLink[]
   prescriptions Prescription[]
   reminders ReminderSetting?
+  consents  ConsentRecord[]
+  careTeam  PatientCareAssignment[]
+  followUps FollowUp[]
+  reportedMedications ReportedMedication[]
+  notifications NotificationOutbox[]
+
+  @@index([organizationId])
+  @@index([branchId])
 }
 
 // A verified prescription record — provenance is never discarded.
@@ -51,14 +124,19 @@ model Prescription {
   createdAt      DateTime @default(now())
   plans          TherapyPlan[]
   queueItems     ConfirmQueueItem[]
-  // Ownership (TD-1 progress): the patient whose visit produced this row —
-  // stamped at verify time when a patient already exists, and claimed by the
-  // plan that adopts the prescription otherwise. Nullable for exactly that
-  // first-run order (verify on a fresh install precedes the first Patient row),
-  // so NULL means "not claimed yet" and the plan write resolves it. A NON-NULL
-  // value naming someone else is a foreign row, and every route that takes a
-  // prescription id refuses it before it reads or writes anything.
+  // Ownership (SEC-003): the patient whose visit produced this row, and WHEN
+  // the row was claimed by that patient. "Unclaimed" is a modelled state —
+  // patientId IS NULL and claimedAt IS NULL — not an absence the predicate has
+  // to guess about. /api/verify stamps both at creation (it resolves the served
+  // patient first, creating the demo identity on a fresh install, so a verified
+  // row is never born unowned). The only way a row reaches the table unclaimed
+  // is a record written before this column existed, and the single route that
+  // may adopt one is POST /api/plans (see prescriptionClaimable in
+  // src/lib/api-helpers.ts), which stamps both columns in its transaction.
+  // Every other read and write requires an exact patientId === scopeId match;
+  // NULL on either side is out of scope (fail-closed).
   patientId String?
+  claimedAt DateTime?
   patient   Patient? @relation(fields: [patientId], references: [id])
 
   @@index([patientId])
@@ -81,11 +159,34 @@ model ConfirmQueueItem {
   resolvedBrand     String?
   actor             String   @default("system")
   note              String   @default("")
+  // Phase Five review workflow: the clinical reviewer this pending item is
+  // assigned to. Optional — an unassigned item is the queue's normal state.
+  // Set only through src/lib/queue-review.ts, which verifies the assignee is a
+  // user of the same organisation with the clinical_write capability.
+  assignedToId      String?
+  assignedTo        User?    @relation("QueueAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  // Phase Five D escalation flag: a reviewer-authored reason for escalating a
+  // pending item. It is distinct from assignment and state resolution and must
+  // never alter a verdict or unblock a plan.
+  escalatedAt       DateTime?
+  escalatedById     String?
+  escalatedBy       User?    @relation("QueueEscalator", fields: [escalatedById], references: [id], onDelete: SetNull)
+  escalationReason  String   @default("")
+  // P5-2 escalation routing (2026-12-30): the senior reviewer an escalated item
+  // is routed to. Optional and distinct from assignedToId (the working
+  // assignee); validated like an assignee (same organisation, clinical_write,
+  // not disabled), cleared whenever the escalation is cleared. Never alters a
+  // verdict, queue state or plan access.
+  escalatedToId     String?
+  escalatedTo       User?    @relation("QueueEscalationRoute", fields: [escalatedToId], references: [id], onDelete: SetNull)
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
   @@unique([prescriptionId, fieldIndex])
   @@index([prescriptionId, state])
+  @@index([assignedToId])
+  @@index([escalatedById])
+  @@index([escalatedToId])
 }
 
 // Append-only audit of every queue transition (first transition wins).
@@ -96,10 +197,31 @@ model QueueTransition {
   fromState      String
   toState        String
   actor          String   @default("system")
+  // Principal user id when the transition was made by an authenticated session.
+  // NULL means "no authenticated actor" (the demo/dev-open path) — never a
+  // guessed id. `actor` stays as the display label for old rows.
+  actorId        String?
   note           String   @default("")
   createdAt      DateTime @default(now())
 
   @@index([prescriptionId, fieldIndex])
+}
+
+// Reviewer comments on a queued field (Phase Five review workflow). Append-only:
+// a comment is never edited or deleted by the API, so the review discussion stays
+// part of the clinical record. `authorId` is the authenticated principal's user
+// id (NULL on the demo/dev-open path, never invented).
+model QueueComment {
+  id             String   @id @default(cuid())
+  prescriptionId String
+  fieldIndex     Int
+  authorId       String?
+  author         User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  authorRole     String   @default("system")
+  body           String
+  createdAt      DateTime @default(now())
+
+  @@index([prescriptionId, fieldIndex, createdAt])
 }
 
 model TherapyPlan {
@@ -160,6 +282,9 @@ model CaregiverLink {
   relation      String   @default("")
   code          String @unique
   createdAt     DateTime @default(now())
+  revokedAt     DateTime?
+
+  @@index([patientId])
 }
 
 // Reminder preferences — the settings half of the notification law in
@@ -187,15 +312,461 @@ model ReminderSetting {
   updatedAt     DateTime @updatedAt
 }
 
+// Attribution for an integrity-critical log (SEC-009 groundwork). Both columns
+// are NULLABLE and must stay that way: rows written before there was a
+// principal have no owner, and inventing one would be a false statement in the
+// record the register calls integrity-critical. A null here means "written
+// before attribution existed", which is true and useful; a guessed id would be
+// neither.
 model AuditLog {
-  id        String   @id @default(cuid())
-  action    String
-  metaJson  String   @default("{}")
-  createdAt DateTime @default(now())
+  id             String   @id @default(cuid())
+  organizationId String?
+  actorId        String? // no User table yet — null until a principal can be named
+  action         String
+  metaJson       String   @default("{}")
+  createdAt      DateTime @default(now())
+  // Hash-chain fields are NULL on rows written before the chain existed. New
+  // rows are written through src/lib/audit-chain.ts with a per-organisation
+  // sequence and SHA-256 link. Keep old rows rather than rewriting history.
+  chainId        String   @default("__system__")
+  seq            Int?
+  prevHash       String?
+  entryHash      String?
+
+  @@index([organizationId, createdAt])
+  @@unique([chainId, seq])
 }
 
+// The latest link in each per-organisation audit chain. The head row is a
+// separate record so truncating the tail of AuditLog is detectable: the verifier
+// compares the computed last link with this committed head.
+model AuditChainHead {
+  chainId   String   @id
+  seq       Int
+  headHash  String
+  updatedAt DateTime @updatedAt
+}
+
+// Web-tier shared rate limiter (SEC-005 / TD-18). Opt-in with
+// MEDISAATHI_RATE_STORE=sqlite + MEDISAATHI_RATE_KEY_SECRET >= 16 chars.
+// `bucket` is an HMAC-SHA256 of the read/write bucket key under the deployment
+// secret — never a raw client address — and `hitAt` is epoch milliseconds.
+// The table is security bookkeeping only; it holds no patient data.
+model RateLimitHit {
+  id     Int    @id @default(autoincrement())
+  bucket String
+  hitAt  Float
+
+  @@index([bucket, hitAt])
+  @@index([hitAt])
+}
+
+// Counters are per-organisation (SEC-006 groundwork). `key` is no longer unique
+// on its own: two clinics both have a counter called `plans_started`, and a
+// global unique key made the second clinic's first plan increment the first
+// clinic's number. The composite is what makes the upsert target unambiguous.
 model Metric {
-  id    String @id @default(cuid())
-  key   String @unique
-  value Int    @default(0)
+  id             String  @id @default(cuid())
+  organizationId String  @default("org_demo")
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  key            String
+  value          Int     @default(0)
+
+  @@unique([organizationId, key])
+}
+
+// A person who can sign in (SEC-001). `email` is unique GLOBALLY rather than per
+// organisation: a session cookie resolves to exactly one user, and an email that
+// could belong to two orgs would make "which clinic am I signing into" a question
+// the credential cannot answer. An invite flow that needs the same person in two
+// clinics gets two users, which is the honest model for a multi-tenant product.
+//
+// `role` is a String, not a Prisma enum: Prisma has no enum support on SQLite,
+// and a half-supported type is worse than a documented union. The authority is
+// ROLES in src/lib/session.ts, and `isRole()` there is the only reader allowed to
+// trust a stored value.
+model User {
+  id             String    @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  email          String    @unique
+  // scrypt, encoded as `scrypt$N$r$p$saltB64$hashB64` — see src/lib/password.ts.
+  // Never a plaintext column, never a reversible encoding.
+  passwordHash   String
+  role           String    @default("clinician")
+  // Staff lifecycle (Phase Five A/B): null means active. Set only through
+  // src/lib/staff-management.ts; a non-null value blocks login and is checked
+  // on every session lookup. Additive nullable column (no data rewrite).
+  disabledAt     DateTime?
+  // Branch assignment (P5-1/P5-10): null = unassigned. Set only through
+  // src/lib/org-branches.ts; a branch must belong to the same organisation.
+  // Additive nullable column — no branch-scoped access is derived from it yet.
+  branchId       String?
+  branch         Branch?   @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  createdAt      DateTime  @default(now())
+  sessions       Session[]
+  passwordResetTokens PasswordResetToken[]
+  assignedQueueItems ConfirmQueueItem[] @relation("QueueAssignee")
+  escalatedQueueItems ConfirmQueueItem[] @relation("QueueEscalator")
+  routedEscalations   ConfirmQueueItem[] @relation("QueueEscalationRoute")
+  followUpsCreated   FollowUp[] @relation("FollowUpCreator")
+  followUpsCompleted FollowUp[] @relation("FollowUpCompleter")
+  featureFlagsUpdated FeatureFlag[] @relation("FeatureFlagUpdater")
+  reportedMedicationsRecorded ReportedMedication[] @relation("ReportedMedRecorder")
+  notificationsCreated NotificationOutbox[] @relation("NotificationCreator")
+  queueComments  QueueComment[]
+  recordedConsents ConsentRecord[] @relation("ConsentRecorder")
+  careAssignments PatientCareAssignment[] @relation("PatientCareAssignment")
+  careAssignmentsMade PatientCareAssignment[] @relation("CareAssignmentActor")
+
+  @@index([organizationId])
+  @@index([branchId])
+}
+
+// A server-side session (SEC-001). The cookie carries the RAW token; this table
+// stores only its SHA-256, so a database read cannot mint a working cookie.
+// Both expiries are enforced on every lookup: `expiresAt` is the absolute cap,
+// `lastSeenAt` drives the idle cap. `revokedAt` is set on logout and on password
+// change, and a revoked row is never resurrected — it is deleted by a sweep, not
+// reused.
+model Session {
+  id         String   @id @default(cuid())
+  // SHA-256 hex of the cookie value. Unique so two sessions cannot collide.
+  tokenHash  String   @unique
+  userId     String
+  user       User     @relation(fields: [userId], references: [id])
+  expiresAt  DateTime
+  lastSeenAt DateTime @default(now())
+  revokedAt  DateTime?
+  createdAt  DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+// ============================================================================
+// Staff invitations (Phase Five A/B) — how a clinic adds a user without a
+// shared password. The raw invitation token is returned ONCE by the create
+// call and is never stored: `tokenHash` is its SHA-256, so a database read
+// cannot accept an invitation. Invitations are single-use, expiring and
+// org-scoped; accepting one creates a User with the invited role (owner
+// invitations require an owner caller — see src/lib/staff-invitation.ts).
+// ============================================================================
+model StaffInvitation {
+  id             String    @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  email          String
+  role           String
+  tokenHash      String    @unique
+  invitedById    String?
+  expiresAt      DateTime
+  acceptedAt     DateTime?
+  revokedAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([organizationId, email])
+}
+
+// Admin-issued one-time password-reset token. The raw token is returned once
+// by the issuing admin and never stored; tokenHash is SHA-256. Issued only by
+// an authenticated admin of the target's organisation (owner-only when the
+// target is an owner), expires after 30 minutes, is single-use, and revokes
+// the target's existing sessions both when issued and when consumed.
+model PasswordResetToken {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash   String    @unique
+  expiresAt   DateTime
+  usedAt      DateTime?
+  revokedAt   DateTime?
+  createdById String?
+  createdAt   DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+// ============================================================================
+// Privacy-safe AI failure events (Phase Six, docs/AI_FAILURE_HANDLING.md).
+// The allowlist in src/lib/ai/failure-log.ts is the whole schema: stage,
+// provider, model, error NAME/CODE (pattern-checked), breaker state, latency.
+// NEVER prompt, answer, question, prescription text or provider response —
+// extras on the input object are ignored. `organizationId` is a plain nullable
+// scalar (no FK) so a failure can be recorded even if an org row is gone.
+// ============================================================================
+model AiFailureEvent {
+  id             String   @id @default(cuid())
+  organizationId String?
+  stage          String
+  provider       String   @default("zai")
+  model          String?
+  errorName      String
+  errorCode      String?
+  breakerState   String?
+  latencyMs      Int      @default(0)
+  createdAt      DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([organizationId, createdAt])
+}
+
+// ============================================================================
+// B2B billing foundations (Phase Nine, tracker P9-2) — ADDITIVE ONLY.
+//
+// No price, plan, subscription or invoice is seeded by the application. Every
+// row in these tables must be entered by an operator/administrator; payment
+// collection is not wired at all (see src/lib/billing/provider.ts, which has no
+// implementation that can charge). `priceMinor` is nullable on purpose: a plan
+// without an approved price (HRD-16) is a plan with no price, not a guess.
+//
+// Every table that belongs to a clinic carries organizationId and every access
+// path in src/lib/billing/service.ts filters by it (SEC-002 law).
+// ============================================================================
+
+// A subscription plan (catalogue entry). `code` is the stable identifier stored
+// on subscriptions. `limitsJson` is a JSON object of feature -> non-negative
+// integer limit, e.g. {"patients": 250}. Unreadable or absent limits resolve to
+// "not configured" (never to unlimited) — see resolveEntitlement().
+model BillingPlan {
+  id              String   @id @default(cuid())
+  code            String   @unique
+  name            String
+  description     String   @default("")
+  priceMinor      Int? // smallest currency unit; NULL until a human approves a price
+  currency        String   @default("INR")
+  billingInterval String   @default("month") // month | year
+  limitsJson      String   @default("{}")
+  active          Boolean  @default(false) // an unapproved plan is inactive
+  createdAt       DateTime @default(now())
+  subscriptions   OrganizationSubscription[]
+}
+
+// One organisation's subscription. `status` is a standard billing-lifecycle
+// token (SUBSCRIPTION_STATUSES in src/lib/billing/types.ts), not a commercial
+// term. Only `active` and `trialing` grant an entitlement.
+model OrganizationSubscription {
+  id                 String   @id @default(cuid())
+  organizationId     String
+  organization       Organization @relation(fields: [organizationId], references: [id])
+  planCode           String
+  plan               BillingPlan @relation(fields: [planCode], references: [code])
+  status             String   @default("incomplete")
+  provider           String   @default("none") // none | manual | future integration id
+  providerRef        String?
+  currentPeriodStart DateTime?
+  currentPeriodEnd   DateTime?
+  cancelAtPeriodEnd  Boolean  @default(false)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+  invoices           BillingInvoice[]
+
+  @@index([organizationId, createdAt])
+}
+
+// Usage measurement: an append-only counter event for an organisation. Never
+// holds patient data — only a metric name, an integer quantity and an optional
+// caller-supplied idempotency key. The unique constraint makes a retried
+// request with the same key a no-op (SQLite treats NULL keys as distinct, so
+// events without a key are all recorded).
+model UsageEvent {
+  id             String   @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  metric         String
+  quantity       Int      @default(1)
+  occurredAt     DateTime @default(now())
+  idempotencyKey String?
+
+  @@unique([organizationId, metric, idempotencyKey])
+  @@index([organizationId, metric, occurredAt])
+}
+
+// Invoice history. Rows are records of what an operator/external billing system
+// issued; nothing here generates a charge or talks to a payment provider.
+model BillingInvoice {
+  id             String   @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  subscriptionId String?
+  subscription   OrganizationSubscription? @relation(fields: [subscriptionId], references: [id])
+  number         String
+  status         String   @default("draft") // draft | open | paid | void | uncollectible
+  amountMinor    Int
+  currency       String   @default("INR")
+  issuedAt       DateTime?
+  dueAt          DateTime?
+  paidAt         DateTime?
+  externalRef    String?
+  createdAt      DateTime @default(now())
+
+  @@unique([organizationId, number])
+  @@index([organizationId, createdAt])
+}
+
+// Customer support records. Deliberately free of patient identifiers: a case is
+// about a clinic's account/operation, and the UI/documentation must not ask for
+// patient details here (the subject field is short and validated by the service).
+model SupportCase {
+  id             String   @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  subject        String
+  category       String   @default("general")
+  status         String   @default("open") // open | pending | resolved | closed
+  priority       String   @default("normal") // low | normal | high | urgent
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  resolvedAt     DateTime?
+
+  @@index([organizationId, status])
+}
+
+// Phase Five C consent records (P5-16): append-only log of a clinician's
+// recorded consent decision for a patient. Recording a row is NOT a claim that
+// processing is lawful, and no workflow consults these rows; the policy and the
+// type vocabulary are provisional pending a human decision (HRD).
+model ConsentRecord {
+  id             String   @id @default(cuid())
+  organizationId String
+  patientId      String
+  patient        Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  type           String   // care_management | caregiver_sharing | follow_up_contact
+  status         String   // granted | withdrawn
+  policyVersion  String   // short label of the consent text the clinic used
+  recordedById   String?
+  recordedBy     User?    @relation("ConsentRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
+  note           String   @default("")
+  createdAt      DateTime @default(now())
+
+  @@index([patientId, type, createdAt])
+  @@index([organizationId])
+}
+
+// Phase Five C/D per-patient care team (P5-18): a clinical staff member assigned
+// to a patient's care team inside one organisation. A coordination label only —
+// no access is derived from it and no workflow consults it; validated like a
+// queue assignee (same organisation, clinical_write, not disabled).
+model PatientCareAssignment {
+  id             String   @id @default(cuid())
+  organizationId String
+  patientId      String
+  patient        Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User     @relation("PatientCareAssignment", fields: [userId], references: [id], onDelete: Cascade)
+  assignedById   String?
+  assignedBy     User?    @relation("CareAssignmentActor", fields: [assignedById], references: [id], onDelete: SetNull)
+  createdAt      DateTime @default(now())
+
+  @@unique([patientId, userId])
+  @@index([organizationId])
+  @@index([userId])
+}
+
+// Phase Five E follow-up workflow (P5-20): a clinician's follow-up task for a
+// patient (reason, optional due date) and its resolution. Organisation-scoped;
+// coordination record only — no notification is sent and no workflow is gated.
+model FollowUp {
+  id             String    @id @default(cuid())
+  organizationId String
+  patientId      String
+  patient        Patient   @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  reason         String
+  dueAt          DateTime?
+  status         String    @default("open") // open | done | cancelled
+  createdById    String?
+  createdBy      User?     @relation("FollowUpCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  completedAt    DateTime?
+  completedById  String?
+  completedBy    User?     @relation("FollowUpCompleter", fields: [completedById], references: [id], onDelete: SetNull)
+  outcomeNote    String    @default("")
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([patientId, status])
+  @@index([organizationId, status])
+}
+
+// Phase Five G platform foundation (P5-23): per-organisation feature flags.
+// Only keys in the code catalogue (src/lib/feature-flags.ts) can be set; a
+// "planned" flag cannot be enabled until the behaviour it names exists.
+model FeatureFlag {
+  id             String   @id @default(cuid())
+  organizationId String
+  key            String
+  enabled        Boolean  @default(false)
+  updatedById    String?
+  updatedBy      User?    @relation("FeatureFlagUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([organizationId, key])
+  @@index([organizationId])
+}
+
+// Phase Five C medication reconciliation (P5-27): what the patient (or their
+// caregiver / clinician) says they actually take. A report list only — the
+// reconciliation summary compares names with the active plan's medicines and
+// prints matches/omissions; it makes no clinical judgement and changes no plan.
+model ReportedMedication {
+  id             String    @id @default(cuid())
+  organizationId String
+  patientId      String
+  patient        Patient   @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  name           String
+  doseText       String    @default("")
+  frequencyText  String    @default("")
+  source         String    @default("patient_report") // patient_report | caregiver_report | clinician_note
+  recordedById   String?
+  recordedBy     User?     @relation("ReportedMedRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
+  createdAt      DateTime  @default(now())
+  removedAt      DateTime?
+
+  @@index([patientId, removedAt])
+  @@index([organizationId])
+}
+
+// Phase Five D approval receipt (P5-30): one row per resolved queue field,
+// written in the same transaction as the resolution. `recordHash` is a SHA-256
+// receipt over the decision tuple (v1) — a tamper-evident receipt, not a
+// cryptographic signature (no key material exists in this system).
+model ApprovalRecord {
+  id             String   @id @default(cuid())
+  organizationId String?
+  prescriptionId String
+  fieldIndex     Int
+  decision       String   // confirmed | rejected
+  actorId        String?
+  actorLabel     String   @default("pharmacist")
+  note           String   @default("")
+  decidedAt      DateTime @default(now())
+  recordHash     String
+  createdAt      DateTime @default(now())
+
+  @@index([prescriptionId, fieldIndex])
+  @@index([organizationId, decidedAt])
+}
+
+// Phase Five E caregiver notification outbox with a consent gate (P5-31): a
+// row records an attempted caregiver notification and the gate's decision
+// (`ready` = every gate passed; `suppressed` + reason otherwise). There is NO
+// delivery channel in this build — a `ready` row is never sent.
+model NotificationOutbox {
+  id              String   @id @default(cuid())
+  organizationId  String
+  patientId       String
+  patient         Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  kind            String   // follow_up_due
+  caregiverLinkId String?
+  caregiverName   String   @default("")
+  status          String   // ready | suppressed
+  reason          String   @default("") // no_active_caregiver | no_granted_consent
+  consentRecordId String?
+  createdById     String?
+  createdBy       User?    @relation("NotificationCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt       DateTime @default(now())
+
+  @@index([patientId, kind])
+  @@index([organizationId, createdAt])
 }

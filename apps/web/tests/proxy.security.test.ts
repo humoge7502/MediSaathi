@@ -18,7 +18,14 @@ import { readFileSync } from "node:fs";
 
 process.env.MEDISAATHI_TRUST_PROXY = "0"; // pin the unproxied law for this suite
 
-const { allow, clientKey, originAllowed, envPositiveNumber } = await import("../src/proxy");
+const {
+  allow,
+  clientKey,
+  originAllowed,
+  envPositiveNumber,
+  familyCodeRateKey,
+  cookieMutationAllowed,
+} = await import("../src/proxy");
 const proxyFn = (await import("../src/proxy")).proxy;
 
 const MINUTE = 60_000;
@@ -138,7 +145,7 @@ describe("envPositiveNumber (a deploy typo must not become a total outage)", () 
     expect(allow(ok, envPositiveNumber("", 60), MINUTE, 1_000)).toBe(true);
   });
 
-  test("proxy.ts reads its four budgets through the guard", () => {
+  test("proxy.ts reads all ten budgets through the guard", () => {
     // The guard only helps if the constants use it. Structural assertion, because
     // the module froze its budgets at import and a test cannot re-read them.
     const src = readFileSync(new URL("../src/proxy.ts", import.meta.url), "utf8");
@@ -146,8 +153,19 @@ describe("envPositiveNumber (a deploy typo must not become a total outage)", () 
     // keeps `envPositiveNumber(process.env.MEDISAATHI_RATE_…` from matching itself.
     expect(src).not.toMatch(/(?<![\w$])Number\(process\.env\.MEDISAATHI_RATE/);
     const guarded = src.match(/envPositiveNumber\(process\.env\.MEDISAATHI_RATE\w+/g) ?? [];
-    expect(guarded).toHaveLength(4);
-    for (const name of ["MEDISAATHI_RATE_WRITE", "MEDISAATHI_RATE_WRITE_WINDOW", "MEDISAATHI_RATE_READ", "MEDISAATHI_RATE_READ_WINDOW"]) {
+    expect(guarded).toHaveLength(10);
+    for (const name of [
+      "MEDISAATHI_RATE_WRITE",
+      "MEDISAATHI_RATE_WRITE_WINDOW",
+      "MEDISAATHI_RATE_READ",
+      "MEDISAATHI_RATE_READ_WINDOW",
+      "MEDISAATHI_RATE_LOGIN",
+      "MEDISAATHI_RATE_LOGIN_WINDOW",
+      "MEDISAATHI_RATE_FAMILY",
+      "MEDISAATHI_RATE_FAMILY_WINDOW",
+      "MEDISAATHI_RATE_REGISTER",
+      "MEDISAATHI_RATE_REGISTER_WINDOW",
+    ]) {
       expect(src, `${name} no longer goes through envPositiveNumber`).toContain(`envPositiveNumber(process.env.${name}`);
     }
   });
@@ -177,6 +195,57 @@ describe("originAllowed (cross-origin mutation defense)", () => {
   });
 });
 
+describe("cookieMutationAllowed (P3-17 defense-in-depth)", () => {
+  const host = "localhost:3000";
+  const session = { cookie: "medisaathi_session=live" };
+
+  test("same-origin Origin or Fetch Metadata permits a cookie-authenticated mutation", () => {
+    expect(cookieMutationAllowed(new Headers({ ...session, origin: `http://${host}` }), host)).toBe(true);
+    expect(cookieMutationAllowed(new Headers({ ...session, "sec-fetch-site": "same-origin" }), host)).toBe(true);
+    expect(cookieMutationAllowed(new Headers({ ...session, "sec-fetch-site": "none" }), host)).toBe(true);
+  });
+
+  test("a cookie-authenticated mutation with no browser metadata is rejected", () => {
+    expect(cookieMutationAllowed(new Headers(session), host)).toBe(false);
+  });
+
+  test("cross-origin and sibling same-site metadata are rejected even with a valid Origin absent", () => {
+    expect(cookieMutationAllowed(new Headers({ ...session, "sec-fetch-site": "cross-site" }), host)).toBe(false);
+    expect(cookieMutationAllowed(new Headers({ ...session, "sec-fetch-site": "same-site" }), host)).toBe(false);
+    expect(cookieMutationAllowed(
+      new Headers({ origin: `http://${host}`, "sec-fetch-site": "cross-site" }),
+      host,
+    )).toBe(false);
+    expect(cookieMutationAllowed(new Headers({ ...session, origin: "https://evil.example" }), host)).toBe(false);
+  });
+
+  test("cookie-less non-browser clients remain allowed without Origin", () => {
+    expect(cookieMutationAllowed(new Headers(), host)).toBe(true);
+    expect(cookieMutationAllowed(new Headers({ cookie: "other=1" }), host)).toBe(true);
+    expect(cookieMutationAllowed(new Headers({ cookie: "other_medisaathi_session=live" }), host)).toBe(true);
+  });
+
+  test("the proxy rejects a session-cookie mutation with no Origin or Fetch Metadata", async () => {
+    const req = {
+      method: "POST",
+      headers: new Headers(session),
+      nextUrl: new URL("http://localhost:3000/api/verify"),
+    } as Parameters<typeof proxyFn>[0];
+    const res = await proxyFn(req);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ ok: false, error: "cross-origin mutation rejected" });
+  });
+
+  test("the proxy admits a cookie mutation carrying same-origin Fetch Metadata", async () => {
+    const req = {
+      method: "POST",
+      headers: new Headers({ ...session, "sec-fetch-site": "same-origin" }),
+      nextUrl: new URL("http://localhost:3000/api/verify"),
+    } as Parameters<typeof proxyFn>[0];
+    expect((await proxyFn(req)).status).not.toBe(403);
+  });
+});
+
 // ----------------------------------------------------------- nonce CSP (TD-2)
 
 describe("nonce CSP on document routes (TD-2)", () => {
@@ -190,8 +259,8 @@ describe("nonce CSP on document routes (TD-2)", () => {
     } as Parameters<typeof proxyFn>[0];
   }
 
-  test("document routes get a per-request nonce + strict-dynamic script CSP", () => {
-    const res = proxyFn(fakeReq("/"));
+  test("document routes get a per-request nonce + strict-dynamic script CSP", async () => {
+    const res = await proxyFn(fakeReq("/"));
     const csp = res.headers.get("content-security-policy") ?? "";
     expect(csp).toContain("script-src 'self' 'nonce-");
     expect(csp).toContain("'strict-dynamic'");
@@ -204,9 +273,9 @@ describe("nonce CSP on document routes (TD-2)", () => {
     expect(csp).toContain("frame-ancestors 'none'");
   });
 
-  test("the nonce is per-request, not a constant", () => {
-    const a = proxyFn(fakeReq("/")).headers.get("content-security-policy") ?? "";
-    const b = proxyFn(fakeReq("/")).headers.get("content-security-policy") ?? "";
+  test("the nonce is per-request, not a constant", async () => {
+    const a = (await proxyFn(fakeReq("/"))).headers.get("content-security-policy") ?? "";
+    const b = (await proxyFn(fakeReq("/"))).headers.get("content-security-policy") ?? "";
     const nonceOf = (c: string) => /'nonce-([^']+)'/.exec(c)?.[1] ?? "";
     const na = nonceOf(a);
     expect(na).not.toBe("");
@@ -214,17 +283,197 @@ describe("nonce CSP on document routes (TD-2)", () => {
     expect(a).not.toBe(b); // nonces differ between requests
   });
 
-  test("the nonce travels to the renderer via request headers", () => {
+  test("the nonce travels to the renderer via request headers", async () => {
     // Proxy is invoked with a mutable request-headers channel; assert
     // indirectly: two sequential calls produce different CSPs (already
     // pinned above), and the CSP header is present on the response.
-    const res = proxyFn(fakeReq("/workspace"));
+    const res = await proxyFn(fakeReq("/workspace"));
     expect(res.headers.get("content-security-policy")).toBeTruthy();
   });
 
-  test("API routes keep the limiter contract and do NOT get the page CSP", () => {
-    const res = proxyFn(fakeReq("/api/evidence"));
+  test("API routes keep the limiter contract and do NOT get the page CSP", async () => {
+    const res = await proxyFn(fakeReq("/api/evidence"));
     expect(res.headers.get("x-request-id")).toBeTruthy();
     expect(res.headers.get("content-security-policy")).toBeNull();
+  });
+});
+
+// ------------------------------------------- login-specific budget (T6)
+
+describe("login POST has its own budget (T6 credential-stuffing limit)", () => {
+  test("a fresh proxy admits 3 login POSTs, refuses the 4th, and keeps the generic bucket separate", async () => {
+    const previous = {
+      login: process.env.MEDISAATHI_RATE_LOGIN,
+      window: process.env.MEDISAATHI_RATE_LOGIN_WINDOW,
+      store: process.env.MEDISAATHI_RATE_STORE,
+    };
+    process.env.MEDISAATHI_RATE_LOGIN = "3";
+    process.env.MEDISAATHI_RATE_LOGIN_WINDOW = "60";
+    process.env.MEDISAATHI_RATE_STORE = "memory";
+    try {
+      const mod = await import(`${"../src/proxy"}?login=1`);
+      const freshProxy = (mod as typeof import("../src/proxy")).proxy;
+      const loginReq = () =>
+        ({
+          method: "POST",
+          headers: new Headers(),
+          nextUrl: new URL("http://localhost:3000/api/auth/login"),
+        }) as Parameters<typeof proxyFn>[0];
+
+      for (let i = 0; i < 3; i++) {
+        expect((await freshProxy(loginReq())).status).not.toBe(429);
+      }
+      const blocked = await freshProxy(loginReq());
+      expect(blocked.status).toBe(429);
+      expect(await blocked.json()).toEqual({
+        ok: false,
+        error: "rate limit exceeded; slow down and retry",
+      });
+
+      const other = await freshProxy({
+        method: "GET",
+        headers: new Headers(),
+        nextUrl: new URL("http://localhost:3000/api/evidence"),
+      } as Parameters<typeof proxyFn>[0]);
+      expect(other.status).not.toBe(429);
+    } finally {
+      if (previous.login === undefined) delete process.env.MEDISAATHI_RATE_LOGIN;
+      else process.env.MEDISAATHI_RATE_LOGIN = previous.login;
+      if (previous.window === undefined) delete process.env.MEDISAATHI_RATE_LOGIN_WINDOW;
+      else process.env.MEDISAATHI_RATE_LOGIN_WINDOW = previous.window;
+      if (previous.store === undefined) delete process.env.MEDISAATHI_RATE_STORE;
+      else process.env.MEDISAATHI_RATE_STORE = previous.store;
+    }
+  });
+
+  test("the production default is 10 login POSTs per 60 s", () => {
+    const src = readFileSync(new URL("../src/proxy.ts", import.meta.url), "utf8");
+    expect(src).toContain("envPositiveNumber(process.env.MEDISAATHI_RATE_LOGIN, 10)");
+    expect(src).toContain("envPositiveNumber(process.env.MEDISAATHI_RATE_LOGIN_WINDOW, 60)");
+  });
+});
+
+// ------------------------------------------ family code per-token budget (P3-16)
+
+describe("family code GET has its own per-code budget (P3-16)", () => {
+  test("a fresh proxy admits 3 attempts against one code, refuses the 4th, and separates other codes and the patient view", async () => {
+    const previous = {
+      family: process.env.MEDISAATHI_RATE_FAMILY,
+      window: process.env.MEDISAATHI_RATE_FAMILY_WINDOW,
+      store: process.env.MEDISAATHI_RATE_STORE,
+    };
+    process.env.MEDISAATHI_RATE_FAMILY = "3";
+    process.env.MEDISAATHI_RATE_FAMILY_WINDOW = "60";
+    process.env.MEDISAATHI_RATE_STORE = "memory";
+    try {
+      const mod = await import(`${"../src/proxy"}?family=1`);
+      const freshProxy = (mod as typeof import("../src/proxy")).proxy;
+      const codeA = "A".repeat(26);
+      const codeB = "B".repeat(26);
+      const familyReq = (code?: string) =>
+        ({
+          method: "GET",
+          headers: new Headers(code ? { authorization: `Bearer ${code}` } : {}),
+          nextUrl: new URL("http://localhost:3000/api/family"),
+        }) as Parameters<typeof proxyFn>[0];
+
+      for (let i = 0; i < 3; i++) {
+        expect((await freshProxy(familyReq(codeA))).status).not.toBe(429);
+      }
+      const blocked = await freshProxy(familyReq(codeA));
+      expect(blocked.status).toBe(429);
+      expect(await blocked.json()).toEqual({
+        ok: false,
+        error: "rate limit exceeded; slow down and retry",
+      });
+
+      expect((await freshProxy(familyReq(codeB))).status).not.toBe(429);
+      expect((await freshProxy(familyReq())).status).not.toBe(429);
+    } finally {
+      if (previous.family === undefined) delete process.env.MEDISAATHI_RATE_FAMILY;
+      else process.env.MEDISAATHI_RATE_FAMILY = previous.family;
+      if (previous.window === undefined) delete process.env.MEDISAATHI_RATE_FAMILY_WINDOW;
+      else process.env.MEDISAATHI_RATE_FAMILY_WINDOW = previous.window;
+      if (previous.store === undefined) delete process.env.MEDISAATHI_RATE_STORE;
+      else process.env.MEDISAATHI_RATE_STORE = previous.store;
+    }
+  });
+
+  test("the bucket key hashes a valid bearer code and rejects malformed credentials", () => {
+    const code = "A".repeat(26);
+    const key = familyCodeRateKey(`Bearer ${code}`);
+    expect(key).toMatch(/^f:[0-9a-f]{64}$/);
+    expect(key).not.toContain(code);
+    expect(familyCodeRateKey(null)).toBeNull();
+    expect(familyCodeRateKey("Basic abc")).toBeNull();
+    expect(familyCodeRateKey(`Bearer ${"A".repeat(25)}`)).toBeNull();
+  });
+
+  test("the production default is 20 family GETs per code per 60 s", () => {
+    const src = readFileSync(new URL("../src/proxy.ts", import.meta.url), "utf8");
+    expect(src).toContain("envPositiveNumber(process.env.MEDISAATHI_RATE_FAMILY, 20)");
+    expect(src).toContain("envPositiveNumber(process.env.MEDISAATHI_RATE_FAMILY_WINDOW, 60)");
+  });
+});
+
+// ------------------------------------------- register-specific budget (P8-1)
+
+describe("organisation registration POST has its own budget (P8-1)", () => {
+  test("a fresh proxy admits 2 register POSTs, refuses the 3rd, and keeps login and the generic bucket separate", async () => {
+    const previous = {
+      register: process.env.MEDISAATHI_RATE_REGISTER,
+      window: process.env.MEDISAATHI_RATE_REGISTER_WINDOW,
+      store: process.env.MEDISAATHI_RATE_STORE,
+    };
+    process.env.MEDISAATHI_RATE_REGISTER = "2";
+    process.env.MEDISAATHI_RATE_REGISTER_WINDOW = "60";
+    process.env.MEDISAATHI_RATE_STORE = "memory";
+    try {
+      const mod = await import(`${"../src/proxy"}?register=1`);
+      const freshProxy = (mod as typeof import("../src/proxy")).proxy;
+      const registerReq = () =>
+        ({
+          method: "POST",
+          headers: new Headers(),
+          nextUrl: new URL("http://localhost:3000/api/auth/register"),
+        }) as Parameters<typeof proxyFn>[0];
+
+      for (let i = 0; i < 2; i++) {
+        expect((await freshProxy(registerReq())).status).not.toBe(429);
+      }
+      const blocked = await freshProxy(registerReq());
+      expect(blocked.status).toBe(429);
+      expect(await blocked.json()).toEqual({
+        ok: false,
+        error: "rate limit exceeded; slow down and retry",
+      });
+
+      // The login bucket and the generic write bucket are unaffected.
+      const login = await freshProxy({
+        method: "POST",
+        headers: new Headers(),
+        nextUrl: new URL("http://localhost:3000/api/auth/login"),
+      } as Parameters<typeof proxyFn>[0]);
+      expect(login.status).not.toBe(429);
+      const other = await freshProxy({
+        method: "POST",
+        headers: new Headers(),
+        nextUrl: new URL("http://localhost:3000/api/patients"),
+      } as Parameters<typeof proxyFn>[0]);
+      expect(other.status).not.toBe(429);
+    } finally {
+      if (previous.register === undefined) delete process.env.MEDISAATHI_RATE_REGISTER;
+      else process.env.MEDISAATHI_RATE_REGISTER = previous.register;
+      if (previous.window === undefined) delete process.env.MEDISAATHI_RATE_REGISTER_WINDOW;
+      else process.env.MEDISAATHI_RATE_REGISTER_WINDOW = previous.window;
+      if (previous.store === undefined) delete process.env.MEDISAATHI_RATE_STORE;
+      else process.env.MEDISAATHI_RATE_STORE = previous.store;
+    }
+  });
+
+  test("the production default is 5 registrations per hour per client", () => {
+    const src = readFileSync(new URL("../src/proxy.ts", import.meta.url), "utf8");
+    expect(src).toContain("envPositiveNumber(process.env.MEDISAATHI_RATE_REGISTER, 5)");
+    expect(src).toContain("envPositiveNumber(process.env.MEDISAATHI_RATE_REGISTER_WINDOW, 3600)");
   });
 });

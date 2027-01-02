@@ -3,7 +3,7 @@
  *
  * Covers (in order):
  *   1. Landing story + live metrics
- *   2. Workspace launch + all seven sections
+ *   2. Workspace launch + all eight sections
  *   3. Verify: severe interaction with source, triple whammy, confirm queue,
  *      injection text inert
  *   4. Review console: gate law -> persisted queue -> human resolution
@@ -22,6 +22,7 @@
  * `src/app/api/seed/route.ts` and its test in `tests/seed-gate.test.ts`).
  */
 import { test, expect, request, type APIRequestContext } from "@playwright/test";
+import { CODE_LENGTH } from "../src/lib/join-code";
 
 const BASE = "http://localhost:3457";
 
@@ -53,11 +54,102 @@ test("landing page tells the story and loads live metrics", async ({ page }) => 
   await expect(page.getByText(/interaction rules/).first()).toBeVisible();
 });
 
-test("workspace opens with all seven sections", async ({ page }) => {
+test("workspace opens with all ten sections and can create/select a patient", async ({ page }) => {
   await openWorkspace(page);
-  for (const tab of ["Verify", "Review", "Today", "Insights", "Copilot", "Family", "Evidence"]) {
+  for (const tab of ["Verify", "Review", "Team", "Patients", "Today", "Insights", "Copilot", "Family", "Evidence", "Account"]) {
     await expect(page.getByRole("button", { name: tab, exact: true })).toBeVisible();
   }
+  await page.getByRole("button", { name: "Patients", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Patient registry" })).toBeVisible();
+  const patientName = `E2E Patient ${Date.now()}`;
+  await page.getByLabel("Patient name").fill(patientName);
+  await page.getByLabel("Age (years)").fill("45");
+  await page.getByLabel("Sex").selectOption("female");
+  await page.getByRole("button", { name: "Add patient" }).click();
+  await expect(page.getByText(`Patient ${patientName} created and selected.`)).toBeVisible();
+  // The status line repeats the patient's name, so getByText(patientName) has
+  // two matches. Assert the registry row itself, and that it is the active one.
+  const patientRow = page.getByRole("listitem").filter({ hasText: patientName });
+  await expect(patientRow).toBeVisible();
+  await expect(patientRow).toContainText("Active");
+  // P5-13: correct the same profile in place through the organisation-scoped PATCH.
+  await page.getByRole("button", { name: `Edit ${patientName}` }).click();
+  const editForm = page.getByRole("form", { name: "Edit patient" });
+  await expect(editForm).toBeVisible();
+  const editedName = `${patientName} edited`;
+  await editForm.getByLabel("Edit patient name").fill(editedName);
+  await editForm.getByLabel("Edit age (years)").fill("46");
+  await editForm.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText(`Patient ${editedName} updated.`)).toBeVisible();
+  const editedRow = page.getByRole("listitem").filter({ hasText: editedName });
+  await expect(editedRow).toBeVisible();
+  await expect(editedRow).toContainText("46 yrs");
+  await expect(editedRow).toContainText("Active");
+  await expect(editForm).toBeHidden();
+  // P5-16: consent decisions for the active patient are recorded from the
+  // Patients panel; the summary shows the newest decision per type.
+  const consentSection = page.getByRole("region", { name: "Consent records" });
+  await expect(consentSection).toBeVisible();
+  await expect(consentSection.getByText("Not recorded").first()).toBeVisible();
+  await consentSection.getByLabel("Policy version").fill("clinic-consent-e2e");
+  await consentSection.getByRole("button", { name: "Record consent" }).click();
+  await expect(page.getByText("Consent recorded: care management — granted.")).toBeVisible();
+  await expect(consentSection.getByText("Granted · clinic-consent-e2e")).toBeVisible();
+  // P5-19: the care team card renders for the active patient (no members yet).
+  const careSection = page.getByRole("region", { name: "Care team" });
+  await expect(careSection).toBeVisible();
+  await expect(careSection.getByText("No care-team members assigned yet.")).toBeVisible();
+  // P5-20: add a follow-up for the active patient and resolve it as done.
+  const followUpSection = page.getByRole("region", { name: "Follow-ups" });
+  await expect(followUpSection).toBeVisible();
+  await followUpSection.getByLabel("Follow-up reason").fill("Call about side effects");
+  await followUpSection.getByRole("button", { name: "Add follow-up" }).click();
+  await expect(page.getByText("Follow-up added.")).toBeVisible();
+  await expect(followUpSection.getByText("1 open · 0 done · 0 cancelled")).toBeVisible();
+  await followUpSection.getByRole("button", { name: "Mark done: Call about side effects" }).click();
+  await expect(page.getByText("Follow-up marked done.")).toBeVisible();
+  await expect(followUpSection.getByText("0 open · 1 done · 0 cancelled")).toBeVisible();
+  // P5-32: medication reconciliation card — report a medicine, see the text match, remove it.
+  const reconcilSection = page.getByRole("region", { name: "Medication reconciliation" });
+  await expect(reconcilSection).toBeVisible();
+  await reconcilSection.getByRole("textbox", { name: "Reported medicine", exact: true }).fill("Glycomet 500");
+  await reconcilSection.getByRole("button", { name: "Add reported medicine" }).click();
+  await expect(page.getByText("Reported medicine added.")).toBeVisible();
+  await expect(reconcilSection.getByText("1 reported · 0 matched · 1 unmatched")).toBeVisible();
+  await reconcilSection.getByRole("button", { name: "Remove: Glycomet 500" }).click();
+  await expect(page.getByText("Reported medicine removed.")).toBeVisible();
+  await expect(reconcilSection.getByText("0 reported · 0 matched")).toBeVisible();
+  // P5-33: medication history card — the freshly created patient has no plans yet.
+  const historySection = page.getByRole("region", { name: "Medication history" });
+  await expect(historySection).toBeVisible();
+  await expect(historySection.getByText("No therapy plans yet.")).toBeVisible();
+  await expect(historySection.getByText("0 plans · 0 medicines · 0 doses")).toBeVisible();
+  // The Insights tab carries both the patient adherence view and the read-only
+  // organisation operations panel. The panel still renders when the newly
+  // selected patient has no adherence data yet.
+  await page.getByRole("button", { name: "Insights", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Organisation operations" })).toBeVisible();
+  await expect(page.getByText("Last 30 days · aggregate counts for your organisation, no patient identifiers.")).toBeVisible();
+  await expect(page.getByText("Open reviews", { exact: true })).toBeVisible();
+  const openReviews = page.locator(".vy-hairline-card").filter({ hasText: "Open reviews" }).first();
+  await expect(openReviews.getByText(/\d+ assigned · \d+ escalated/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Download CSV" })).toBeVisible();
+  const csvRes = await page.request.get("/api/analytics/org/export?days=30");
+  expect(csvRes.status()).toBe(200);
+  expect(csvRes.headers()["content-type"]).toContain("text/csv");
+  expect(await csvRes.text()).toContain("section,metric,key,value");
+  // P5-34: feature flags card in the Team tab — toggle follow_ups.create off and back on.
+  await page.getByRole("button", { name: "Team", exact: true }).click();
+  const flagsSection = page.getByRole("region", { name: "Feature flags" });
+  await expect(flagsSection).toBeVisible();
+  const followUpFlag = flagsSection.getByRole("listitem").filter({ hasText: "follow_ups.create" });
+  await expect(followUpFlag).toContainText("Enabled");
+  await followUpFlag.getByRole("button", { name: "Disable follow_ups.create" }).click();
+  await expect(page.getByText("Feature flag follow_ups.create disabled.")).toBeVisible();
+  await expect(followUpFlag).toContainText("Disabled");
+  await followUpFlag.getByRole("button", { name: "Enable follow_ups.create" }).click();
+  await expect(page.getByText("Feature flag follow_ups.create enabled.")).toBeVisible();
+  await expect(followUpFlag).toContainText("Enabled");
 });
 
 test("verify: warfarin + aspirin → severe interaction with DDInter source", async ({ page }) => {
@@ -127,6 +219,10 @@ test("review console: an uncertain read queues, blocks the plan, and a human res
   await row.getByLabel(/Corrected brand/i).fill("Pan 40");
   await row.getByRole("button", { name: "Confirm read" }).click();
   await expect(page.getByText(/Field confirmed/i)).toBeVisible();
+  const resolvedRegion = page.getByRole("region", { name: "Resolved reviews" });
+  await expect(resolvedRegion).toBeVisible();
+  await expect(resolvedRegion.getByText(/Fakezol 500/).first()).toBeVisible();
+  await expect(resolvedRegion.getByText(/Confirmed/).first()).toBeVisible();
 });
 
 test("copilot: emergency triage redirects before any generation", async ({ page }) => {
@@ -160,7 +256,7 @@ test("evidence: 18-case engine self-test passes at 100% with provenance", async 
   await expect(page.getByText("Deterministic safety engine — self-test")).toBeVisible();
   await expect(page.getByText("100%")).toBeVisible();
   await expect(page.getByText(/18 cases/i)).toBeVisible();
-  await expect(page.getByText(/DDInter|CredibleMeds|Stockley/i).first()).toBeVisible();
+  await expect(page.getByText(/DDInter|CredibleMeds/i).first()).toBeVisible();
 });
 
 test("evidence: archived experiment evidence renders the operating point and ladder", async ({ page }) => {
@@ -329,14 +425,15 @@ test("reminders: the plan announces on the clock — nudge, due, late — and an
   expect((await announced()).filter((t) => t.includes("Telma")).length).toBe(3);
 });
 
-test("family: a join code renders once, and re-opening the panel cannot bring it back", async ({ page }) => {
+test("family: a join code renders once, re-opening hides it, and revocation kills it", async ({ page }) => {
   await openWorkspace(page);
   await page.getByRole("button", { name: "Family", exact: true }).click();
 
   const mint = page.waitForResponse(
     (r) => r.url().endsWith("/api/family") && r.request().method() === "POST",
   );
-  await page.getByLabel("Caregiver name").fill(`Ravi ${Date.now().toString().slice(-6)}`);
+  const caregiverName = `Ravi ${Date.now().toString().slice(-6)}`;
+  await page.getByLabel("Caregiver name").fill(caregiverName);
   await page.getByRole("button", { name: "Link", exact: true }).click();
   const minted = (await (await mint).json()) as { data: { joinCode: string } };
   const code = minted.data.joinCode;
@@ -345,10 +442,37 @@ test("family: a join code renders once, and re-opening the panel cannot bring it
   // survive that fetch instead of being cleared by it.
   await expect(page.getByText(code, { exact: true })).toBeVisible();
 
+  // The caregiver view uses the code as a bearer credential, not in the URL.
+  await page.getByLabel("Family join code").fill(code);
+  await page.getByRole("button", { name: "Open feed" }).click();
+  await expect(page.getByText("Caregiver view", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Leave caregiver view" })).toBeVisible();
+  await page.getByRole("button", { name: "Leave caregiver view" }).click();
+  await expect(page.getByText("Family circle", { exact: true })).toBeVisible();
+
   // Re-mounting the panel re-reads GET /api/family, which carries hints only.
   // The credential must be absent from the DOM entirely, not merely hidden.
   await openWorkspace(page);
   await page.getByRole("button", { name: "Family", exact: true }).click();
-  await expect(page.getByText("••••••")).toBeVisible();
+  await expect(page.getByText("•".repeat(CODE_LENGTH))).toBeVisible();
   expect(await page.content()).not.toContain(code);
+
+  // The active link can be revoked from the patient view; the credential then
+  // stops working for read and acknowledgement and the row disappears.
+  const revoked = page.waitForResponse(
+    (r) => r.url().endsWith("/api/family/revoke") && r.request().method() === "POST",
+  );
+  await page
+    .getByRole("button", { name: `Revoke caregiver access for ${caregiverName}` })
+    .click();
+  expect((await revoked).status()).toBe(200);
+  await expect(
+    page.getByText(`Caregiver access revoked for ${caregiverName}. Their code no longer works.`),
+  ).toBeVisible();
+  const queryRefused = await page.request.get(`/api/family?code=${code}`);
+  expect(queryRefused.status()).toBe(400);
+  const dead = await page.request.get("/api/family", {
+    headers: { authorization: `Bearer ${code}` },
+  });
+  expect(dead.status()).toBe(403);
 });
