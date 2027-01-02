@@ -34,6 +34,7 @@ export class CircuitBreaker {
   private _failures = 0;
   private _openedAt = 0;
   private _state: BreakerState = "closed";
+  private _probeInFlight = false;
 
   constructor(opts: BreakerOptions = {}) {
     this.threshold = Math.max(1, opts.threshold ?? 3);
@@ -53,7 +54,11 @@ export class CircuitBreaker {
   allow(): boolean {
     const s = this.state;
     if (s === "closed") return true;
-    if (s === "half_open") return true;
+    if (s === "half_open") {
+      if (this._probeInFlight) return false;
+      this._probeInFlight = true;
+      return true;
+    }
     return false;
   }
 
@@ -61,11 +66,13 @@ export class CircuitBreaker {
   success(): void {
     this._failures = 0;
     this._state = "closed";
+    this._probeInFlight = false;
   }
 
   /** Record a failure: increments, opens the breaker at the threshold. */
   failure(): void {
     this._failures += 1;
+    this._probeInFlight = false;
     if (this._state === "half_open" || this._failures >= this.threshold) {
       this._state = "open";
       this._openedAt = this.now();

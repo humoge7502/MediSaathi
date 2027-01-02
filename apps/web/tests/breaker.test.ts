@@ -47,6 +47,7 @@ describe("CircuitBreaker state machine (clock-injected, deterministic)", () => {
     t = 1000;
     expect(b.state).toBe("half_open");
     expect(b.allow()).toBe(true); // probe allowed
+    expect(b.allow()).toBe(false); // only one probe in flight
     b.success();
     expect(b.state).toBe("closed");
     expect(b.allow()).toBe(true);

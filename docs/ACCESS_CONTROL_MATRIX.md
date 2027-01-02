@@ -91,7 +91,7 @@ only the literal `"1"` opens the surface, for the cold-clone demo and e2e.
 | `/api/formulary/search` | GET | ❌ | **public allowlist** — published catalogue, no patient |
 | `/api/status` | GET | ❌ | **public allowlist** — liveness, patient-free |
 | `/api/auth/login`, `/api/auth/logout` | POST | ❌ | auth prefix — by definition |
-| `/api/evals` | GET, POST | GET ❌ public / POST ✅ `admin` | GET returns the published labelled case list only (no patient data, no model call); POST runs ~20 copilot calls + judge and is an `admin` capability that refuses before reading the body; single-flight + reuse guard still bounds cost |
+| `/api/evals` | GET, POST | GET ❌ public / POST ✅ `admin` | GET returns the published labelled case list only (no patient data, no model call); POST runs the 70-case suite (up to 34 generation calls + 70 rubric-judge calls) and is an `admin` capability that refuses before reading the body; single-flight + reuse guard still bounds cost |
 | `/api` | GET | ❌ | liveness message; no data, no model |
 
 **What the gate refuses:** no cookie, a forged cookie, a revoked session, an

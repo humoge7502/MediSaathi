@@ -21,7 +21,8 @@ const reuseWindowMs = () => {
   // every time" — as if it were unset, and silently keeps the default. But `""`
   // is the opposite hazard: a set-but-empty variable is `""`, `Number("")` is a
   // legal `0`, and a blank line in an operator's `.env` would then run the
-  // ~20-model-call suite on every request. Blank is unset; a written `0` is `0`.
+  // 70-case suite (up to 70 rubric-judge calls plus up to 34 grounded-generation
+  // calls) on every request. Blank is unset; a written `0` is `0`.
   const raw = process.env.MEDISAATHI_EVAL_REUSE_MS?.trim();
   if (raw === "") return 120_000;
   const parsed = Number(raw);
@@ -43,8 +44,9 @@ export async function GET() {
  * Body: { force?: boolean }. Concurrent calls join the run already in flight;
  * a call inside the reuse window is served the previous run and told so.
  *
- * THREAT T14: this is the one route that spends real model budget — roughly
- * 20 copilot calls plus 20 judge calls, up to 300 s. The run guard bounds how
+ * THREAT T14: this is the one route that spends real model budget — the
+ * 70-case suite makes up to 34 generation calls plus one rubric-judge call per
+ * case (70), sequentially, inside the 300 s function budget. The run guard bounds how
  * *often* that cost is paid, but it never bounded *who* may pay it. It is now
  * an `admin` action: the capability table in `@/lib/auth-gate` is a provisional
  * engineering default (HRD-18), so the choice of role is reviewable rather than

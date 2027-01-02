@@ -3,6 +3,18 @@
 All notable changes. Format based on Keep a Changelog; versions here map to
 the event build blocks.
 
+## [Unreleased] - agent architecture audit (12-layer LLM stack)
+
+Audit, 2027-01-01:
+
+- Added `docs/audit/AGENT_ARCHITECTURE_AUDIT_2027-01.md` (AUD-ARCH-001): audited the copilot, extraction, eval harness and Python vision tier against the 12-layer agent stack. 9 findings — 3 medium: F1 client-supplied conversation history is replayed as assistant turns and the deterministic gates screen only the current question; F2 the eval harness runs 70 cases with a judge call per case sequentially inside `maxDuration = 300` while comments/docs still claim ~20 + 20 calls; F3 the Python vision tier silently defaults `MEDISAATHI_VISION_MODEL` to `gemini-2.0-flash` (read at import) while the web tier fails closed without `MEDISAATHI_AI_MODEL`. 6 low: F4 live-vision retry retries non-retryable 4xx and the docstring promises a fixture fallback that does not exist; F5 refusal branches return mutated/unvalidated model text; F6 140-word cap and per-paragraph citation are prompt-only; F7 breaker half-open admitted unlimited concurrent probes (FIXED: single-probe in-flight flag); F8 duplicate eval ids E01–E06 (FIXED: emergency block renamed X01–X06); F9 `schema_fail_count` counts network failures too.
+- Confirmed absent by design: no tool-calling loop, no long-term memory, no distillation, no second LLM repair pass; deterministic emergency/scope gates, citation contract and dosage post-check are code-enforced.
+- Code: `breaker.ts` single-probe flag; `evals.ts` unique ids; eval route + `docs/ACCESS_CONTROL_MATRIX.md` cost text corrected; `tests/breaker.test.ts` pins the single-probe rule.
+- Docs: tracker P12-4, `TECH_DEBT` RES-105, readiness row, counts → web 906 tests / 67 files / 13 674 assertions (Windows 13 675), API 687.
+
+### Gates after this pass
+`bun run test` **906 tests / 67 files / 13 674 assertions, 0 fail**; `bun run typecheck`, `bun run lint` clean; API **687 passed**.
+
 ## [Unreleased] - CI green on 1a0a774
 
 CI, 2027-01-01:
